@@ -1,0 +1,49 @@
+"""Semua pengaturan dibaca dari Environment Variables (Railway > Variables)."""
+import os
+from pathlib import Path
+
+
+def env(name, default=""):
+    return os.getenv(name, default).strip()
+
+
+# --- Telegram ---
+TELEGRAM_TOKEN = env("TELEGRAM_TOKEN")
+ADMIN_CHAT_ID = env("ADMIN_CHAT_ID")  # chat id kamu, hanya kamu yang bisa perintah bot
+
+# --- AI naskah (Google Gemini, ada kuota gratis di aistudio.google.com) ---
+GEMINI_API_KEY = env("GEMINI_API_KEY")
+GEMINI_MODEL = env("GEMINI_MODEL", "gemini-2.5-flash")
+
+# --- AI gambar ---
+# "pollinations" = gratis (kadang lambat), "replicate" = berbayar murah & stabil
+IMAGE_PROVIDER = env("IMAGE_PROVIDER", "pollinations")
+POLLINATIONS_TOKEN = env("POLLINATIONS_TOKEN")
+REPLICATE_API_TOKEN = env("REPLICATE_API_TOKEN")
+
+# --- Suara narator (edge-tts, gratis) ---
+SUARA = env("SUARA", "id-ID-ArdiNeural")  # atau id-ID-GadisNeural (perempuan)
+KECEPATAN_SUARA = env("KECEPATAN_SUARA", "+0%")
+
+# --- Video ---
+MIN_DETIK = int(env("MIN_DETIK", "90"))  # minimal 1 menit 30 detik
+TEMA = [t.strip() for t in env("TEMA", "horor,lucu").split(",") if t.strip()]
+
+# --- Jadwal otomatis (WIB) ---
+JADWAL = [j.strip() for j in env("JADWAL", "12:00,19:00").split(",") if j.strip()]
+ZONA_WAKTU = env("ZONA_WAKTU", "Asia/Jakarta")
+
+# --- TikTok ---
+TIKTOK_CLIENT_KEY = env("TIKTOK_CLIENT_KEY")
+TIKTOK_CLIENT_SECRET = env("TIKTOK_CLIENT_SECRET")
+TIKTOK_REDIRECT_URI = env("TIKTOK_REDIRECT_URI")
+# Sebelum app lolos audit TikTok WAJIB SELF_ONLY (privat).
+# Setelah lolos audit ganti ke PUBLIC_TO_EVERYONE.
+TIKTOK_PRIVACY = env("TIKTOK_PRIVACY", "SELF_ONLY")
+TIKTOK_AUTO_POST = env("TIKTOK_AUTO_POST", "0") == "1"
+
+# --- Folder data (pasang Railway Volume di /data supaya token tidak hilang) ---
+DATA_DIR = Path(env("DATA_DIR", "./data"))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+MUSIK_DIR = Path(env("MUSIK_DIR", "./musik"))
+FONT_DIR = env("FONT_DIR", "/usr/share/fonts/truetype/dejavu")
