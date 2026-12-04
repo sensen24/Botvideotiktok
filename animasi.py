@@ -42,24 +42,54 @@ def latar_cadangan(kode, tema):
     return img
 
 
+def _perpanjang_vertikal(img, tw, th):
+    """Gambar persegi dari AI -> 9:16 TANPA memotong kiri-kanan.
+    Gambar utuh diletakkan di tengah-bawah, bagian atas & bawah diisi perpanjangan halus."""
+    skala = max(tw / img.width, 0.72 * th / img.height)  # potong sisi sedikit saja
+    img = img.resize((round(img.width * skala), round(img.height * skala)), Image.LANCZOS)
+    x = (img.width - tw) // 2
+    img = img.crop((x, 0, x + tw, img.height))
+    if img.height >= th:  # sudah cukup tinggi
+        y = (img.height - th) // 2
+        return img.crop((0, y, tw, y + th))
+    y0 = int(th * 0.90) - img.height          # posisi atas gambar (lantai di ~90%)
+    y0 = max(0, min(y0, th - img.height))
+    kanvas = Image.new("RGB", (tw, th))
+    strip = max(8, img.height // 10)
+    atas = img.crop((0, 0, tw, strip)).resize((tw, max(1, y0 + strip)), Image.BILINEAR)
+    atas = Image.blend(atas.filter(ImageFilter.GaussianBlur(22)), Image.new("RGB", atas.size, (8, 10, 20)), 0.35)
+    kanvas.paste(atas, (0, 0))
+    sisa = th - (y0 + img.height)
+    if sisa > 0:
+        bawah = img.crop((0, img.height - strip, tw, img.height)).resize((tw, sisa + strip), Image.BILINEAR)
+        kanvas.paste(bawah.filter(ImageFilter.GaussianBlur(18)), (0, th - sisa - strip))
+    # tempel gambar asli dengan tepi atas/bawah yang menyatu halus
+    topeng = Image.new("L", img.size, 255)
+    d = ImageDraw.Draw(topeng)
+    halus = min(90, img.height // 6)
+    for i in range(halus):
+        v = int(255 * i / halus)
+        if y0 > 0:
+            d.line([(0, i), (tw, i)], fill=v)
+        if sisa > 0:
+            d.line([(0, img.height - 1 - i), (tw, img.height - 1 - i)], fill=v)
+    kanvas.paste(img, (0, y0), topeng)
+    return kanvas
+
+
 def siapkan_latar(gambar, tema):
-    """Gambar latar -> versi lebar (pan pelan) & versi dekat (zoom + blur). Tambah vignette & warna."""
-    base = gambar.convert("RGB")
-    # cover-crop ke 9:16 sedikit lebih besar untuk ruang geser kamera
-    tw, th = int(LW * 1.12), int(LH * 1.12)
-    skala = max(tw / base.width, th / base.height)
-    base = base.resize((math.ceil(base.width * skala), math.ceil(base.height * skala)), Image.LANCZOS)
-    x0, y0 = (base.width - tw) // 2, (base.height - th) // 2
-    lebar = base.crop((x0, y0, x0 + tw, y0 + th))
+    """Gambar latar -> versi lebar (geser pelan) & versi dekat (zoom + blur). Tambah vignette & warna."""
+    tw, th = int(LW * 1.08), int(LH * 1.08)   # sedikit lebih besar untuk ruang geser kamera
+    lebar = _perpanjang_vertikal(gambar.convert("RGB"), tw, th)
 
     if tema != "lucu":  # suasana malam kebiruan
         biru = Image.new("RGB", lebar.size, (20, 30, 70))
-        lebar = Image.blend(lebar, biru, 0.25)
+        lebar = Image.blend(lebar, biru, 0.22)
     lebar = _vignette(lebar)
 
-    z = 1.35
+    z = 1.30
     dekat = lebar.resize((int(tw * z), int(th * z)), Image.BILINEAR)
-    cx, cy = (dekat.width - tw) // 2, int((dekat.height - th) * 0.35)
+    cx, cy = (dekat.width - tw) // 2, int((dekat.height - th) * 0.55)
     dekat = dekat.crop((cx, cy, cx + tw, cy + th)).filter(ImageFilter.GaussianBlur(5))
     return lebar.convert("RGBA"), dekat.convert("RGBA")
 
@@ -244,11 +274,11 @@ class Perender:
                 kedip = ((g + t_i * 37) % 86) < 3
                 langkah = 1
                 if dekat:
-                    tinggi = int(LH * 0.92)
-                    kaki_y = int(LH * 1.20)
+                    tinggi = int(LH * 0.95)
+                    kaki_y = int(LH * 1.22)
                 else:
-                    tinggi = int(LH * 0.40 * (0.78 if rupa.get("kecil") else 1.0))
-                    kaki_y = int(LH * 0.80)
+                    tinggi = int(LH * 0.44 * (0.78 if rupa.get("kecil") else 1.0))
+                    kaki_y = int(LH * 0.86)
                 x = LW * POSISI.get(tk.get("posisi"), 0.5)
                 y = kaki_y + math.sin((g + t_i * 20) / 9) * 3  # napas
                 if aksi == "jalan":
@@ -281,7 +311,7 @@ class Perender:
                 frame.alpha_composite(Image.new("RGBA", (LW, LH), (235, 240, 255, 170)))
 
             if kartu:
-                frame.paste(kartu, (LW - kartu.width - 24, int(LH * 0.17)), kartu)
+                frame.paste(kartu, ((LW - kartu.width) // 2, int(LH * 0.13)), kartu)
 
             # --- subtitle
             for i, (m, s, isi) in enumerate(potong):
@@ -290,7 +320,7 @@ class Perender:
                     if i not in sub_img:
                         sub_img[i] = gambar_teks(isi)
                     si = sub_img[i]
-                    frame.paste(si, (0, int(LH * (0.83 if not dekat else 0.80))), si)
+                    frame.paste(si, (0, int(LH * 0.66)), si)
                     break
 
             tulis(frame.convert("RGB").tobytes())

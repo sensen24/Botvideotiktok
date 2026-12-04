@@ -12,20 +12,35 @@ RIWAYAT = config.DATA_DIR / "riwayat_judul.json"
 
 GAYA_TEMA = {
     "horor": (
-        "cerita HOROR kartun ala Indonesia (hantu lokal seperti kuntilanak, pocong, "
-        "genderuwo, tuyul, rumah kosong, sekolah malam, kos angker). Seram dan bikin "
-        "merinding tapi TANPA darah atau kekerasan sadis. Ending twist yang bikin kaget."
+        "cerita HOROR kartun ala Indonesia yang bikin merinding (hantu lokal: kuntilanak, pocong, "
+        "tuyul, genderuwo; tempat: kos angker, sekolah malam, rumah nenek, jalan sepi, warung tengah "
+        "malam). Ketegangan naik pelan-pelan, ada momen jumpscare, dan ENDING TWIST yang bikin "
+        "penonton merinding atau mikir ulang. Tanpa darah/kekerasan sadis."
     ),
     "lucu": (
-        "cerita LUCU / KOMEDI kartun sehari-hari di Indonesia (kos-kosan, sekolah, "
-        "emak-emak, ojol, warung, kantor). Banyak kejadian konyol dan ending punchline "
-        "yang bikin ngakak."
+        "cerita KOMEDI kartun sehari-hari Indonesia yang relate (anak kos, emak-emak, ojol, sekolah, "
+        "tetangga julid, kerja, nongkrong). Banyak salah paham, kejadian konyol beruntun, dialog "
+        "nyeleneh, dan PUNCHLINE di akhir yang bikin ngakak."
     ),
     "horor-lucu": (
-        "cerita HOROR KOMEDI kartun: awalnya seram (hantu lokal Indonesia) tapi ternyata "
-        "konyol dan lucu. Tanpa darah atau kekerasan."
+        "cerita HOROR KOMEDI kartun: awalnya benar-benar seram dan tegang (hantu lokal Indonesia), "
+        "lalu berbalik jadi konyol — hantunya ternyata punya masalah receh, salah paham, atau "
+        "malah takut sama manusia. Ending punchline yang lucu. Tanpa darah/kekerasan."
     ),
 }
+
+RESEP_SERU = """Resep cerita yang SERU (wajib diikuti):
+1. HOOK 3 detik pertama: kalimat pembuka yang bikin penasaran/kaget
+   (contoh: "Jam dua belas malam, ada yang ngetok pintu kos gue... padahal gue tinggal di lantai tiga.").
+2. Perkenalan singkat situasi (maks 2 adegan), langsung masuk masalah.
+3. Konflik naik bertahap: tiap 2-3 adegan ada kejutan/kejadian baru yang lebih parah.
+4. BANYAK DIALOG: minimal 45% adegan berisi omongan langsung antar tokoh (bukan narasi),
+   saling sahut, ada reaksi lebay, teriakan, bisikan, celetukan lucu.
+5. Detail yang relate dan spesifik (nama makanan, merek umum, kebiasaan orang Indonesia).
+6. Klimaks: momen paling tegang / paling kacau.
+7. Ending TWIST atau PUNCHLINE yang tak terduga, lalu 1 kalimat penutup yang bikin orang
+   pengen komen (contoh: "Kalian pernah ngalamin juga nggak?").
+Kalimat pendek-pendek dan bertenaga. Hindari kalimat datar dan penjelasan bertele-tele."""
 
 GAYA_GAMBAR = {  # gaya gambar LATAR (tanpa tokoh, tokoh digambar oleh mesin animasi)
     "horor": "flat 2D vector cartoon background, night, dark blue moody lighting, warm lamp glow",
@@ -122,12 +137,17 @@ Daftar pemeran (HANYA boleh pakai tokoh dari daftar ini, tulis namanya PERSIS):
 Tokoh utama: {utama['nama']}. Dia yang bercerita dengan sudut pandang "aku".
 Tambahkan 1-3 tokoh lain dari daftar yang cocok.
 
+{RESEP_SERU}
+
 Aturan naskah:
 - Total narasi 270-320 kata (sekitar 1 menit 45 detik). JANGAN kurang dari 260 kata.
 - Tepat {jumlah_adegan} adegan, tiap adegan 1-2 kalimat pendek.
 - Kalimat pertama langsung bikin penasaran (hook). Bahasa santai, gaul.
-- Sebagian besar dibacakan tokoh utama ("bicara": "{utama['nama']}").
-  Boleh ada dialog tokoh lain: isi "bicara" dengan nama tokoh itu.
+- Bagian narasi dibacakan tokoh utama ("bicara": "{utama['nama']}").
+  Kalau tokoh lain ngomong, buat adegan sendiri dan isi "bicara" dengan nama tokoh itu
+  (tulis langsung omongannya, tanpa "kata dia").
+- "gaya": cara mengucapkan kalimat itu, singkat (contoh: "berbisik ketakutan", "teriak panik",
+  "ngomel cepat", "ketawa ngakak", "lirih seram", "polos penasaran", "lebay dramatis").
 - Tandai 1-2 kata penting per adegan: *kata* = kuning, _kata_ = merah (untuk yang seram).
 - Judul baru, JANGAN mirip: {hindari}
 
@@ -147,7 +167,7 @@ Daftar "latar": deskripsi tempat dalam bahasa Inggris untuk gambar latar KOSONG 
 Balas HANYA JSON:
 {{"judul": "...", "caption": "... #hashtag (4-6)",
   "latar": [{{"kode": "warung", "gambar": "..."}}],
-  "adegan": [{{"bicara": "...", "narasi": "...", "latar": "warung", "shot": "lebar",
+  "adegan": [{{"bicara": "...", "gaya": "...", "narasi": "...", "latar": "warung", "shot": "lebar",
               "tokoh": [{{"nama": "...", "posisi": "kiri", "ekspresi": "normal", "aksi": "diam"}}],
               "efek": ["hujan"], "kartu": ""}}]}}"""
 

@@ -74,6 +74,7 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
     kerja = config.DATA_DIR / f"kerja_{int(time.time())}"
     kerja.mkdir(parents=True, exist_ok=True)
     utama = karakter.pilih_utama(nama_tokoh)
+    media._gemini_tts_mati = False
 
     # 1) Naskah + suara per adegan, ulangi kalau total durasi kurang dari MIN_DETIK
     cerita, data = None, []
@@ -85,9 +86,8 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
         for i, a in enumerate(cerita["adegan"]):
             teks, kata_warna = _kata_berwarna(a["narasi"])
             k = karakter.cari(a["bicara"]) or utama
-            suara, pitch, rate = k["suara"]
             mp3 = kerja / f"suara_{i:02d}.mp3"
-            batas = media.buat_suara(teks, mp3, suara, pitch, rate)
+            batas = media.suara_tokoh(k, teks, mp3, a.get("gaya", ""), lapor)
             lama = media.durasi(mp3)
             data.append({"mp3": mp3, "lama_bicara": lama, "lama": lama + JEDA,
                          "kata": _waktu_kata(kata_warna, batas, lama)})

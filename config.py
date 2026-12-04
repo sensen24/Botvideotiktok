@@ -27,6 +27,9 @@ REPLICATE_API_TOKEN = env("REPLICATE_API_TOKEN")
 # --- Suara narator (edge-tts, gratis) ---
 SUARA = env("SUARA", "id-ID-ArdiNeural")  # atau id-ID-GadisNeural (perempuan)
 KECEPATAN_SUARA = env("KECEPATAN_SUARA", "+0%")
+# "gemini" = suara ekspresif tiap karakter (pakai GEMINI_API_KEY), "edge" = suara biasa
+MESIN_SUARA = env("MESIN_SUARA", "gemini")
+GEMINI_TTS_MODEL = env("GEMINI_TTS_MODEL")  # kosong = dipilih otomatis
 
 # --- Video ---
 MIN_DETIK = int(env("MIN_DETIK", "90"))  # minimal 1 menit 30 detik

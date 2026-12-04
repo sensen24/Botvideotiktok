@@ -50,6 +50,80 @@ def buat_suara(teks, path, suara=None, pitch="+0Hz", rate="+0%"):
             time.sleep(3)
 
 
+# ---------------- SUARA EKSPRESIF (Gemini TTS) ----------------
+GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
+_tts_model = None
+_gemini_tts_mati = False
+
+
+def _cari_model_tts():
+    global _tts_model
+    if config.GEMINI_TTS_MODEL:
+        _tts_model = config.GEMINI_TTS_MODEL
+        return _tts_model
+    r = requests.get(f"{GEMINI_BASE}/models", params={"pageSize": 200}, timeout=30,
+                     headers={"x-goog-api-key": config.GEMINI_API_KEY})
+    r.raise_for_status()
+    nama = [m["name"].split("/")[-1] for m in r.json().get("models", [])
+            if "tts" in m["name"] and "generateContent" in m.get("supportedGenerationMethods", [])]
+    if not nama:
+        raise RuntimeError("Tidak ada model Gemini TTS")
+    # urutkan: flash (bukan lite/pro) dulu, versi terbaru dulu
+    nama.sort(key=lambda n: ("lite" in n, "pro" in n, [-int(x) for x in re.findall(r"\d+", n)[:2]]))
+    _tts_model = nama[0]
+    print("Model TTS:", _tts_model, flush=True)
+    return _tts_model
+
+
+def suara_gemini(teks, path, voice, watak, gaya):
+    """Suara ekspresif Gemini. Simpan mp3. Kembalikan [] (tanpa waktu per kata)."""
+    import base64
+    model = _tts_model or _cari_model_tts()
+    arahan = f"Kamu adalah {watak}. Ucapkan dalam bahasa Indonesia gaul"
+    if gaya:
+        arahan += f", dengan gaya {gaya}"
+    body = {
+        "contents": [{"parts": [{"text": f"{arahan}:\n{teks}"}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
+        },
+    }
+    for coba in range(4):
+        r = requests.post(f"{GEMINI_BASE}/models/{model}:generateContent", json=body, timeout=120,
+                          headers={"x-goog-api-key": config.GEMINI_API_KEY})
+        if r.status_code == 200:
+            bagian = r.json()["candidates"][0]["content"]["parts"]
+            data = next(p["inlineData"]["data"] for p in bagian if "inlineData" in p)
+            pcm = path.with_suffix(".pcm")
+            pcm.write_bytes(base64.b64decode(data))
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "s16le", "-ar", "24000", "-ac", "1",
+                            "-i", str(pcm), "-af", "silenceremove=start_periods=1:start_threshold=-50dB",
+                            "-b:a", "128k", str(path)], check=True)
+            pcm.unlink(missing_ok=True)
+            return []
+        if r.status_code in (429, 500, 503) and coba < 3:
+            time.sleep(20 * (coba + 1))  # kuota per menit habis / server sibuk
+            continue
+        raise RuntimeError(f"Gemini TTS {r.status_code}: {r.text[:200]}")
+
+
+def suara_tokoh(k, teks, path, gaya="", lapor=print):
+    """Pakai Gemini TTS (ekspresif). Kalau gagal/kuota habis -> edge-tts."""
+    global _gemini_tts_mati
+    if config.MESIN_SUARA == "gemini" and not _gemini_tts_mati and k.get("gemini"):
+        try:
+            voice, watak = k["gemini"]
+            return suara_gemini(teks, path, voice, watak, gaya)
+        except Exception as e:
+            print("Gemini TTS gagal ->", e, flush=True)
+            if "429" in str(e) or "quota" in str(e).lower():
+                _gemini_tts_mati = True  # kuota harian habis, sisa video pakai edge-tts
+                lapor("⚠️ Kuota suara Gemini habis, sisa adegan pakai suara cadangan.")
+    suara, pitch, rate = k["suara"]
+    return buat_suara(teks, path, suara, pitch, rate)
+
+
 def durasi(path):
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration",
