@@ -13,7 +13,7 @@ ADMIN_CHAT_ID = env("ADMIN_CHAT_ID")  # chat id kamu, hanya kamu yang bisa perin
 
 # --- AI naskah (Google Gemini, ada kuota gratis di aistudio.google.com) ---
 GEMINI_API_KEY = env("GEMINI_API_KEY")
-GEMINI_MODEL = env("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = env("GEMINI_MODEL", "gemini-3.5-flash")  # kalau tidak ada, bot cari otomatis
 
 # --- AI gambar ---
 # "pollinations" = gratis (kadang lambat), "replicate" = berbayar murah & stabil

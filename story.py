@@ -49,6 +49,51 @@ def simpan_judul(judul):
     RIWAYAT.write_text(json.dumps(data[-100:], ensure_ascii=False, indent=1))
 
 
+BASE = "https://generativelanguage.googleapis.com/v1beta"
+_model_aktif = None
+
+
+def _cari_model_flash():
+    """Ambil daftar model dari Google, pilih model 'flash' teks terbaru yang aktif."""
+    r = requests.get(f"{BASE}/models", params={"pageSize": 200}, timeout=30,
+                     headers={"x-goog-api-key": config.GEMINI_API_KEY})
+    r.raise_for_status()
+    kandidat = []
+    for m in r.json().get("models", []):
+        nama = m["name"].split("/")[-1]
+        if "generateContent" not in m.get("supportedGenerationMethods", []):
+            continue
+        if "flash" not in nama or any(x in nama for x in
+                                      ("tts", "live", "image", "audio", "lite", "preview", "exp", "omni")):
+            continue
+        kandidat.append(nama)
+    if not kandidat:
+        raise RuntimeError("Tidak ada model Gemini flash yang tersedia untuk API key ini")
+    kandidat.sort(reverse=True)  # versi terbaru dulu
+    return kandidat[0]
+
+
+def _tanya_gemini(prompt):
+    global _model_aktif
+    model = _model_aktif or config.GEMINI_MODEL
+    body = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 1.0},
+    }
+    for _ in range(2):
+        r = requests.post(f"{BASE}/models/{model}:generateContent", json=body, timeout=180,
+                          headers={"x-goog-api-key": config.GEMINI_API_KEY})
+        if r.status_code == 404:  # model sudah tidak ada -> cari yang baru
+            model = _cari_model_flash()
+            continue
+        if r.status_code >= 400:
+            raise RuntimeError(f"Gemini error {r.status_code}: {r.text[:300]}")
+        _model_aktif = model
+        bagian = r.json()["candidates"][0]["content"]["parts"]
+        return "".join(p.get("text", "") for p in bagian if not p.get("thought"))
+    raise RuntimeError("Model Gemini tidak ditemukan")
+
+
 def buat_cerita(tema=None, jumlah_adegan=15, utama=None):
     tema = tema or random.choice(config.TEMA)
     if tema not in GAYA_TEMA:
@@ -80,15 +125,8 @@ Balas HANYA JSON dengan format:
 {{"judul": "...", "caption": "...",
   "adegan": [{{"narasi": "...", "tokoh": ["..."], "gambar": "..."}}]}}"""
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{config.GEMINI_MODEL}:generateContent"
-    body = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"responseMimeType": "application/json", "temperature": 1.0},
-    }
-    r = requests.post(url, json=body, timeout=120,
-                      headers={"x-goog-api-key": config.GEMINI_API_KEY})
-    r.raise_for_status()
-    teks = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+    teks = _tanya_gemini(prompt)
+    teks = teks.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
     cerita = json.loads(teks)
 
     adegan = [a for a in cerita.get("adegan", []) if a.get("narasi") and a.get("gambar")]
