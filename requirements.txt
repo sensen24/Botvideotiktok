@@ -1,3 +1,5 @@
 requests>=2.31
 edge-tts>=6.1.12
 tzdata
+pillow>=10.0
+numpy>=1.24

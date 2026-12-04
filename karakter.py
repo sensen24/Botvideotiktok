@@ -1,40 +1,67 @@
-"""10 karakter tetap. Ubah nama / sifat / tampilan sesukamu.
-'tampilan' ditulis dalam bahasa Inggris supaya AI gambar paham dan wajahnya konsisten."""
+"""10 karakter tetap: sifat (untuk naskah), suara, dan bentuk kartunnya (untuk animasi).
+Warna pakai kode hex. Ubah sesukamu."""
 import json
 import random
 
 import config
 
+KULIT = "#E8995F"
+
 KARAKTER = [
-    {"nama": "Raka", "sifat": "remaja 17 tahun, sok berani tapi ceroboh, tokoh utama",
-     "tampilan": "17 year old Indonesian boy, messy black hair, oversized yellow hoodie, blue jeans, red sneakers"},
-    {"nama": "Sari", "sifat": "remaja 16 tahun, pintar tapi gampang kaget, sahabat Raka",
-     "tampilan": "16 year old Indonesian girl, long straight black hair with red hairband, white and grey school uniform"},
+    {"nama": "Raka", "sifat": "remaja 17 tahun, sok berani tapi ceroboh",
+     "suara": ("id-ID-ArdiNeural", "+0Hz", "+0%"),
+     "rupa": {"kulit": KULIT, "rambut": "jabrik", "warna_rambut": "#1B1B1F",
+              "baju": "#E0A92B", "celana": "#2E4A7D", "sepatu": "#C0392B"}},
+    {"nama": "Sari", "sifat": "remaja 16 tahun, pintar tapi gampang kaget",
+     "suara": ("id-ID-GadisNeural", "+0Hz", "+0%"),
+     "rupa": {"kulit": KULIT, "rambut": "panjang", "warna_rambut": "#1B1B1F", "bando": "#D63031",
+              "baju": "#ECECEC", "celana": "#6C7A89", "sepatu": "#2D3436"}},
     {"nama": "Bang Jali", "sifat": "driver ojol 30-an, gendut, kocak, suka ngeles",
-     "tampilan": "chubby Indonesian man in his 30s, thin mustache, green motorcycle-taxi jacket, green helmet"},
+     "suara": ("id-ID-ArdiNeural", "-8Hz", "-3%"),
+     "rupa": {"kulit": "#D98850", "rambut": "pendek", "warna_rambut": "#1B1B1F", "helm": "#27AE60",
+              "kumis": True, "gendut": True, "baju": "#27AE60", "celana": "#34495E", "sepatu": "#2D3436"}},
     {"nama": "Mak Ijah", "sifat": "emak-emak galak pemilik kos, selalu bawa sapu",
-     "tampilan": "Indonesian woman in her 50s, floral hijab, purple batik house dress, holding a broom"},
+     "suara": ("id-ID-GadisNeural", "-12Hz", "+5%"),
+     "rupa": {"kulit": "#D98850", "rambut": "jilbab", "warna_rambut": "#8E44AD",
+              "baju": "#9B59B6", "celana": "#9B59B6", "sepatu": "#5D4037", "sapu": True, "gendut": True}},
     {"nama": "Pak RT Darto", "sifat": "ketua RT sok berani padahal penakut",
-     "tampilan": "Indonesian man in his 50s, thick mustache, black peci cap, brown batik shirt, round belly"},
+     "suara": ("id-ID-ArdiNeural", "-18Hz", "-5%"),
+     "rupa": {"kulit": "#D98850", "rambut": "peci", "warna_rambut": "#111111", "kumis": True,
+              "gendut": True, "baju": "#8D6E63", "celana": "#3E2723", "sepatu": "#1B1B1F"}},
     {"nama": "Dodi", "sifat": "anak 10 tahun, kepo, polos, suka nanya",
-     "tampilan": "10 year old Indonesian boy, round glasses, bowl haircut, orange t-shirt, big blue backpack"},
+     "suara": ("id-ID-ArdiNeural", "+40Hz", "+8%"),
+     "rupa": {"kulit": KULIT, "rambut": "mangkok", "warna_rambut": "#2C1E14", "kacamata": True,
+              "tas": "#2980B9", "kecil": True, "baju": "#E67E22", "celana": "#2C3E50", "sepatu": "#ECF0F1"}},
     {"nama": "Mbak Kunti", "sifat": "hantu kuntilanak, seram tapi kadang baper dan lucu",
-     "tampilan": "cartoon kuntilanak ghost woman, very long messy black hair covering one eye, pale skin, long white dress, floating"},
-    {"nama": "Pocong Ucup", "sifat": "hantu pocong yang ceroboh, suka jatuh saat melompat",
-     "tampilan": "cartoon pocong ghost, wrapped in white shroud tied on top of head, round pale face, big eyes, hopping"},
+     "suara": ("id-ID-GadisNeural", "+12Hz", "-12%"),
+     "rupa": {"kulit": "#E6E9EE", "rambut": "kunti", "warna_rambut": "#0B0B0D", "hantu": "melayang",
+              "baju": "#F4F4F4", "celana": "#F4F4F4", "sepatu": "#F4F4F4", "gaun": True}},
+    {"nama": "Pocong Ucup", "sifat": "hantu pocong ceroboh, suka jatuh saat melompat",
+     "suara": ("id-ID-ArdiNeural", "-10Hz", "+0%"),
+     "rupa": {"kulit": "#C9CED6", "rambut": "pocong", "warna_rambut": "#F2F2F2", "hantu": "lompat",
+              "baju": "#F2F2F2", "celana": "#F2F2F2", "sepatu": "#F2F2F2", "pocong": True}},
     {"nama": "Tuyul Bobi", "sifat": "tuyul kecil jahil, suka mencuri uang receh",
-     "tampilan": "small cartoon tuyul ghost child, bald head, big pointy ears, grey skin, mischievous grin, red shorts"},
+     "suara": ("id-ID-GadisNeural", "+45Hz", "+12%"),
+     "rupa": {"kulit": "#9AA5A6", "rambut": "botak", "warna_rambut": "#9AA5A6", "kuping": True,
+              "kecil": True, "baju": "#9AA5A6", "celana": "#C0392B", "sepatu": "#9AA5A6"}},
     {"nama": "Nek Warsih", "sifat": "nenek misterius yang tahu banyak cerita gaib",
-     "tampilan": "old Indonesian grandmother, white hair in a bun, brown kebaya, batik sarong, wooden walking stick"},
+     "suara": ("id-ID-GadisNeural", "-22Hz", "-15%"),
+     "rupa": {"kulit": "#D08B5B", "rambut": "sanggul", "warna_rambut": "#D5D8DC", "tongkat": True,
+              "baju": "#8E5B3A", "celana": "#5D4037", "sepatu": "#3E2723"}},
 ]
 
 _STATE = config.DATA_DIR / "giliran_karakter.json"
 
 
 def cari(nama):
-    nama = nama.lower()
+    nama = str(nama or "").lower().strip()
+    if not nama:
+        return None
     for k in KARAKTER:
-        if nama in k["nama"].lower():
+        if nama == k["nama"].lower():
+            return k
+    for k in KARAKTER:
+        if nama in k["nama"].lower() or k["nama"].lower().split()[-1] in nama:
             return k
     return None
 

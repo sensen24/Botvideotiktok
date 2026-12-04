@@ -27,13 +27,10 @@ GAYA_TEMA = {
     ),
 }
 
-GAYA_GAMBAR = {
-    "horor": "2D cartoon illustration, spooky dark atmosphere, moody blue and green lighting, "
-             "cute-creepy style, cinematic, no blood, no gore",
-    "lucu": "2D cartoon illustration, bright vibrant colors, funny exaggerated expressions, "
-            "cinematic, clean lineart",
-    "horor-lucu": "2D cartoon illustration, spooky but comedic, exaggerated funny expressions, "
-                  "moody lighting, no blood, no gore",
+GAYA_GAMBAR = {  # gaya gambar LATAR (tanpa tokoh, tokoh digambar oleh mesin animasi)
+    "horor": "flat 2D vector cartoon background, night, dark blue moody lighting, warm lamp glow",
+    "lucu": "flat 2D vector cartoon background, bright cheerful colors, daytime",
+    "horor-lucu": "flat 2D vector cartoon background, night, moody blue lighting, warm lamp glow",
 }
 
 
@@ -108,7 +105,7 @@ def _tanya_gemini(prompt, lapor=print):
     raise RuntimeError(f"Semua model Gemini sedang sibuk, coba lagi nanti. ({terakhir})")
 
 
-def buat_cerita(tema=None, jumlah_adegan=15, utama=None, lapor=print):
+def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print):
     tema = tema or random.choice(config.TEMA)
     if tema not in GAYA_TEMA:
         tema = "horor"
@@ -116,38 +113,61 @@ def buat_cerita(tema=None, jumlah_adegan=15, utama=None, lapor=print):
     utama = utama or karakter.pilih_utama()
     pemeran = karakter.daftar_teks()
 
-    prompt = f"""Kamu penulis naskah video kartun TikTok berbahasa Indonesia.
+    prompt = f"""Kamu penulis naskah video ANIMASI kartun 2D TikTok berbahasa Indonesia.
 Buat {GAYA_TEMA[tema]}
 
-Daftar pemeran (HANYA boleh pakai tokoh dari daftar ini, jangan bikin tokoh baru):
+Daftar pemeran (HANYA boleh pakai tokoh dari daftar ini, tulis namanya PERSIS):
 {pemeran}
 
-Tokoh utama cerita ini: {utama['nama']}. Tambahkan 1-3 tokoh lain dari daftar yang cocok.
+Tokoh utama: {utama['nama']}. Dia yang bercerita dengan sudut pandang "aku".
+Tambahkan 1-3 tokoh lain dari daftar yang cocok.
 
-Aturan:
-- Total narasi 260-300 kata (dibacakan sekitar 1 menit 40 detik). JANGAN kurang dari 250 kata.
-- Tepat {jumlah_adegan} adegan. Tiap adegan 1-3 kalimat narasi.
-- Kalimat pertama harus langsung bikin penasaran (hook), jangan basa-basi.
-- Bahasa santai, gaul, mudah dipahami, cocok dibacakan narator.
-- Judul baru, JANGAN mirip judul ini: {hindari}
-- "tokoh": nama tokoh yang TERLIHAT di adegan itu (0-2 nama, persis seperti di daftar).
-- "gambar": deskripsi visual adegan dalam bahasa Inggris (tempat, aksi, ekspresi), tanpa teks/tulisan.
-  Sebut tokoh dengan NAMANYA saja, jangan jelaskan bajunya.
-- "caption": caption TikTok menarik + 4-6 hashtag (contoh #horor #ceritaseram #kartun #fyp).
+Aturan naskah:
+- Total narasi 270-320 kata (sekitar 1 menit 45 detik). JANGAN kurang dari 260 kata.
+- Tepat {jumlah_adegan} adegan, tiap adegan 1-2 kalimat pendek.
+- Kalimat pertama langsung bikin penasaran (hook). Bahasa santai, gaul.
+- Sebagian besar dibacakan tokoh utama ("bicara": "{utama['nama']}").
+  Boleh ada dialog tokoh lain: isi "bicara" dengan nama tokoh itu.
+- Tandai 1-2 kata penting per adegan: *kata* = kuning, _kata_ = merah (untuk yang seram).
+- Judul baru, JANGAN mirip: {hindari}
 
-Balas HANYA JSON dengan format:
-{{"judul": "...", "caption": "...",
-  "adegan": [{{"narasi": "...", "tokoh": ["..."], "gambar": "..."}}]}}"""
+Aturan visual tiap adegan:
+- "latar": kode tempat dari daftar "latar" (tempat yang sama pakai kode yang sama, total 3-5 tempat).
+- "shot": "lebar" (terlihat seluruh tempat) atau "dekat" (close-up wajah yang bicara). Selang-seling.
+- "tokoh": 1-3 tokoh yang terlihat: {{"nama", "posisi": kiri|tengah|kanan,
+   "ekspresi": normal|senang|takut|kaget|marah|sedih, "aksi": diam|jalan|lompat|melayang|gemetar}}
+- "efek": daftar dari: hujan, kabut, kilat, goyang, gelap, kedip (boleh kosong).
+- "kartu": opsional, teks pendek yang muncul di layar (isi chat HP, rating, papan nama, jam).
+  Pakai "\\n" untuk baris baru. Kosongkan "" kalau tidak perlu.
+
+Daftar "latar": deskripsi tempat dalam bahasa Inggris untuk gambar latar KOSONG tanpa orang,
+  contoh "small street food tent stall at night with a wooden bench and a hanging lamp".
+  JANGAN pakai kata: blood, dead, corpse, kill, body, knife, naked, scream, people, person.
+
+Balas HANYA JSON:
+{{"judul": "...", "caption": "... #hashtag (4-6)",
+  "latar": [{{"kode": "warung", "gambar": "..."}}],
+  "adegan": [{{"bicara": "...", "narasi": "...", "latar": "warung", "shot": "lebar",
+              "tokoh": [{{"nama": "...", "posisi": "kiri", "ekspresi": "normal", "aksi": "diam"}}],
+              "efek": ["hujan"], "kartu": ""}}]}}"""
 
     lapor("✍️ Menulis naskah dengan AI...")
     teks = _tanya_gemini(prompt, lapor)
     teks = teks.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
     cerita = json.loads(teks)
 
-    adegan = [a for a in cerita.get("adegan", []) if a.get("narasi") and a.get("gambar")]
+    adegan = [a for a in cerita.get("adegan", []) if a.get("narasi")]
     if len(adegan) < 8:
         raise ValueError("Naskah dari AI terlalu pendek, coba lagi")
+    for a in adegan:
+        if not karakter.cari(a.get("bicara")):
+            a["bicara"] = utama["nama"]
+        if not a.get("tokoh"):
+            a["tokoh"] = [{"nama": a["bicara"], "posisi": "tengah", "ekspresi": "normal", "aksi": "diam"}]
+        a["tokoh"] = [t if isinstance(t, dict) else {"nama": t, "posisi": "tengah"} for t in a["tokoh"]]
     cerita["adegan"] = adegan
+    cerita["latar"] = {l.get("kode"): l.get("gambar", "") for l in cerita.get("latar", []) if l.get("kode")}
     cerita["tema"] = tema
+    cerita["utama"] = utama["nama"]
     cerita["gaya_gambar"] = GAYA_GAMBAR[tema]
     return cerita

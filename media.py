@@ -1,6 +1,7 @@
 """Membuat suara narator (edge-tts) dan gambar adegan (Pollinations / Replicate)."""
 import asyncio
 import random
+import re
 import subprocess
 import time
 import urllib.parse
@@ -11,17 +12,38 @@ import config
 
 
 # ---------------- SUARA ----------------
-async def _tts(teks, path):
+def _tambah_rate(rate):
+    """Gabungkan kecepatan karakter dengan KECEPATAN_SUARA global (mis. '+5%')."""
+    try:
+        a = int(rate.rstrip("%"))
+        b = int(config.KECEPATAN_SUARA.rstrip("%"))
+        return f"{a + b:+d}%"
+    except Exception:
+        return rate
+
+
+async def _tts(teks, path, suara, pitch, rate):
     import edge_tts
-    com = edge_tts.Communicate(teks, config.SUARA, rate=config.KECEPATAN_SUARA)
-    await com.save(str(path))
+    try:
+        com = edge_tts.Communicate(teks, suara, rate=rate, pitch=pitch, boundary="WordBoundary")
+    except TypeError:  # edge-tts versi lama
+        com = edge_tts.Communicate(teks, suara, rate=rate, pitch=pitch)
+    kata = []
+    with open(path, "wb") as f:
+        async for c in com.stream():
+            if c["type"] == "audio":
+                f.write(c["data"])
+            elif c["type"] == "WordBoundary":
+                kata.append((c["offset"] / 1e7, c["duration"] / 1e7, c["text"]))
+    return kata
 
 
-def buat_suara(teks, path):
+def buat_suara(teks, path, suara=None, pitch="+0Hz", rate="+0%"):
+    """Simpan mp3, kembalikan daftar waktu kata [(mulai, lama, kata)] (bisa kosong)."""
+    suara = suara or config.SUARA
     for coba in range(3):
         try:
-            asyncio.run(_tts(teks, path))
-            return path
+            return asyncio.run(_tts(teks, path, suara, pitch, _tambah_rate(rate)))
         except Exception:
             if coba == 2:
                 raise
@@ -102,8 +124,31 @@ def _penyedia():
     return hasil
 
 
+KATA_SENSITIF = ["blood", "bloody", "gore", "dead", "death", "die", "dying", "corpse", "body",
+                 "kill", "murder", "knife", "weapon", "naked", "nude", "skull", "grave", "zombie",
+                 "scream", "terrified", "horror", "creepy", "scary", "demon", "bed", "shower"]
+
+
+def _aman(prompt):
+    """Versi prompt yang lebih lembut kalau filter NSFW salah tangkap."""
+    teks = prompt
+    for k in KATA_SENSITIF:
+        teks = re.sub(rf"\b{k}\w*", "", teks, flags=re.I)
+    return "Cute family friendly 2D cartoon, kid-safe. " + re.sub(r"\s+", " ", teks)
+
+
 def buat_gambar(prompt, seed, path):
     error = []
+    try:
+        return _coba_semua(prompt, seed, path, error)
+    except Exception:
+        if not any("NSFW" in e or "nsfw" in e for e in error):
+            raise
+    print("Prompt kena filter, coba versi aman", flush=True)
+    return _coba_semua(_aman(prompt), seed + 99, path, error)
+
+
+def _coba_semua(prompt, seed, path, error):
     for nama, fungsi in _penyedia():
         for coba in range(3):
             try:
