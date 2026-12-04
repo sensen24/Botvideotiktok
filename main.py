@@ -112,6 +112,10 @@ def tangani(teks):
     elif cmd == "/karakter":
         kirim("🎭 10 Karakter:\n" + karakter.daftar_teks())
     elif cmd == "/login_tiktok":
+        if not (config.TIKTOK_CLIENT_KEY and config.TIKTOK_CLIENT_SECRET and config.TIKTOK_REDIRECT_URI):
+            kirim("⚠️ Isi dulu di Railway > Variables:\nTIKTOK_CLIENT_KEY\nTIKTOK_CLIENT_SECRET\n"
+                  "TIKTOK_REDIRECT_URI\n\nDidapat dari developers.tiktok.com (lihat README).")
+            return
         kirim("1) Buka link ini, login & izinkan:\n" + tiktok.link_login() +
               "\n\n2) Setelah diarahkan ke halaman lain, salin SELURUH link di address bar, "
               "lalu kirim ke sini: /kode <link>")

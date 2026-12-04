@@ -1,6 +1,7 @@
 """Membuat naskah cerita kartun (horor / lucu) memakai Google Gemini."""
 import json
 import random
+import time
 
 import requests
 
@@ -53,45 +54,55 @@ BASE = "https://generativelanguage.googleapis.com/v1beta"
 _model_aktif = None
 
 
-def _cari_model_flash():
-    """Ambil daftar model dari Google, pilih model 'flash' teks terbaru yang aktif."""
+def _daftar_model():
+    """Ambil daftar model teks 'flash' yang aktif dari Google, terbaru dulu (lite paling akhir)."""
     r = requests.get(f"{BASE}/models", params={"pageSize": 200}, timeout=30,
                      headers={"x-goog-api-key": config.GEMINI_API_KEY})
     r.raise_for_status()
-    kandidat = []
+    utama, lite = [], []
     for m in r.json().get("models", []):
         nama = m["name"].split("/")[-1]
         if "generateContent" not in m.get("supportedGenerationMethods", []):
             continue
         if "flash" not in nama or any(x in nama for x in
-                                      ("tts", "live", "image", "audio", "lite", "preview", "exp", "omni")):
+                                      ("tts", "live", "image", "audio", "exp", "omni", "transcribe")):
             continue
-        kandidat.append(nama)
-    if not kandidat:
-        raise RuntimeError("Tidak ada model Gemini flash yang tersedia untuk API key ini")
-    kandidat.sort(reverse=True)  # versi terbaru dulu
-    return kandidat[0]
+        (lite if "lite" in nama else utama).append(nama)
+    utama.sort(reverse=True)
+    lite.sort(reverse=True)
+    return utama + lite
 
 
 def _tanya_gemini(prompt):
+    """Coba model pilihan dulu. Kalau sibuk (503/429/500) atau tidak ada (404),
+    tunggu sebentar lalu pindah ke model Gemini lain."""
     global _model_aktif
-    model = _model_aktif or config.GEMINI_MODEL
     body = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 1.0},
     }
-    for _ in range(2):
-        r = requests.post(f"{BASE}/models/{model}:generateContent", json=body, timeout=180,
-                          headers={"x-goog-api-key": config.GEMINI_API_KEY})
-        if r.status_code == 404:  # model sudah tidak ada -> cari yang baru
-            model = _cari_model_flash()
-            continue
-        if r.status_code >= 400:
-            raise RuntimeError(f"Gemini error {r.status_code}: {r.text[:300]}")
-        _model_aktif = model
-        bagian = r.json()["candidates"][0]["content"]["parts"]
-        return "".join(p.get("text", "") for p in bagian if not p.get("thought"))
-    raise RuntimeError("Model Gemini tidak ditemukan")
+    antrian = [m for m in (_model_aktif, config.GEMINI_MODEL) if m]
+    sudah_cari, terakhir = False, ""
+    while antrian:
+        model = antrian.pop(0)
+        for coba in range(3):
+            r = requests.post(f"{BASE}/models/{model}:generateContent", json=body, timeout=180,
+                              headers={"x-goog-api-key": config.GEMINI_API_KEY})
+            if r.status_code == 200:
+                _model_aktif = model
+                bagian = r.json()["candidates"][0]["content"]["parts"]
+                return "".join(p.get("text", "") for p in bagian if not p.get("thought"))
+            terakhir = f"{model}: {r.status_code} {r.text[:200]}"
+            if r.status_code in (429, 500, 503) and coba < 2:
+                time.sleep(10 * (coba + 1))  # server sibuk, tunggu lalu coba lagi
+                continue
+            break
+        if r.status_code in (400, 401, 403):
+            raise RuntimeError(f"API key Gemini bermasalah: {terakhir}")
+        if not sudah_cari:
+            sudah_cari = True
+            antrian += [m for m in _daftar_model() if m != model and m not in antrian][:5]
+    raise RuntimeError(f"Semua model Gemini sedang sibuk, coba lagi nanti. ({terakhir})")
 
 
 def buat_cerita(tema=None, jumlah_adegan=15, utama=None):
