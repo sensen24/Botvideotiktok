@@ -77,8 +77,7 @@ def _cloudflare(prompt, seed, path):
            "/ai/run/@cf/black-forest-labs/flux-1-schnell")
     r = requests.post(url, timeout=120,
                       headers={"Authorization": f"Bearer {config.CF_API_TOKEN}"},
-                      json={"prompt": prompt[:2000], "seed": seed % 2_000_000_000,
-                            "steps": config.CF_STEPS})
+                      json={"prompt": prompt[:2000], "steps": config.CF_STEPS})
     if r.status_code != 200:
         raise RuntimeError(f"Cloudflare {r.status_code}: {r.text[:200]}")
     path.write_bytes(base64.b64decode(r.json()["result"]["image"]))
@@ -114,7 +113,7 @@ def buat_gambar(prompt, seed, path):
                 error.append(f"{nama}: {e}")
                 print("Gambar gagal ->", error[-1], flush=True)
                 teks = str(e)
-                if any(k in teks for k in ("401", "402", "403")):
+                if any(k in teks for k in ("400", "401", "402", "403")):
                     break  # kunci salah / harus bayar -> langsung coba penyedia lain
                 time.sleep(5 * (coba + 1))
     raise RuntimeError("Semua AI gambar gagal: " + " | ".join(error[-3:])[:600])
