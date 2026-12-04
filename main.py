@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 import config
+import karakter
 import pipeline
 import tiktok
 
@@ -39,13 +40,13 @@ def kirim_video(path, caption):
 
 
 # ---------------- Proses utama ----------------
-def proses(tema=None):
+def proses(tema=None, tokoh=None):
     if not kunci.acquire(blocking=False):
         kirim("⏳ Masih ada video yang sedang dibuat, tunggu selesai dulu ya.")
         return
     try:
         kirim(f"🎬 Mulai bikin video {tema or '(tema acak)'}... (3-10 menit)")
-        path, cerita = pipeline.buat_video(tema, lapor=kirim)
+        path, cerita = pipeline.buat_video(tema, lapor=kirim, nama_tokoh=tokoh)
         kirim_video(path, f"{cerita['judul']}\n\n{cerita['caption']}")
         if config.TIKTOK_AUTO_POST and tiktok.sudah_login():
             kirim("📤 Upload ke TikTok...")
@@ -59,8 +60,8 @@ def proses(tema=None):
         kunci.release()
 
 
-def jalankan(tema=None):
-    threading.Thread(target=proses, args=(tema,), daemon=True).start()
+def jalankan(tema=None, tokoh=None):
+    threading.Thread(target=proses, args=(tema, tokoh), daemon=True).start()
 
 
 # ---------------- Jadwal ----------------
@@ -86,6 +87,8 @@ def cek_jadwal():
 BANTUAN = """🤖 Bot Video Kartun AI
 /buat - bikin video sekarang (tema acak)
 /buat horor | /buat lucu | /buat horor-lucu
+/buat horor Sari - pilih tema + tokoh utama
+/karakter - lihat 10 karakter
 /login_tiktok - hubungkan akun TikTok
 /kode <link> - kirim link setelah login TikTok
 /status - lihat pengaturan"""
@@ -99,7 +102,15 @@ def tangani(teks):
     if cmd in ("/start", "/help"):
         kirim(BANTUAN)
     elif cmd == "/buat":
-        jalankan(arg.lower() or None)
+        tema, tokoh = None, []
+        for kata in arg.split():
+            if kata.lower() in ("horor", "lucu", "horor-lucu"):
+                tema = kata.lower()
+            else:
+                tokoh.append(kata)
+        jalankan(tema, " ".join(tokoh) or None)
+    elif cmd == "/karakter":
+        kirim("🎭 10 Karakter:\n" + karakter.daftar_teks())
     elif cmd == "/login_tiktok":
         kirim("1) Buka link ini, login & izinkan:\n" + tiktok.link_login() +
               "\n\n2) Setelah diarahkan ke halaman lain, salin SELURUH link di address bar, "

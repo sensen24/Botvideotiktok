@@ -84,7 +84,14 @@ def buat_gambar(prompt, seed, path):
 
 
 def prompt_gambar(cerita, adegan):
-    return (f"{cerita['gaya_gambar']}. Main character: {cerita['karakter']}. "
+    import karakter
+    tokoh = []
+    for nama in (adegan.get("tokoh") or [])[:2]:
+        k = karakter.cari(str(nama))
+        if k:
+            tokoh.append(f"{k['nama']} is a {k['tampilan']}")
+    pemeran = (" Characters: " + "; ".join(tokoh) + ".") if tokoh else ""
+    return (f"{cerita['gaya_gambar']}.{pemeran} "
             f"Scene: {adegan['gambar']}. Vertical 9:16 composition, no text, no watermark.")
 
 

@@ -5,20 +5,23 @@ import time
 from pathlib import Path
 
 import config
+import karakter
 import media
 import story
 import video
 
 
-def buat_video(tema=None, lapor=print):
+def buat_video(tema=None, lapor=print, nama_tokoh=None):
     kerja = config.DATA_DIR / f"kerja_{int(time.time())}"
     kerja.mkdir(parents=True, exist_ok=True)
+    utama = karakter.pilih_utama(nama_tokoh)
 
     # 1) Naskah + suara dulu (gratis), ulangi kalau durasinya kurang dari MIN_DETIK
     cerita, suara = None, []
     for coba in range(3):
-        cerita = story.buat_cerita(tema, jumlah_adegan=15 + coba * 2)
-        lapor(f"📝 Naskah: {cerita['judul']} ({cerita['tema']}, {len(cerita['adegan'])} adegan)")
+        cerita = story.buat_cerita(tema, jumlah_adegan=15 + coba * 2, utama=utama)
+        lapor(f"📝 Naskah: {cerita['judul']} ({cerita['tema']}, tokoh utama {utama['nama']}, "
+              f"{len(cerita['adegan'])} adegan)")
         suara = []
         for i, a in enumerate(cerita["adegan"]):
             p = kerja / f"suara_{i:02d}.mp3"

@@ -5,6 +5,7 @@ import random
 import requests
 
 import config
+import karakter
 
 RIWAYAT = config.DATA_DIR / "riwayat_judul.json"
 
@@ -48,14 +49,21 @@ def simpan_judul(judul):
     RIWAYAT.write_text(json.dumps(data[-100:], ensure_ascii=False, indent=1))
 
 
-def buat_cerita(tema=None, jumlah_adegan=15):
+def buat_cerita(tema=None, jumlah_adegan=15, utama=None):
     tema = tema or random.choice(config.TEMA)
     if tema not in GAYA_TEMA:
         tema = "horor"
     hindari = ", ".join(_baca_riwayat()[-25:]) or "-"
+    utama = utama or karakter.pilih_utama()
+    pemeran = karakter.daftar_teks()
 
     prompt = f"""Kamu penulis naskah video kartun TikTok berbahasa Indonesia.
 Buat {GAYA_TEMA[tema]}
+
+Daftar pemeran (HANYA boleh pakai tokoh dari daftar ini, jangan bikin tokoh baru):
+{pemeran}
+
+Tokoh utama cerita ini: {utama['nama']}. Tambahkan 1-3 tokoh lain dari daftar yang cocok.
 
 Aturan:
 - Total narasi 260-300 kata (dibacakan sekitar 1 menit 40 detik). JANGAN kurang dari 250 kata.
@@ -63,13 +71,14 @@ Aturan:
 - Kalimat pertama harus langsung bikin penasaran (hook), jangan basa-basi.
 - Bahasa santai, gaul, mudah dipahami, cocok dibacakan narator.
 - Judul baru, JANGAN mirip judul ini: {hindari}
-- "karakter": deskripsi FISIK tokoh utama dalam bahasa Inggris (umur, rambut, baju, warna) supaya gambarnya konsisten.
+- "tokoh": nama tokoh yang TERLIHAT di adegan itu (0-2 nama, persis seperti di daftar).
 - "gambar": deskripsi visual adegan dalam bahasa Inggris (tempat, aksi, ekspresi), tanpa teks/tulisan.
+  Sebut tokoh dengan NAMANYA saja, jangan jelaskan bajunya.
 - "caption": caption TikTok menarik + 4-6 hashtag (contoh #horor #ceritaseram #kartun #fyp).
 
 Balas HANYA JSON dengan format:
-{{"judul": "...", "caption": "...", "karakter": "...",
-  "adegan": [{{"narasi": "...", "gambar": "..."}}]}}"""
+{{"judul": "...", "caption": "...",
+  "adegan": [{{"narasi": "...", "tokoh": ["..."], "gambar": "..."}}]}}"""
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{config.GEMINI_MODEL}:generateContent"
     body = {
