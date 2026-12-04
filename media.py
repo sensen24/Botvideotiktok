@@ -71,16 +71,53 @@ def _replicate(prompt, seed, path):
     path.write_bytes(img.content)
 
 
+def _cloudflare(prompt, seed, path):
+    import base64
+    url = (f"https://api.cloudflare.com/client/v4/accounts/{config.CF_ACCOUNT_ID}"
+           "/ai/run/@cf/black-forest-labs/flux-1-schnell")
+    r = requests.post(url, timeout=120,
+                      headers={"Authorization": f"Bearer {config.CF_API_TOKEN}"},
+                      json={"prompt": prompt[:2000], "seed": seed % 2_000_000_000,
+                            "steps": config.CF_STEPS})
+    if r.status_code != 200:
+        raise RuntimeError(f"Cloudflare {r.status_code}: {r.text[:200]}")
+    path.write_bytes(base64.b64decode(r.json()["result"]["image"]))
+
+
+def _penyedia():
+    """Urutan penyedia gambar yang dicoba. IMAGE_PROVIDER=auto -> pakai yang kuncinya ada."""
+    semua = {
+        "cloudflare": (_cloudflare, bool(config.CF_ACCOUNT_ID and config.CF_API_TOKEN)),
+        "replicate": (_replicate, bool(config.REPLICATE_API_TOKEN)),
+        "pollinations": (_pollinations, bool(config.POLLINATIONS_TOKEN)),
+    }
+    pilihan = config.IMAGE_PROVIDER
+    if pilihan in semua:
+        urutan = [pilihan] + [n for n in semua if n != pilihan]
+    else:
+        urutan = list(semua)
+    hasil = [(n, semua[n][0]) for n in urutan if semua[n][1]]
+    if not hasil:
+        raise RuntimeError("Belum ada kunci AI gambar. Isi CF_ACCOUNT_ID dan CF_API_TOKEN "
+                           "(Cloudflare, gratis) di Railway > Variables.")
+    return hasil
+
+
 def buat_gambar(prompt, seed, path):
-    fungsi = _replicate if config.IMAGE_PROVIDER == "replicate" else _pollinations
-    for coba in range(4):
-        try:
-            fungsi(prompt, seed + coba, path)
-            return path
-        except Exception:
-            if coba == 3:
-                raise
-            time.sleep(5 * (coba + 1))
+    error = []
+    for nama, fungsi in _penyedia():
+        for coba in range(3):
+            try:
+                fungsi(prompt, seed + coba, path)
+                return path
+            except Exception as e:
+                error.append(f"{nama}: {e}")
+                print("Gambar gagal ->", error[-1], flush=True)
+                teks = str(e)
+                if any(k in teks for k in ("401", "402", "403")):
+                    break  # kunci salah / harus bayar -> langsung coba penyedia lain
+                time.sleep(5 * (coba + 1))
+    raise RuntimeError("Semua AI gambar gagal: " + " | ".join(error[-3:])[:600])
 
 
 def prompt_gambar(cerita, adegan):

@@ -44,7 +44,13 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
     klip = []
     for i, a in enumerate(cerita["adegan"]):
         g = kerja / f"gambar_{i:02d}.jpg"
-        media.buat_gambar(media.prompt_gambar(cerita, a), seed + i, g)
+        try:
+            media.buat_gambar(media.prompt_gambar(cerita, a), seed + i, g)
+        except Exception as e:
+            if i == 0:
+                raise  # gambar pertama pun gagal -> hentikan
+            lapor(f"⚠️ Gambar adegan {i + 1} gagal, pakai gambar sebelumnya. ({str(e)[:150]})")
+            shutil.copy(kerja / f"gambar_{i - 1:02d}.jpg", g)
         c = kerja / f"klip_{i:02d}.mp4"
         video.klip_adegan(g, suara[i][0], lama[i], c, i)
         klip.append(c)

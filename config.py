@@ -16,8 +16,11 @@ GEMINI_API_KEY = env("GEMINI_API_KEY")
 GEMINI_MODEL = env("GEMINI_MODEL", "gemini-3.5-flash")  # kalau tidak ada, bot cari otomatis
 
 # --- AI gambar ---
-# "pollinations" = gratis (kadang lambat), "replicate" = berbayar murah & stabil
-IMAGE_PROVIDER = env("IMAGE_PROVIDER", "pollinations")
+# "auto" = pakai yang kuncinya ada: cloudflare (gratis ~130 gambar/hari) -> replicate -> pollinations
+IMAGE_PROVIDER = env("IMAGE_PROVIDER", "auto")
+CF_ACCOUNT_ID = env("CF_ACCOUNT_ID")
+CF_API_TOKEN = env("CF_API_TOKEN")
+CF_STEPS = int(env("CF_STEPS", "6"))  # 4-8, makin tinggi makin bagus tapi kuota cepat habis
 POLLINATIONS_TOKEN = env("POLLINATIONS_TOKEN")
 REPLICATE_API_TOKEN = env("REPLICATE_API_TOKEN")
 
