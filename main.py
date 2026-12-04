@@ -1,4 +1,5 @@
-"""Bot Telegram + jadwal otomatis: bikin video kartun AI lalu posting ke TikTok."""
+"""Bot Telegram: menu profesional + jadwal otomatis bikin video animasi + upload TikTok."""
+import html
 import json
 import threading
 import time
@@ -14,141 +15,430 @@ import pipeline
 import tiktok
 
 TG = f"https://api.telegram.org/bot{config.TELEGRAM_TOKEN}"
-STATE = config.DATA_DIR / "state.json"
-kunci = threading.Lock()
+SETELAN = config.DATA_DIR / "pengaturan.json"
+kunci_buat = threading.Lock()
+kunci_upload = threading.Lock()
+
+TEMA_NAMA = {"horor": "👻 Horor", "lucu": "😂 Lucu", "horor-lucu": "🤡 Horor Lucu"}
+PRIVASI_NAMA = {"SELF_ONLY": "🔒 Privat (hanya saya)", "PUBLIC_TO_EVERYONE": "🌍 Publik",
+                "MUTUAL_FOLLOW_FRIENDS": "👥 Teman", "FOLLOWER_OF_CREATOR": "👤 Follower"}
 
 
-# ---------------- Telegram ----------------
-def kirim(teks):
+# ================================================================ PENGATURAN
+def setelan():
+    dasar = {"auto_post": config.TIKTOK_AUTO_POST, "jadwal": config.JADWAL, "jadwal_aktif": True,
+             "privasi": config.TIKTOK_PRIVACY, "terakhir_jadwal": "", "video_terakhir": ""}
     try:
-        requests.post(f"{TG}/sendMessage", timeout=30, data={
-            "chat_id": config.ADMIN_CHAT_ID, "text": teks[:4000],
-            "disable_web_page_preview": True})
+        dasar.update(json.loads(SETELAN.read_text()))
+    except Exception:
+        pass
+    return dasar
+
+
+def simpan(**ubah):
+    s = setelan()
+    s.update(ubah)
+    SETELAN.write_text(json.dumps(s, ensure_ascii=False, indent=1))
+    return s
+
+
+# ================================================================ TELEGRAM
+def api(metode, **data):
+    try:
+        r = requests.post(f"{TG}/{metode}", json=data, timeout=60)
+        return r.json()
     except Exception:
         traceback.print_exc()
-
-
-def kirim_video(path, caption):
-    if path.stat().st_size > 49 * 1024 * 1024:
-        kirim("Video lebih dari 50MB, tidak bisa dikirim lewat Telegram (tetap diproses ke TikTok).")
-        return
-    with open(path, "rb") as f:
-        requests.post(f"{TG}/sendVideo", timeout=300,
-                      data={"chat_id": config.ADMIN_CHAT_ID, "caption": caption[:1000],
-                            "supports_streaming": "true"},
-                      files={"video": (path.name, f, "video/mp4")})
-
-
-# ---------------- Proses utama ----------------
-def proses(tema=None, tokoh=None):
-    if not kunci.acquire(blocking=False):
-        kirim("⏳ Masih ada video yang sedang dibuat, tunggu selesai dulu ya.")
-        return
-    try:
-        kirim(f"🎬 Mulai bikin video {tema or '(tema acak)'}... (3-10 menit)")
-        path, cerita = pipeline.buat_video(tema, lapor=kirim, nama_tokoh=tokoh)
-        kirim_video(path, f"{cerita['judul']}\n\n{cerita['caption']}")
-        if config.TIKTOK_AUTO_POST and tiktok.sudah_login():
-            kirim("📤 Upload ke TikTok...")
-            kirim(tiktok.upload(path, cerita["caption"]))
-        elif config.TIKTOK_AUTO_POST:
-            kirim("⚠️ TikTok belum login. Ketik /login_tiktok")
-    except Exception as e:
-        traceback.print_exc()
-        kirim(f"❌ Gagal: {e}")
-    finally:
-        kunci.release()
-
-
-def jalankan(tema=None, tokoh=None):
-    threading.Thread(target=proses, args=(tema, tokoh), daemon=True).start()
-
-
-# ---------------- Jadwal ----------------
-def _baca_state():
-    try:
-        return json.loads(STATE.read_text())
-    except Exception:
         return {}
 
 
+def kirim(teks, tombol=None, keyboard_bawah=False):
+    data = {"chat_id": config.ADMIN_CHAT_ID, "text": teks[:4000], "parse_mode": "HTML",
+            "disable_web_page_preview": True}
+    if tombol:
+        data["reply_markup"] = {"inline_keyboard": tombol}
+    elif keyboard_bawah:
+        data["reply_markup"] = MENU_BAWAH
+    return api("sendMessage", **data)
+
+
+def edit(pesan_id, teks, tombol=None):
+    data = {"chat_id": config.ADMIN_CHAT_ID, "message_id": pesan_id, "text": teks[:4000],
+            "parse_mode": "HTML", "disable_web_page_preview": True}
+    if tombol:
+        data["reply_markup"] = {"inline_keyboard": tombol}
+    r = api("editMessageText", **data)
+    if not r.get("ok"):
+        kirim(teks, tombol)
+
+
+def lapor(teks):
+    kirim(html.escape(teks))
+
+
+def kirim_video(path, caption, tombol):
+    if path.stat().st_size > 49 * 1024 * 1024:
+        kirim("⚠️ Video lebih dari 50MB, tidak bisa dikirim lewat Telegram.", tombol)
+        return
+    with open(path, "rb") as f:
+        requests.post(f"{TG}/sendVideo", timeout=300, files={"video": (path.name, f, "video/mp4")},
+                      data={"chat_id": config.ADMIN_CHAT_ID, "caption": caption[:1000],
+                            "supports_streaming": "true",
+                            "reply_markup": json.dumps({"inline_keyboard": tombol})})
+
+
+# ================================================================ MENU
+MENU_BAWAH = {
+    "keyboard": [
+        [{"text": "🎬 Buat Video"}],
+        [{"text": "👻 Horor"}, {"text": "😂 Lucu"}, {"text": "🤡 Horor Lucu"}],
+        [{"text": "🎭 Karakter"}, {"text": "⏰ Jadwal"}],
+        [{"text": "📤 TikTok"}, {"text": "📊 Status"}, {"text": "❓ Bantuan"}],
+    ],
+    "resize_keyboard": True,
+    "is_persistent": True,
+    "input_field_placeholder": "Pilih menu di bawah 👇",
+}
+
+PERINTAH = [
+    ("start", "🏠 Menu utama"),
+    ("buat", "🎬 Buat video baru"),
+    ("horor", "👻 Video horor"),
+    ("lucu", "😂 Video lucu"),
+    ("hororlucu", "🤡 Video horor lucu"),
+    ("karakter", "🎭 Daftar karakter"),
+    ("jadwal", "⏰ Atur jadwal otomatis"),
+    ("tiktok", "📤 Akun & upload TikTok"),
+    ("status", "📊 Status bot"),
+    ("bantuan", "❓ Cara pakai"),
+]
+
+
+def pasang_menu():
+    api("setMyCommands", commands=[{"command": c, "description": d} for c, d in PERINTAH])
+    api("setChatMenuButton", chat_id=int(config.ADMIN_CHAT_ID), menu_button={"type": "commands"})
+    api("setMyDescription", description="Bot pembuat video animasi kartun horor & lucu otomatis, "
+                                        "lengkap dengan upload ke TikTok.")
+    api("setMyShortDescription", short_description="🎬 Video animasi kartun otomatis → TikTok")
+
+
+def menu_utama():
+    s = setelan()
+    kirim("🎬 <b>Studio Video Kartun AI</b>\n\n"
+          "Bikin video animasi kartun <b>horor</b> & <b>lucu</b> (±1,5–2 menit) otomatis, "
+          "lalu upload ke TikTok.\n\n"
+          f"⏰ Jadwal: <b>{', '.join(s['jadwal']) or '-'}</b> "
+          f"({'aktif' if s['jadwal_aktif'] else 'mati'})\n"
+          f"📤 Auto upload TikTok: <b>{'ON' if s['auto_post'] else 'OFF'}</b>\n\n"
+          "Pakai tombol di bawah 👇 atau tombol <b>Menu</b> di kiri.", keyboard_bawah=True)
+
+
+def tombol_tema():
+    return [[{"text": n, "callback_data": f"t:{k}"}] for k, n in TEMA_NAMA.items()] + \
+           [[{"text": "🎲 Tema acak", "callback_data": "t:acak"}]]
+
+
+def tombol_karakter(tema):
+    baris, isi = [], []
+    for k in karakter.KARAKTER:
+        isi.append({"text": k["nama"], "callback_data": f"k:{tema}:{k['nama']}"[:64]})
+        if len(isi) == 2:
+            baris.append(isi)
+            isi = []
+    if isi:
+        baris.append(isi)
+    baris.append([{"text": "🎲 Karakter acak (giliran)", "callback_data": f"k:{tema}:acak"}])
+    baris.append([{"text": "⬅️ Kembali", "callback_data": "menu:buat"}])
+    return baris
+
+
+def menu_karakter():
+    teks = "🎭 <b>10 Karakter</b>\n\n" + "\n".join(
+        f"• <b>{k['nama']}</b> — {html.escape(k['sifat'])}" for k in karakter.KARAKTER)
+    teks += "\n\nPilih karakter untuk jadi <b>tokoh utama</b> video berikutnya:"
+    kirim(teks, tombol_karakter("acak")[:-1])
+
+
+def menu_jadwal(pesan_id=None):
+    s = setelan()
+    teks = ("⏰ <b>Jadwal Otomatis</b> (WIB)\n\n"
+            f"Jam: <b>{', '.join(s['jadwal']) or '-'}</b>\n"
+            f"Status: <b>{'✅ Aktif' if s['jadwal_aktif'] else '⛔ Mati'}</b>\n"
+            f"Auto upload TikTok: <b>{'✅ ON' if s['auto_post'] else '⛔ OFF'}</b>\n\n"
+            "Ubah jam: kirim <code>/jadwal 08:00,12:00,19:00</code>")
+    tombol = [
+        [{"text": "⛔ Matikan jadwal" if s["jadwal_aktif"] else "✅ Aktifkan jadwal",
+          "callback_data": "j:toggle"}],
+        [{"text": "📤 Auto upload: OFF" if s["auto_post"] else "📤 Auto upload: ON",
+          "callback_data": "j:auto"}],
+        [{"text": "🕗 2x sehari (12, 19)", "callback_data": "j:set:12:00,19:00"},
+         {"text": "🕗 3x sehari", "callback_data": "j:set:08:00,12:00,19:00"}],
+        [{"text": "🕗 5x sehari", "callback_data": "j:set:07:00,10:00,13:00,17:00,20:00"}],
+    ]
+    (edit(pesan_id, teks, tombol) if pesan_id else kirim(teks, tombol))
+
+
+def menu_tiktok(pesan_id=None):
+    s = setelan()
+    siap = bool(config.TIKTOK_CLIENT_KEY and config.TIKTOK_CLIENT_SECRET and config.TIKTOK_REDIRECT_URI)
+    akun = "belum login"
+    if tiktok.sudah_login():
+        try:
+            info = tiktok.info_akun()
+            akun = f"@{info.get('creator_username', '?')} ({info.get('creator_nickname', '')})"
+        except Exception as e:
+            akun = f"⚠️ {html.escape(str(e)[:120])}"
+    teks = ("📤 <b>TikTok</b>\n\n"
+            f"Akun: <b>{akun}</b>\n"
+            f"Privasi posting: <b>{PRIVASI_NAMA.get(s['privasi'], s['privasi'])}</b>\n"
+            f"Auto upload setelah video jadi: <b>{'✅ ON' if s['auto_post'] else '⛔ OFF'}</b>\n")
+    if not siap:
+        teks += ("\n⚠️ Kunci TikTok belum diisi di Railway → Variables:\n"
+                 "<code>TIKTOK_CLIENT_KEY</code>, <code>TIKTOK_CLIENT_SECRET</code>, "
+                 "<code>TIKTOK_REDIRECT_URI</code>")
+    teks += ("\n\nℹ️ Sebelum app lolos audit TikTok, video hanya bisa <b>privat</b> "
+             "dan akun TikTok harus diset privat.")
+    tombol = [
+        [{"text": "🔑 Login / ganti akun TikTok", "callback_data": "tt:login"}],
+        [{"text": "📤 Upload video terakhir", "callback_data": "tt:up"}],
+        [{"text": "🔒 Privat" if s["privasi"] != "SELF_ONLY" else "🌍 Publik (setelah audit)",
+          "callback_data": "tt:privasi"},
+         {"text": "📤 Auto: OFF" if s["auto_post"] else "📤 Auto: ON", "callback_data": "j:auto_tt"}],
+    ]
+    (edit(pesan_id, teks, tombol) if pesan_id else kirim(teks, tombol))
+
+
+def menu_status():
+    s = setelan()
+    sibuk = "⏳ sedang membuat video" if kunci_buat.locked() else "✅ siap"
+    kirim("📊 <b>Status</b>\n\n"
+          f"Bot: <b>{sibuk}</b>\n"
+          f"Jadwal: {', '.join(s['jadwal'])} ({'aktif' if s['jadwal_aktif'] else 'mati'})\n"
+          f"Tema acak dari: {', '.join(config.TEMA)}\n"
+          f"Durasi minimal: {config.MIN_DETIK} detik\n"
+          f"TikTok: {'login ✅' if tiktok.sudah_login() else 'belum login'} · "
+          f"auto upload {'ON' if s['auto_post'] else 'OFF'} · {s['privasi']}")
+
+
+BANTUAN = ("❓ <b>Cara pakai</b>\n\n"
+           "1️⃣ Tekan <b>🎬 Buat Video</b> → pilih tema → pilih karakter.\n"
+           "2️⃣ Tunggu 3–10 menit, video dikirim ke sini.\n"
+           "3️⃣ Tekan <b>📤 Upload ke TikTok</b> di bawah video, atau nyalakan auto upload.\n\n"
+           "⏰ <b>Jadwal</b>: bot bikin & upload video sendiri di jam yang kamu atur.\n"
+           "📤 <b>TikTok</b>: login sekali, lalu bot bisa upload otomatis.\n\n"
+           "Perintah cepat:\n<code>/buat horor Sari</code> — tema + tokoh utama\n"
+           "<code>/jadwal 08:00,19:00</code> — ubah jam jadwal")
+
+
+# ================================================================ PROSES
+def proses(tema=None, tokoh=None, dari_jadwal=False):
+    if not kunci_buat.acquire(blocking=False):
+        kirim("⏳ Masih ada video yang sedang dibuat, tunggu selesai dulu ya.")
+        return
+    try:
+        label = TEMA_NAMA.get(tema, "🎲 tema acak")
+        kirim(f"🎬 Mulai bikin video <b>{label}</b>"
+              f"{' · ' + html.escape(tokoh) if tokoh else ''}"
+              f"{' (jadwal otomatis)' if dari_jadwal else ''}\nEstimasi 3–10 menit…")
+        path, cerita = pipeline.buat_video(tema, lapor=lapor, nama_tokoh=tokoh)
+        simpan(video_terakhir=str(path))
+        caption_tt = cerita["caption"]
+        (path.parent / (path.name + ".caption")).write_text(caption_tt)
+        tombol = [[{"text": "📤 Upload ke TikTok", "callback_data": f"u:{path.name}"[:64]}],
+                  [{"text": "🔁 Buat lagi (tema sama)", "callback_data": f"t:{cerita['tema']}"}]]
+        kirim_video(path, f"🎬 {cerita['judul']}\n\n{caption_tt}", tombol)
+        if setelan()["auto_post"]:
+            upload(path)
+    except Exception as e:
+        traceback.print_exc()
+        kirim(f"❌ Gagal: {html.escape(str(e)[:800])}")
+    finally:
+        kunci_buat.release()
+
+
+def jalankan(tema=None, tokoh=None, dari_jadwal=False):
+    threading.Thread(target=proses, args=(tema, tokoh, dari_jadwal), daemon=True).start()
+
+
+def upload(path):
+    if not tiktok.sudah_login():
+        kirim("⚠️ TikTok belum login. Buka menu 📤 TikTok → 🔑 Login.")
+        return
+    if not kunci_upload.acquire(blocking=False):
+        kirim("⏳ Masih ada upload yang berjalan.")
+        return
+    try:
+        cap_file = path.parent / (path.name + ".caption")
+        caption = cap_file.read_text() if cap_file.exists() else ""
+        kirim("📤 Upload ke TikTok…")
+        kirim(tiktok.upload(path, caption, setelan()["privasi"]))
+    except Exception as e:
+        traceback.print_exc()
+        kirim(f"❌ Upload TikTok gagal: {html.escape(str(e)[:600])}")
+    finally:
+        kunci_upload.release()
+
+
+def upload_bg(path):
+    threading.Thread(target=upload, args=(path,), daemon=True).start()
+
+
+# ================================================================ JADWAL
 def cek_jadwal():
-    sekarang = datetime.now(ZoneInfo(config.ZONA_WAKTU))
-    jam = sekarang.strftime("%H:%M")
-    kunci_jadwal = sekarang.strftime("%Y-%m-%d ") + jam
-    st = _baca_state()
-    if jam in config.JADWAL and st.get("terakhir") != kunci_jadwal:
-        st["terakhir"] = kunci_jadwal
-        STATE.write_text(json.dumps(st))
-        jalankan()
+    s = setelan()
+    if not s["jadwal_aktif"]:
+        return
+    now = datetime.now(ZoneInfo(config.ZONA_WAKTU))
+    jam = now.strftime("%H:%M")
+    kunci = now.strftime("%Y-%m-%d ") + jam
+    if jam in s["jadwal"] and s["terakhir_jadwal"] != kunci:
+        simpan(terakhir_jadwal=kunci)
+        jalankan(dari_jadwal=True)
 
 
-# ---------------- Perintah ----------------
-BANTUAN = """🤖 Bot Video Kartun AI
-/buat - bikin video sekarang (tema acak)
-/buat horor | /buat lucu | /buat horor-lucu
-/buat horor Sari - pilih tema + tokoh utama
-/karakter - lihat 10 karakter
-/login_tiktok - hubungkan akun TikTok
-/kode <link> - kirim link setelah login TikTok
-/status - lihat pengaturan"""
+# ================================================================ HANDLER
+def login_tiktok():
+    if not (config.TIKTOK_CLIENT_KEY and config.TIKTOK_CLIENT_SECRET and config.TIKTOK_REDIRECT_URI):
+        kirim("⚠️ Isi dulu di Railway → Variables:\n<code>TIKTOK_CLIENT_KEY</code>\n"
+              "<code>TIKTOK_CLIENT_SECRET</code>\n<code>TIKTOK_REDIRECT_URI</code>\n\n"
+              "Didapat dari developers.tiktok.com (lihat README).")
+        return
+    kirim("🔑 <b>Login TikTok</b>\n\n1. Tekan tombol di bawah, login & izinkan.\n"
+          "2. Setelah pindah halaman, <b>salin seluruh link</b> di address bar.\n"
+          "3. Tempel/kirim link itu ke chat ini.",
+          [[{"text": "🔑 Buka halaman login TikTok", "url": tiktok.link_login()}]])
 
 
-def tangani(teks):
-    bagian = teks.strip().split(maxsplit=1)
+def tangani_teks(teks):
+    t = teks.strip()
+    low = t.lower()
+    if "code=" in t and "http" in t:  # link balikan login TikTok
+        try:
+            tiktok.tukar_kode(t)
+            kirim("✅ Akun TikTok terhubung!")
+            menu_tiktok()
+        except Exception as e:
+            kirim(f"❌ {html.escape(str(e)[:500])}")
+        return
+
+    bagian = t.split(maxsplit=1)
     cmd = bagian[0].split("@")[0].lower()
     arg = bagian[1].strip() if len(bagian) > 1 else ""
 
-    if cmd in ("/start", "/help"):
-        kirim(BANTUAN)
-    elif cmd == "/buat":
+    if cmd in ("/start", "/menu") or low == "🏠 menu":
+        menu_utama()
+    elif cmd == "/buat" and arg:
         tema, tokoh = None, []
         for kata in arg.split():
-            if kata.lower() in ("horor", "lucu", "horor-lucu"):
+            if kata.lower() in TEMA_NAMA:
                 tema = kata.lower()
             else:
                 tokoh.append(kata)
         jalankan(tema, " ".join(tokoh) or None)
-    elif cmd == "/karakter":
-        kirim("🎭 10 Karakter:\n" + karakter.daftar_teks())
-    elif cmd == "/login_tiktok":
-        if not (config.TIKTOK_CLIENT_KEY and config.TIKTOK_CLIENT_SECRET and config.TIKTOK_REDIRECT_URI):
-            kirim("⚠️ Isi dulu di Railway > Variables:\nTIKTOK_CLIENT_KEY\nTIKTOK_CLIENT_SECRET\n"
-                  "TIKTOK_REDIRECT_URI\n\nDidapat dari developers.tiktok.com (lihat README).")
-            return
-        kirim("1) Buka link ini, login & izinkan:\n" + tiktok.link_login() +
-              "\n\n2) Setelah diarahkan ke halaman lain, salin SELURUH link di address bar, "
-              "lalu kirim ke sini: /kode <link>")
-    elif cmd == "/kode":
+    elif cmd == "/buat" or low == "🎬 buat video":
+        kirim("🎬 <b>Buat video baru</b>\nPilih tema:", tombol_tema())
+    elif cmd == "/horor" or low == "👻 horor":
+        kirim("👻 Pilih tokoh utama:", tombol_karakter("horor"))
+    elif cmd == "/lucu" or low == "😂 lucu":
+        kirim("😂 Pilih tokoh utama:", tombol_karakter("lucu"))
+    elif cmd == "/hororlucu" or low == "🤡 horor lucu":
+        kirim("🤡 Pilih tokoh utama:", tombol_karakter("horor-lucu"))
+    elif cmd == "/karakter" or low == "🎭 karakter":
+        menu_karakter()
+    elif cmd == "/jadwal" and arg:
+        jam = [j.strip() for j in arg.replace(" ", ",").split(",") if j.strip()]
         try:
-            tiktok.tukar_kode(arg)
-            kirim("✅ Akun TikTok terhubung!")
-        except Exception as e:
-            kirim(f"❌ {e}")
-    elif cmd == "/status":
-        kirim(f"Jadwal: {', '.join(config.JADWAL)} ({config.ZONA_WAKTU})\n"
-              f"Tema: {', '.join(config.TEMA)}\nMin durasi: {config.MIN_DETIK} detik\n"
-              f"Gambar: {config.IMAGE_PROVIDER}\nSuara: {config.SUARA}\n"
-              f"Auto post TikTok: {'ON' if config.TIKTOK_AUTO_POST else 'OFF'} "
-              f"({config.TIKTOK_PRIVACY})\nTikTok login: {'ya' if tiktok.sudah_login() else 'belum'}")
+            jam = sorted({datetime.strptime(j, "%H:%M").strftime("%H:%M") for j in jam})
+            simpan(jadwal=jam)
+            kirim(f"✅ Jadwal diubah: <b>{', '.join(jam)}</b> WIB")
+        except ValueError:
+            kirim("⚠️ Format salah. Contoh: <code>/jadwal 08:00,12:00,19:00</code>")
+    elif cmd == "/jadwal" or low == "⏰ jadwal":
+        menu_jadwal()
+    elif cmd == "/tiktok" or low == "📤 tiktok":
+        menu_tiktok()
+    elif cmd == "/login_tiktok":
+        login_tiktok()
+    elif cmd == "/kode":
+        tangani_teks(arg)
+    elif cmd == "/status" or low == "📊 status":
+        menu_status()
+    elif cmd in ("/bantuan", "/help") or low == "❓ bantuan":
+        kirim(BANTUAN)
+    else:
+        kirim("Pilih menu di bawah 👇", keyboard_bawah=True)
 
 
+def tangani_tombol(cq):
+    data = cq.get("data", "")
+    pid = cq["message"]["message_id"]
+    api("answerCallbackQuery", callback_query_id=cq["id"])
+
+    if data == "menu:buat":
+        edit(pid, "🎬 <b>Buat video baru</b>\nPilih tema:", tombol_tema())
+    elif data.startswith("t:"):
+        tema = data[2:]
+        edit(pid, f"{TEMA_NAMA.get(tema, '🎲 Tema acak')}\nPilih tokoh utama:", tombol_karakter(tema))
+    elif data.startswith("k:"):
+        _, tema, tokoh = data.split(":", 2)
+        tema = None if tema == "acak" else tema
+        tokoh = None if tokoh == "acak" else tokoh
+        edit(pid, f"✅ Siap! {TEMA_NAMA.get(tema, '🎲 Tema acak')} · "
+                  f"tokoh: <b>{html.escape(tokoh or 'giliran')}</b>")
+        jalankan(tema, tokoh)
+    elif data == "j:toggle":
+        simpan(jadwal_aktif=not setelan()["jadwal_aktif"])
+        menu_jadwal(pid)
+    elif data in ("j:auto", "j:auto_tt"):
+        simpan(auto_post=not setelan()["auto_post"])
+        (menu_jadwal if data == "j:auto" else menu_tiktok)(pid)
+    elif data.startswith("j:set:"):
+        simpan(jadwal=data[6:].split(","))
+        menu_jadwal(pid)
+    elif data == "tt:login":
+        login_tiktok()
+    elif data == "tt:privasi":
+        s = setelan()
+        simpan(privasi="PUBLIC_TO_EVERYONE" if s["privasi"] == "SELF_ONLY" else "SELF_ONLY")
+        menu_tiktok(pid)
+    elif data == "tt:up":
+        p = setelan()["video_terakhir"]
+        if p and (path := config.DATA_DIR / "hasil" / p.split("/")[-1]).exists():
+            upload_bg(path)
+        else:
+            kirim("⚠️ Belum ada video. Buat dulu lewat 🎬 Buat Video.")
+    elif data.startswith("u:"):
+        path = config.DATA_DIR / "hasil" / data[2:]
+        if path.exists():
+            upload_bg(path)
+        else:
+            kirim("⚠️ File video sudah terhapus (bot hanya menyimpan 10 video terakhir).")
+
+
+# ================================================================ UTAMA
 def main():
     print("Bot jalan...")
-    kirim("✅ Bot video kartun aktif. Ketik /help")
+    pasang_menu()
+    kirim("✅ <b>Bot video kartun aktif.</b>", keyboard_bawah=True)
     offset = None
     while True:
         try:
             cek_jadwal()
-            r = requests.get(f"{TG}/getUpdates", timeout=40,
-                             params={"timeout": 25, "offset": offset}).json()
+            r = requests.get(f"{TG}/getUpdates", timeout=40, params={
+                "timeout": 25, "offset": offset,
+                "allowed_updates": json.dumps(["message", "callback_query"])}).json()
             for u in r.get("result", []):
                 offset = u["update_id"] + 1
+                if "callback_query" in u:
+                    cq = u["callback_query"]
+                    if str(cq["from"]["id"]) == str(config.ADMIN_CHAT_ID):
+                        tangani_tombol(cq)
+                    continue
                 msg = u.get("message") or {}
                 if str(msg.get("chat", {}).get("id")) != str(config.ADMIN_CHAT_ID):
                     continue  # abaikan orang lain
-                if msg.get("text", "").startswith("/"):
-                    tangani(msg["text"])
+                if msg.get("text"):
+                    tangani_teks(msg["text"])
         except Exception:
             traceback.print_exc()
             time.sleep(5)

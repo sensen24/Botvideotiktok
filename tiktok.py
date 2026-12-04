@@ -84,12 +84,17 @@ def _post(path, token, body):
 
 
 # ---------------- UPLOAD ----------------
-def upload(path_video, caption):
+def info_akun():
+    """Nama akun & pilihan privasi yang diizinkan TikTok."""
+    return _post("/post/publish/creator_info/query/", _token(), {})
+
+
+def upload(path_video, caption, privasi_mau=None):
     token = _token()
     info = _post("/post/publish/creator_info/query/", token, {})
     pilihan = info.get("privacy_level_options", [])
-    privasi = config.TIKTOK_PRIVACY if config.TIKTOK_PRIVACY in pilihan else (
-        "SELF_ONLY" if "SELF_ONLY" in pilihan else pilihan[0])
+    mau = privasi_mau or config.TIKTOK_PRIVACY
+    privasi = mau if mau in pilihan else ("SELF_ONLY" if "SELF_ONLY" in pilihan else pilihan[0])
 
     ukuran = path_video.stat().st_size
     if ukuran <= 64 * 1024 * 1024:
