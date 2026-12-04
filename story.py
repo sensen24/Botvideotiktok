@@ -73,7 +73,7 @@ def _daftar_model():
     return utama + lite
 
 
-def _tanya_gemini(prompt):
+def _tanya_gemini(prompt, lapor=print):
     """Coba model pilihan dulu. Kalau sibuk (503/429/500) atau tidak ada (404),
     tunggu sebentar lalu pindah ke model Gemini lain."""
     global _model_aktif
@@ -86,13 +86,16 @@ def _tanya_gemini(prompt):
     while antrian:
         model = antrian.pop(0)
         for coba in range(3):
-            r = requests.post(f"{BASE}/models/{model}:generateContent", json=body, timeout=180,
+            r = requests.post(f"{BASE}/models/{model}:generateContent", json=body, timeout=120,
                               headers={"x-goog-api-key": config.GEMINI_API_KEY})
             if r.status_code == 200:
                 _model_aktif = model
                 bagian = r.json()["candidates"][0]["content"]["parts"]
                 return "".join(p.get("text", "") for p in bagian if not p.get("thought"))
             terakhir = f"{model}: {r.status_code} {r.text[:200]}"
+            print("Gemini gagal ->", terakhir, flush=True)
+            if r.status_code in (429, 500, 503):
+                lapor(f"⏳ Gemini ({model}) sibuk, mencoba lagi... ({coba + 1}/3)")
             if r.status_code in (429, 500, 503) and coba < 2:
                 time.sleep(10 * (coba + 1))  # server sibuk, tunggu lalu coba lagi
                 continue
@@ -105,7 +108,7 @@ def _tanya_gemini(prompt):
     raise RuntimeError(f"Semua model Gemini sedang sibuk, coba lagi nanti. ({terakhir})")
 
 
-def buat_cerita(tema=None, jumlah_adegan=15, utama=None):
+def buat_cerita(tema=None, jumlah_adegan=15, utama=None, lapor=print):
     tema = tema or random.choice(config.TEMA)
     if tema not in GAYA_TEMA:
         tema = "horor"
@@ -136,7 +139,8 @@ Balas HANYA JSON dengan format:
 {{"judul": "...", "caption": "...",
   "adegan": [{{"narasi": "...", "tokoh": ["..."], "gambar": "..."}}]}}"""
 
-    teks = _tanya_gemini(prompt)
+    lapor("✍️ Menulis naskah dengan AI...")
+    teks = _tanya_gemini(prompt, lapor)
     teks = teks.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
     cerita = json.loads(teks)
 

@@ -19,7 +19,8 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
     # 1) Naskah + suara dulu (gratis), ulangi kalau durasinya kurang dari MIN_DETIK
     cerita, suara = None, []
     for coba in range(3):
-        cerita = story.buat_cerita(tema, jumlah_adegan=15 + coba * 2, utama=utama)
+        cerita = story.buat_cerita(tema, jumlah_adegan=15 + coba * 2, utama=utama,
+                                    lapor=lapor)
         lapor(f"📝 Naskah: {cerita['judul']} ({cerita['tema']}, tokoh utama {utama['nama']}, "
               f"{len(cerita['adegan'])} adegan)")
         suara = []
@@ -38,6 +39,7 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
         lama[-1] += kurang + 0.5
 
     # 2) Gambar (seed sama-ish supaya gaya konsisten)
+    lapor(f"🎨 Membuat {len(cerita['adegan'])} gambar adegan...")
     seed = media.seed_acak()
     klip = []
     for i, a in enumerate(cerita["adegan"]):
