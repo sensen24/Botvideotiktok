@@ -59,4 +59,4 @@ NAMA_CHANNEL = env("NAMA_CHANNEL")                   # contoh: @dragonkartun (wa
 FONT_DIR = env("FONT_DIR", "/usr/share/fonts/truetype/dejavu")
 
 # Alamat aplikasi mini (layar app di Telegram). Kosongkan untuk menyembunyikan tombol "📱 Buka App".
-MINIAPP_URL = os.getenv("MINIAPP_URL", "https://sensen24.github.io/dragon/app.html")
+MINIAPP_URL = os.getenv("MINIAPP_URL", "https://sheanbot.com/dragon/app.html")
