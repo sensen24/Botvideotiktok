@@ -230,7 +230,7 @@ def tempel_tokoh(frame, im, ax, ay, x, y, putar=0.0, skala=1.0, alpha=1.0, tint=
         arr[..., :3] *= np.array(tint, dtype=np.float32)
         im = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
     if skala != 1.0:
-        im = im.resize((max(1, int(im.width * skala)), max(1, int(im.height * skala))), Image.BILINEAR)
+        im = im.resize((max(1, int(im.width * skala)), max(1, int(im.height * skala))), Image.LANCZOS)
         ax, ay = ax * skala, ay * skala
     if abs(putar) > 0.5:
         sisi = int(2 * max(im.width, im.height))
@@ -252,13 +252,15 @@ URUT_SHOT = ["lebar", "sedang", "dekat", "sedang"]
 
 
 # ================================================================ LATAR
-def latar_cadangan(kode, tema, luar=None):
+def latar_cadangan(kode, tema, luar=None, desk="", langit=None):
     """Latar cadangan kalau AI gambar gagal: kampung Indonesia digambar dengan kode
     (rumah genteng, pagar bambu, tiang listrik, pohon pisang/beringin, makam, pos ronda, atau dalam rumah)."""
     k = str(kode).lower()
     rnd = random.Random(k)
-    malam = tema != "lucu"
-    seram = tema not in ("lucu",)
+    jenis_langit = langit if langit in ("malam", "senja", "siang", "mendung", "subuh") else \
+        ("siang" if tema == "lucu" else "malam")
+    malam = jenis_langit in ("malam", "subuh")
+    seram = tema in ("horor", "horor-lucu", "wonogiri") and malam   # suasana angker hanya untuk horor malam
     if luar is None:
         luar = not any(x in k for x in ("kamar", "dapur", "ruang", "dalam", "kos_kamar", "toilet", "wc", "gudang"))
     S2 = 2
@@ -272,61 +274,178 @@ def latar_cadangan(kode, tema, luar=None):
             t = (y - y0) / max(1, y1 - y0)
             d.line([(0, y), (W2, y)], fill=tuple(int(atas[i] + (bawah[i] - atas[i]) * t) for i in range(3)))
 
+    def _warna(c, f):
+        return tuple(max(0, min(255, int(v * f))) for v in c[:3])
+
+    def daun_rimbun(cx, cy, rx, ry, dasar, n=260, ukuran=26):
+        """Gerombol daun: ratusan helai daun runcing berlapis, gelap di bawah, terang di kiri atas."""
+        for lapis in range(3):
+            for _ in range(n // 3):
+                a = rnd.random() * 2 * math.pi
+                rr = math.sqrt(rnd.random())
+                x = cx + math.cos(a) * rx * rr
+                y = cy + math.sin(a) * ry * rr
+                terang = 0.55 + 0.25 * lapis + 0.35 * (-(x - cx) / rx - (y - cy) / ry) * 0.5
+                terang += rnd.uniform(-0.08, 0.08)
+                c = _warna(dasar, max(0.35, min(1.45, terang)))
+                ang = rnd.uniform(0, 2 * math.pi)
+                L = ukuran * rnd.uniform(0.7, 1.25)
+                ux, uy = math.cos(ang), math.sin(ang)
+                px_, py_ = -uy, ux
+                ujung = (x + ux * L, y + uy * L)
+                pts = [(x, y), (x + ux * L * 0.5 + px_ * L * 0.28, y + uy * L * 0.5 + py_ * L * 0.28), ujung,
+                       (x + ux * L * 0.5 - px_ * L * 0.28, y + uy * L * 0.5 - py_ * L * 0.28)]
+                d.polygon(pts, fill=c)
+                if lapis == 2:
+                    d.line([(x, y), ujung], fill=_warna(c, 0.75), width=1)   # tulang daun
+
+    def batang(x0, y0, x1, y1, tebal, warna=(58, 46, 36)):
+        d.line([(x0, y0), (x1, y1)], fill=warna, width=int(tebal))
+        n = int(abs(y1 - y0) / 14) + 1
+        for i in range(n):  # tekstur kulit kayu
+            t = i / max(1, n)
+            bx, by = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+            d.line([(bx - tebal * 0.35 + rnd.randint(-3, 3), by), (bx - tebal * 0.3, by + 10)],
+                   fill=_warna(warna, 0.6), width=2)
+            d.line([(bx + tebal * 0.15, by + 4), (bx + tebal * 0.25 + rnd.randint(-3, 3), by + 12)],
+                   fill=_warna(warna, 1.35), width=2)
+
     def rumah(x, w, h, dinding, atap="#7A3B2A", lampu=False):
+        dw = tuple(int(dinding[i:i + 2], 16) for i in (1, 3, 5)) if isinstance(dinding, str) else dinding
+        at = tuple(int(atap[i:i + 2], 16) for i in (1, 3, 5))
         y1 = tanah - int(H2 * 0.02)
         y0 = y1 - h
-        d.rectangle([x, y0, x + w, y1], fill=dinding)
-        for _ in range(6):  # cat mengelupas & noda lumut
-            nx, ny = rnd.randint(x, x + w - 30), rnd.randint(y0, y1 - 30)
-            d.ellipse([nx, ny, nx + rnd.randint(20, 70), ny + rnd.randint(14, 40)], fill=(40, 50, 30, 70))
-        d.rectangle([x, y1 - 26, x + w, y1], fill=(60, 60, 60, 120))            # pondasi kusam
-        # atap genteng limasan
-        ta = int(h * 0.75)
-        d.polygon([(x - 40, y0), (x + w + 40, y0), (x + w - w * 0.18, y0 - ta), (x + w * 0.18, y0 - ta)], fill=atap)
-        for i in range(1, 7):  # garis genteng
-            yy = y0 - ta * i / 7
-            sx = 40 * (1 - i / 7) + w * 0.18 * i / 7
-            d.line([(x - sx + w * 0, yy), (x + w + 40 - (w * 0.18 + 40) * i / 7, yy)], fill=(0, 0, 0, 60), width=3)
-        for j in range(0, w + 80, 26):
-            d.line([(x - 40 + j, y0), (x - 40 + j + (w / 2 - j) * 0.18, y0 - ta)], fill=(0, 0, 0, 35), width=2)
-        d.line([(x + w * 0.18, y0 - ta), (x + w - w * 0.18, y0 - ta)], fill=(50, 25, 18), width=10)
-        # pintu kayu
-        pw = int(w * 0.2)
-        px = x + int(w * 0.4)
-        d.rectangle([px, y1 - int(h * 0.68), px + pw, y1 - 26], fill="#5A3A22", outline="#2A1A10", width=4)
-        d.ellipse([px + pw - 22, y1 - int(h * 0.36), px + pw - 12, y1 - int(h * 0.36) + 10], fill="#C9A227")
-        # jendela berdaun kayu
-        for wx in (x + int(w * 0.1), x + int(w * 0.68)):
-            ww, wh = int(w * 0.2), int(h * 0.32)
-            wy = y0 + int(h * 0.22)
+        # dinding plester + gradasi bayangan atap
+        for yy in range(int(y0), int(y1)):
+            f = 0.72 + 0.28 * min(1, (yy - y0) / 140)
+            d.line([(x, yy), (x + w, yy)], fill=_warna(dw, f))
+        for _ in range(26):  # tekstur plester retak & cat mengelupas
+            nx, ny = rnd.randint(x, x + w - 20), rnd.randint(int(y0), int(y1) - 20)
+            d.line([(nx, ny), (nx + rnd.randint(-30, 30), ny + rnd.randint(8, 34))], fill=_warna(dw, 0.7), width=2)
+        for _ in range(7):
+            nx, ny = rnd.randint(x, x + w - 60), rnd.randint(int(y0), int(y1) - 40)
+            d.ellipse([nx, ny, nx + rnd.randint(30, 80), ny + rnd.randint(16, 40)], fill=_warna(dw, 1.12) + (120,))
+        for _ in range(4):  # lumut & rembesan dari bawah
+            nx = rnd.randint(x, x + w - 80)
+            d.ellipse([nx, y1 - rnd.randint(60, 140), nx + rnd.randint(60, 140), y1 + 20], fill=(46, 60, 34, 90))
+        d.rectangle([x, y1 - 30, x + w, y1], fill=_warna(dw, 0.55))   # plint semen
+        # teras: lantai + 2 tiang kayu
+        d.rectangle([x - 20, y1 - 6, x + w + 20, y1 + 18], fill=(120, 116, 108))
+        # atap limasan genteng tanah liat: baris genteng bergelombang
+        ta = int(h * 0.52)
+        kiri0, kanan0 = x - 50, x + w + 50
+        kiri1, kanan1 = x + w * 0.2, x + w - w * 0.2
+        d.polygon([(kiri0, y0), (kanan0, y0), (kanan1, y0 - ta), (kiri1, y0 - ta)], fill=at)
+        baris = 9
+        for i in range(baris):
+            t0, t1 = i / baris, (i + 1) / baris
+            ya, yb = y0 - ta * t0, y0 - ta * t1
+            xa0, xa1 = kiri0 + (kiri1 - kiri0) * t0, kanan0 + (kanan1 - kanan0) * t0
+            lebar_g = 34
+            j = xa0
+            while j < xa1:
+                f = 0.8 + 0.3 * rnd.random() - 0.25 * t0
+                if rnd.random() < 0.08:
+                    f *= 0.6     # genteng berlumut/gelap
+                d.chord([j, ya - (ya - yb) * 1.2, j + lebar_g, ya + 4], 0, 180, fill=_warna(at, f))
+                d.arc([j, ya - (ya - yb) * 1.2, j + lebar_g, ya + 4], 0, 180, fill=_warna(at, 0.5), width=2)
+                j += lebar_g
+        d.line([(kiri1, y0 - ta), (kanan1, y0 - ta)], fill=_warna(at, 0.45), width=16)   # bubungan
+        for bx in (kiri1, kanan1):
+            d.ellipse([bx - 14, y0 - ta - 22, bx + 14, y0 - ta + 6], fill=_warna(at, 0.5))
+        d.rectangle([kiri0, y0 - 6, kanan0, y0 + 14], fill=(70, 50, 34))       # lisplang kayu
+        d.rectangle([x, y0 + 14, x + w, y0 + 60], fill=(0, 0, 0, 70))          # bayangan atap
+        # pintu kayu panel
+        pw, ph = int(w * 0.2), int(h * 0.66)
+        px, py = x + int(w * 0.4), y1 - 30 - ph
+        d.rectangle([px - 10, py - 10, px + pw + 10, y1 - 30], fill=(60, 40, 24))
+        d.rectangle([px, py, px + pw, y1 - 30], fill=(104, 68, 38))
+        for i in range(2):
+            for j in range(2):
+                qx, qy = px + 14 + j * (pw - 28) / 2, py + 16 + i * (ph - 32) / 2
+                d.rectangle([qx, qy, qx + (pw - 40) / 2, qy + (ph - 48) / 2], outline=(70, 44, 24), width=4)
+        for i in range(0, pw, 6):
+            d.line([(px + i, py), (px + i, y1 - 30)], fill=(92, 58, 32, 80), width=1)   # serat kayu
+        d.ellipse([px + pw - 24, py + ph * 0.5, px + pw - 12, py + ph * 0.5 + 12], fill=(201, 162, 39))
+        # jendela kaca + teralis + daun jendela kayu
+        for wx in (x + int(w * 0.08), x + int(w * 0.7)):
+            ww, wh = int(w * 0.2), int(h * 0.34)
+            wy = y0 + int(h * 0.24)
             nyala = lampu and wx > x + w / 2
-            d.rectangle([wx, wy, wx + ww, wy + wh], fill=(235, 190, 90) if nyala else (25, 28, 38),
-                        outline="#3A2A1A", width=5)
-            d.line([(wx + ww / 2, wy), (wx + ww / 2, wy + wh)], fill="#3A2A1A", width=4)
-            d.line([(wx, wy + wh / 2), (wx + ww, wy + wh / 2)], fill="#3A2A1A", width=4)
-            d.rectangle([wx - ww * 0.35, wy, wx, wy + wh], fill="#6B4A2E", outline="#2A1A10", width=3)  # daun jendela
+            d.rectangle([wx - 10, wy - 10, wx + ww + 10, wy + wh + 10], fill=(60, 40, 24))
+            kaca = (235, 190, 95) if nyala else (28, 34, 48)
+            d.rectangle([wx, wy, wx + ww, wy + wh], fill=kaca)
+            if not nyala:   # pantulan di kaca
+                d.polygon([(wx + 8, wy + wh * 0.7), (wx + ww * 0.4, wy + 6), (wx + ww * 0.55, wy + 6),
+                           (wx + 18, wy + wh * 0.8)], fill=(80, 96, 120, 90))
+            else:           # gorden di jendela yang menyala
+                d.polygon([(wx, wy), (wx + ww * 0.35, wy), (wx + ww * 0.2, wy + wh), (wx, wy + wh)], fill=(200, 120, 70))
+            for i in range(1, 4):
+                d.line([(wx + ww * i / 4, wy), (wx + ww * i / 4, wy + wh)], fill=(40, 40, 40), width=3)   # teralis
+            d.line([(wx, wy + wh / 2), (wx + ww, wy + wh / 2)], fill=(60, 40, 24), width=5)
+            dj = ww * 0.42
+            d.rectangle([wx - dj - 8, wy, wx - 8, wy + wh], fill=(92, 62, 36), outline=(50, 32, 18), width=3)
+            for i in range(1, 9):   # kisi-kisi krepyak
+                d.line([(wx - dj - 4, wy + wh * i / 9), (wx - 12, wy + wh * i / 9)], fill=(60, 40, 22), width=3)
+            d.rectangle([wx - 14, wy + wh + 10, wx + ww + 14, wy + wh + 22], fill=_warna(dw, 0.6))  # ambang
+        # pot tanaman di teras
+        for tx in (x + int(w * 0.32), x + int(w * 0.64)):
+            d.polygon([(tx - 22, y1 - 60), (tx + 22, y1 - 60), (tx + 16, y1), (tx - 16, y1)], fill=(150, 80, 50))
+            daun_rimbun(tx, y1 - 86, 34, 30, (50, 110, 50) if not malam else (30, 70, 36), n=60, ukuran=16)
 
     def pisang(x, s=1.0):
-        d.rectangle([x - 10 * s, tanah - 260 * s, x + 10 * s, tanah], fill="#5E6B3A")
-        for a in range(7):
-            ang = -2.6 + a * 0.75
-            ex, ey = x + math.cos(ang) * 190 * s, tanah - 260 * s + math.sin(ang) * 120 * s
-            d.polygon([(x, tanah - 260 * s), (ex, ey - 28 * s), (ex + 10, ey + 22 * s)],
-                      fill=(46, 92, 40) if a % 2 else (60, 110, 48))
-            d.line([(x, tanah - 260 * s), (ex, ey)], fill=(30, 60, 26), width=3)
+        tinggi = 300 * s
+        top = tanah - tinggi
+        # batang semu berlapis pelepah
+        d.polygon([(x - 16 * s, tanah), (x - 10 * s, top), (x + 10 * s, top), (x + 18 * s, tanah)], fill=(96, 108, 60))
+        for i in range(6):
+            yy = tanah - tinggi * i / 6
+            d.line([(x - 14 * s, yy), (x + 4 * s, yy - 30 * s)], fill=(70, 80, 42), width=3)
+        d.line([(x + 10 * s, tanah), (x + 9 * s, top)], fill=(140, 150, 90), width=3)
+        dasar = (40, 96, 40) if malam else (70, 150, 60)
+        for a in range(9):
+            ang = -2.9 + a * 0.62 + rnd.uniform(-0.1, 0.1)
+            L = rnd.uniform(170, 230) * s
+            ex, ey = x + math.cos(ang) * L, top + math.sin(ang) * L * 0.65 + (0 if math.sin(ang) < 0 else 30 * s)
+            # pelepah melengkung + helai daun lebar yang sobek-sobek
+            mid = ((x + ex) / 2, (top + ey) / 2 - 30 * s)
+            for t_ in range(24):
+                t = t_ / 24
+                bx = x + (ex - x) * t
+                by = top + (ey - top) * t - math.sin(t * math.pi) * 30 * s
+                lebar = 34 * s * math.sin(t * math.pi) + 4
+                gelap = 0.75 + 0.35 * (a % 2) + rnd.uniform(-0.08, 0.08)
+                for sisi in (-1, 1):
+                    if rnd.random() < 0.22:
+                        continue   # sobekan daun pisang
+                    d.polygon([(bx, by), (bx + 9 * s, by + sisi * lebar * 0.15),
+                               (bx + 7 * s, by + sisi * lebar), (bx - 3 * s, by + sisi * lebar * 0.92)],
+                              fill=_warna(dasar, gelap if sisi < 0 else gelap * 0.8))
+            d.line([(x, top), mid, (ex, ey)], fill=(150, 170, 90), width=int(4 * s))   # tulang daun
+        if s > 1.2:   # jantung & tandan pisang
+            d.ellipse([x + 10 * s, top + 10 * s, x + 34 * s, top + 60 * s], fill=(120, 40, 60))
 
     def beringin(x):
-        d.polygon([(x - 90, tanah + 10), (x - 50, tanah - 820), (x + 50, tanah - 820), (x + 100, tanah + 10)], fill="#2E2620")
-        for i in range(5):   # akar napas di pangkal
-            d.line([(x - 40 + i * 20, tanah - 200), (x - 160 + i * 80, tanah + 10)], fill="#2E2620", width=24)
-        for _ in range(11):
-            cx, cy = x + rnd.randint(-380, 380), tanah - rnd.randint(820, 1250)
-            r_ = rnd.randint(200, 330)
-            d.ellipse([cx - r_, cy - r_ * 0.7, cx + r_, cy + r_ * 0.7], fill=(18, 34, 26) if malam else (40, 90, 50))
-        for _ in range(26):  # akar gantung
-            ax = x + rnd.randint(-340, 340)
-            ay = tanah - rnd.randint(780, 900)
-            d.line([(ax, ay), (ax + rnd.randint(-14, 14), ay + rnd.randint(300, 640))], fill=(40, 34, 28), width=4)
+        # batang besar berlekuk + akar napas
+        for dx, tb in ((-40, 70), (30, 60), (0, 90)):
+            batang(x + dx, tanah + 10, x + dx * 0.4, tanah - 860, tb)
+        for i in range(8):   # akar banir berkelok di pangkal
+            ax = x - 250 + i * 70 + rnd.randint(-15, 15)
+            pts = [(x + (ax - x) * t * t + math.sin(t * 5 + i) * 8, tanah - 220 + 232 * t) for t in [j / 10 for j in range(11)]]
+            for j in range(len(pts) - 1):
+                d.line([pts[j], pts[j + 1]], fill=(56, 45, 36), width=int(30 - j * 2.4))
+        for i, (bx, by) in enumerate(((-260, -980), (240, -1020), (-80, -1180), (120, -900))):  # dahan
+            batang(x, tanah - 760, x + bx, tanah + by, 34)
+        dasar = (26, 52, 32) if malam else (50, 110, 55)
+        for _ in range(12):   # tajuk lebat berlapis
+            cx, cy = x + rnd.randint(-400, 400), tanah - rnd.randint(860, 1280)
+            daun_rimbun(cx, cy, rnd.randint(170, 260), rnd.randint(110, 170), dasar, n=420, ukuran=30)
+        for _ in range(40):   # akar gantung tipis berkelok
+            ax = x + rnd.randint(-380, 380)
+            ay = tanah - rnd.randint(800, 920)
+            panjang = rnd.randint(300, 680)
+            pts = [(ax + math.sin(i * 0.6 + ax) * 6, ay + panjang * i / 10) for i in range(11)]
+            d.line(pts, fill=(64, 54, 44), width=rnd.choice((2, 3, 4)))
 
     def tiang_listrik(x):
         d.line([(x, tanah), (x + 14, int(H2 * 0.28))], fill="#4A4A4A", width=16)
@@ -345,23 +464,41 @@ def latar_cadangan(kode, tema, luar=None):
             d.line([(x0, yy), (x1, yy)], fill="#7A6340", width=8)
 
     def nisan(x, s=1.0):
-        d.rectangle([x - 60 * s, tanah - 20 * s, x + 60 * s, tanah + 30 * s], fill="#6E6A60")   # gundukan
-        d.rounded_rectangle([x - 26 * s, tanah - 140 * s, x + 26 * s, tanah], radius=int(20 * s), fill="#D8D2C2",
-                            outline="#5A564C", width=3)
-        d.ellipse([x - 32 * s, tanah - 160 * s, x + 32 * s, tanah - 110 * s], fill="#D8D2C2", outline="#5A564C", width=3)
-        for _ in range(5):  # bunga tabur
-            fx = x + rnd.randint(-50, 50) * s
-            fy = tanah + rnd.randint(-10, 20)
-            d.ellipse([fx, fy, fx + 8, fy + 8], fill="#E85A8A")
+        kw, kh = 150 * s, 40 * s
+        d.rectangle([x - kw / 2 - 12 * s, tanah - 6 * s, x + kw / 2 + 12 * s, tanah + 22 * s], fill=(96, 92, 84))  # undakan
+        d.rectangle([x - kw / 2, tanah - kh, x + kw / 2, tanah], fill=(176, 172, 160), outline=(90, 86, 78), width=3)   # kijing
+        d.line([(x - kw / 2, tanah - kh + 8 * s), (x + kw / 2, tanah - kh + 8 * s)], fill=(140, 136, 126), width=3)
+        for _ in range(3):   # lumut & noda
+            mx = x + rnd.randint(-int(kw / 2), int(kw / 3))
+            d.ellipse([mx, tanah - kh * 0.6, mx + 26 * s, tanah - 4], fill=(60, 80, 44, 110))
+        for nx in (x - kw * 0.34, x + kw * 0.34):   # nisan kepala & kaki
+            tinggi = (110 if nx < x else 80) * s
+            lb = 20 * s
+            puncak = [(nx - lb, tanah - kh), (nx - lb, tanah - kh - tinggi * 0.7), (nx - lb * 0.6, tanah - kh - tinggi * 0.85),
+                      (nx, tanah - kh - tinggi), (nx + lb * 0.6, tanah - kh - tinggi * 0.85), (nx + lb, tanah - kh - tinggi * 0.7),
+                      (nx + lb, tanah - kh)]
+            d.polygon(puncak, fill=(222, 216, 200), outline=(90, 86, 78))
+            d.line([(nx - lb * 0.5, tanah - kh - tinggi * 0.5), (nx + lb * 0.5, tanah - kh - tinggi * 0.5)], fill=(150, 144, 130), width=2)
+            d.ellipse([nx - 4, tanah - kh - tinggi * 0.72, nx + 4, tanah - kh - tinggi * 0.72 + 8], fill=(150, 144, 130))
+        for _ in range(14):   # bunga tabur mawar & kenanga
+            fx = x + rnd.randint(-int(kw / 2), int(kw / 2))
+            fy = tanah - kh + rnd.randint(-4, 6)
+            d.ellipse([fx, fy, fx + 9, fy + 9], fill=rnd.choice(((232, 70, 110), (245, 230, 200), (240, 210, 90))))
 
     def kamboja(x):
-        d.line([(x, tanah), (x - 51, tanah - 510), (x - 204, tanah - 714)], fill="#5A4A3A", width=44)
-        d.line([(x - 51, tanah - 510), (x + 153, tanah - 731)], fill="#5A4A3A", width=34)
+        batang(x, tanah, x - 51, tanah - 510, 44, (90, 74, 58))
+        batang(x - 51, tanah - 510, x - 204, tanah - 714, 30, (90, 74, 58))
+        batang(x - 51, tanah - 510, x + 153, tanah - 731, 28, (90, 74, 58))
+        dasar = (34, 70, 40) if malam else (60, 130, 60)
         for cx, cy in ((x - 221, tanah - 765), (x + 170, tanah - 782), (x - 34, tanah - 850)):
-            d.ellipse([cx - 153, cy - 85, cx + 153, cy + 85], fill=(26, 52, 32) if malam else (60, 120, 60))
-            for _ in range(6):
-                bx, by = cx + rnd.randint(-119, 119), cy + rnd.randint(-51, 51)
-                d.ellipse([bx, by, bx + 23, by + 23], fill="#F3EFE0")
+            daun_rimbun(cx, cy, 160, 90, dasar, n=160, ukuran=42)
+            for _ in range(10):   # bunga kamboja putih-kuning 5 kelopak
+                bx, by = cx + rnd.randint(-130, 130), cy + rnd.randint(-70, 50)
+                for k_ in range(5):
+                    ang = k_ * 2 * math.pi / 5
+                    d.ellipse([bx + math.cos(ang) * 9 - 8, by + math.sin(ang) * 9 - 8,
+                               bx + math.cos(ang) * 9 + 8, by + math.sin(ang) * 9 + 8], fill=(246, 242, 228))
+                d.ellipse([bx - 5, by - 5, bx + 5, by + 5], fill=(240, 200, 60))
 
     def pos_ronda(x):
         d.rectangle([x, tanah - 416, x + 480, tanah - 192], fill="#7A5A3A", outline="#3A2A1A", width=4)
@@ -371,81 +508,389 @@ def latar_cadangan(kode, tema, luar=None):
         d.rectangle([x, tanah - 224, x + 480, tanah - 192], fill="#8D6E4A")       # bale-bale
         d.rounded_rectangle([x + 368, tanah - 400, x + 409, tanah - 272], radius=16, fill="#9C7A4A", outline="#3A2A1A", width=3)  # kentongan
 
-    if luar:
-        langit_a, langit_b = ((8, 12, 30), (34, 42, 70)) if malam else ((90, 150, 210), (190, 215, 235))
-        grad(0, tanah, langit_a, langit_b)
-        for i in range(3):  # bukit & barisan pohon jauh
+    # ------------------------------------------------ pilih jenis tempat dari kode + deskripsi
+    teks = k + " " + str(desk).lower()
+    def ada(*kata):
+        return any(x in teks for x in kata)
+
+    LANGIT = {"malam": ((8, 12, 30), (34, 42, 70)), "senja": ((70, 50, 110), (245, 150, 90)),
+              "siang": ((90, 150, 215), (195, 220, 240)), "mendung": ((80, 86, 96), (150, 156, 164)),
+              "subuh": ((40, 60, 100), (200, 170, 160))}
+
+    def langit_dan_bukit(warna_bukit=None):
+        grad(0, tanah, *LANGIT.get(jenis_langit, LANGIT["malam"]))
+        if jenis_langit == "siang":
+            for _ in range(5):   # awan putih
+                cx, cy = rnd.randint(0, W2), rnd.randint(100, int(H2 * 0.3))
+                for j in range(5):
+                    r_ = rnd.randint(50, 90)
+                    d.ellipse([cx + j * 50 - r_, cy - r_ * 0.6, cx + j * 50 + r_, cy + r_ * 0.6], fill=(255, 255, 255, 200))
+        if jenis_langit == "senja":
+            d.ellipse([W2 * 0.6, tanah - 520, W2 * 0.6 + 180, tanah - 340], fill=(255, 200, 120))
+        wb = warna_bukit or ((20, 34, 40) if malam else (70, 120, 80))
+        for i in range(3):
             yb = int(H2 * (0.55 + i * 0.06))
-            warna = tuple(int(c * (0.6 + 0.15 * i)) for c in ((20, 34, 40) if malam else (80, 130, 90)))
-            pts = [(0, H2)] + [(x, yb - int(60 * math.sin(x / 300 + i * 2) + rnd.randint(0, 40))) for x in range(0, W2 + 60, 60)] + [(W2, H2)]
+            warna = tuple(int(c * (0.6 + 0.15 * i)) for c in wb)
+            pts = [(0, H2)] + [(x, yb - int(60 * math.sin(x / 300 + i * 2) + rnd.randint(0, 40)))
+                               for x in range(0, W2 + 60, 60)] + [(W2, H2)]
             d.polygon(pts, fill=warna)
-        grad(tanah, H2, (52, 46, 40) if malam else (150, 125, 95), (30, 26, 24) if malam else (110, 90, 70))
-        for _ in range(40):   # retak & kerikil jalan
-            x = rnd.randint(0, W2)
-            y = rnd.randint(tanah + 10, H2)
+
+    def jalan(warna=None):
+        a, b = warna or (((52, 46, 40), (30, 26, 24)) if malam else ((150, 125, 95), (110, 90, 70)))
+        grad(tanah, H2, a, b)
+        for _ in range(40):
+            x, y = rnd.randint(0, W2), rnd.randint(tanah + 10, H2)
             d.line([(x, y), (x + rnd.randint(-40, 40), y + rnd.randint(-6, 6))], fill=(0, 0, 0, 60), width=2)
-        if any(x in k for x in ("makam", "kubur", "pemakaman", "nisan")):
+
+    def motor(x, warna=(200, 40, 40)):
+        y = tanah + 30
+        for wx in (x, x + 190):
+            d.ellipse([wx - 44, y - 44, wx + 44, y + 44], fill=(25, 25, 25))
+            d.ellipse([wx - 20, y - 20, wx + 20, y + 20], fill=(150, 150, 150))
+        d.polygon([(x + 10, y - 40), (x + 150, y - 50), (x + 200, y - 20), (x + 60, y - 10)], fill=warna)
+        d.rounded_rectangle([x + 40, y - 80, x + 150, y - 50], radius=14, fill=(30, 30, 30))   # jok
+        d.line([(x + 170, y - 50), (x + 200, y - 120)], fill=(40, 40, 40), width=10)
+        d.line([(x + 180, y - 120), (x + 240, y - 120)], fill=(40, 40, 40), width=8)          # stang
+        d.ellipse([x + 205, y - 110, x + 235, y - 80], fill=(255, 240, 180))                  # lampu
+
+    def warung(x):
+        w_, h_ = 900, 560
+        y1 = tanah
+        d.rectangle([x, y1 - h_, x + w_, y1], fill=(130, 92, 56))
+        for i in range(0, w_, 30):   # dinding papan kayu
+            d.line([(x + i, y1 - h_), (x + i, y1)], fill=(100, 70, 42), width=3)
+        d.polygon([(x - 60, y1 - h_), (x + w_ + 60, y1 - h_), (x + w_ - 40, y1 - h_ - 170), (x + 40, y1 - h_ - 170)], fill=(70, 90, 110))
+        for i in range(0, w_ + 120, 40):   # seng bergelombang
+            d.line([(x - 60 + i, y1 - h_), (x + 40 + i * 0.9, y1 - h_ - 170)], fill=(50, 66, 84), width=3)
+        d.rectangle([x + 60, y1 - h_ + 40, x + w_ - 60, y1 - h_ + 120], fill=(220, 40, 40))       # spanduk
+        d.text((x + 120, y1 - h_ + 55), "WARUNG BU SRI", fill=(255, 240, 200),
+               font=ImageFont.truetype(FONT, 56))
+        d.rectangle([x + 60, y1 - h_ + 160, x + w_ - 60, y1 - 200], fill=(40, 30, 22))          # bukaan warung
+        for i in range(6):   # toples kerupuk & rentengan kopi sachet
+            tx = x + 100 + i * 120
+            d.rounded_rectangle([tx, y1 - 330, tx + 80, y1 - 210], radius=14, fill=(210, 225, 235, 200), outline=(120, 140, 150), width=3)
+            d.rectangle([tx + 8, y1 - 300, tx + 72, y1 - 216], fill=rnd.choice(((240, 200, 120), (230, 170, 90), (250, 230, 180))))
+            d.rectangle([tx - 4, y1 - 346, tx + 84, y1 - 328], fill=(200, 50, 50))
+        for i in range(10):
+            sx = x + 90 + i * 72
+            for j in range(4):
+                d.rectangle([sx, y1 - h_ + 170 + j * 34, sx + 54, y1 - h_ + 200 + j * 34],
+                            fill=rnd.choice(((200, 40, 40), (240, 200, 40), (40, 90, 180), (30, 140, 70))))
+        d.rectangle([x + 40, y1 - 200, x + w_ - 40, y1 - 170], fill=(150, 108, 66))              # meja etalase
+        d.rectangle([x - 40, y1 - 90, x + 420, y1 - 64], fill=(120, 84, 50))                     # bangku panjang
+        for lx in (x - 20, x + 400):
+            d.rectangle([lx, y1 - 64, lx + 16, y1], fill=(90, 60, 34))
+        d.line([(x + w_ * 0.5, y1 - h_ + 130), (x + w_ * 0.5, y1 - h_ + 150)], fill=(20, 20, 20), width=3)
+        d.ellipse([x + w_ * 0.5 - 16, y1 - h_ + 150, x + w_ * 0.5 + 16, y1 - h_ + 182], fill=(255, 225, 150))
+
+    def sawah():
+        langit_dan_bukit((60, 110, 70))
+        for i in range(9):   # petak sawah bertingkat
+            y0 = tanah - 120 + i * 70
+            warna = (70 + i * 6, 150 - i * 4, 60) if not malam else (28, 60, 34)
+            d.polygon([(0, y0), (W2, y0 - 20), (W2, y0 + 70), (0, y0 + 90)], fill=warna)
+            d.line([(0, y0), (W2, y0 - 20)], fill=(120, 100, 60), width=6)   # pematang
+            for _ in range(70):   # rumpun padi
+                px, py = rnd.randint(0, W2), y0 + rnd.randint(10, 70)
+                for j in (-1, 0, 1):
+                    d.line([(px, py), (px + j * 8, py - 22)], fill=(110, 180, 70) if not malam else (40, 80, 40), width=2)
+        gx = int(W2 * 0.65)   # gubuk sawah
+        d.polygon([(gx - 40, tanah - 260), (gx + 300, tanah - 260), (gx + 230, tanah - 380), (gx + 30, tanah - 380)], fill=(170, 140, 80))
+        for i in range(0, 340, 20):
+            d.line([(gx - 40 + i, tanah - 260), (gx + 30 + i * 0.6, tanah - 380)], fill=(130, 104, 56), width=2)
+        for px in (gx, gx + 240):
+            d.rectangle([px, tanah - 260, px + 16, tanah - 60], fill=(110, 80, 46))
+        d.rectangle([gx - 10, tanah - 150, gx + 270, tanah - 130], fill=(140, 104, 60))
+        for kx in (int(W2 * 0.12), int(W2 * 0.3)):   # pohon kelapa
+            kelapa(kx)
+
+    def kelapa(x):
+        top = tanah - 760
+        pts = [(x + math.sin(t / 10 * 2) * 40, tanah - (tanah - top) * t / 10) for t in range(11)]
+        for j in range(10):
+            d.line([pts[j], pts[j + 1]], fill=(110, 90, 66), width=int(34 - j * 1.5))
+            d.line([(pts[j][0] - 14, pts[j][1]), (pts[j][0] + 14, pts[j][1])], fill=(80, 64, 46), width=3)
+        tx, ty = pts[-1]
+        dasar = (40, 100, 40) if not malam else (22, 50, 28)
+        for a in range(11):
+            ang = a * 2 * math.pi / 11
+            L = 300
+            for t_ in range(16):
+                t = t_ / 16
+                bx = tx + math.cos(ang) * L * t
+                by = ty + math.sin(ang) * L * t * 0.5 + (t * t) * 150
+                for sisi in (-1, 1):
+                    d.line([(bx, by), (bx + sisi * 26 * math.sin(ang + 1.5), by + 34)], fill=_warna(dasar, 0.85 + 0.3 * (a % 2)), width=4)
+            d.line([(tx, ty), (tx + math.cos(ang) * L, ty + math.sin(ang) * L * 0.5 + 150)], fill=(90, 120, 50), width=4)
+        for j in range(4):
+            d.ellipse([tx - 40 + j * 18, ty + 10, tx - 10 + j * 18, ty + 44], fill=(90, 110, 40))
+
+    def masjid(x):
+        w_ = 820
+        d.rectangle([x, tanah - 520, x + w_, tanah], fill=(236, 232, 220))
+        for i in range(5):   # lengkungan pintu
+            ax = x + 60 + i * 150
+            d.rectangle([ax, tanah - 300, ax + 100, tanah], fill=(60, 90, 70))
+            d.pieslice([ax, tanah - 360, ax + 100, tanah - 240], 180, 360, fill=(60, 90, 70))
+        d.rectangle([x - 20, tanah - 560, x + w_ + 20, tanah - 520], fill=(40, 120, 90))
+        d.ellipse([x + w_ / 2 - 220, tanah - 900, x + w_ / 2 + 220, tanah - 480], fill=(40, 140, 100))   # kubah
+        d.rectangle([x + w_ / 2 - 230, tanah - 600, x + w_ / 2 + 230, tanah - 540], fill=(236, 232, 220))
+        d.line([(x + w_ / 2, tanah - 900), (x + w_ / 2, tanah - 980)], fill=(200, 170, 60), width=8)
+        d.ellipse([x + w_ / 2 - 22, tanah - 1000, x + w_ / 2 + 22, tanah - 960], fill=(220, 190, 70))
+        mx = x + w_ + 80   # menara
+        d.rectangle([mx, tanah - 1150, mx + 110, tanah], fill=(236, 232, 220))
+        d.rectangle([mx - 20, tanah - 900, mx + 130, tanah - 870], fill=(40, 120, 90))
+        d.ellipse([mx - 10, tanah - 1240, mx + 120, tanah - 1120], fill=(40, 140, 100))
+        d.rectangle([mx + 30, tanah - 1080, mx + 80, tanah - 1000], fill=(60, 90, 70))
+        d.rectangle([mx + 40, tanah - 1060, mx + 70, tanah - 1030], fill=(120, 120, 120))       # toa
+
+    def sekolah(x):
+        w_ = 1300
+        d.rectangle([x, tanah - 560, x + w_, tanah], fill=(240, 236, 226))
+        d.rectangle([x, tanah - 120, x + w_, tanah], fill=(170, 40, 40))                       # cat merah bawah
+        d.polygon([(x - 60, tanah - 560), (x + w_ + 60, tanah - 560), (x + w_ - 40, tanah - 760), (x + 40, tanah - 760)], fill=(150, 60, 40))
+        for i in range(5):
+            wx = x + 60 + i * 250
+            d.rectangle([wx, tanah - 460, wx + 170, tanah - 260], fill=(120, 170, 200), outline=(60, 90, 60), width=8)
+            d.line([(wx + 85, tanah - 460), (wx + 85, tanah - 260)], fill=(60, 90, 60), width=6)
+        d.rectangle([x + 300, tanah - 620, x + 1000, tanah - 570], fill=(30, 80, 160))
+        d.text((x + 330, tanah - 615), "SD NEGERI 2 SUKAMAJU", fill=(255, 255, 255), font=ImageFont.truetype(FONT, 40))
+        fx = int(W2 * 0.85)   # tiang bendera merah putih
+        d.line([(fx, tanah + 40), (fx, tanah - 900)], fill=(190, 190, 190), width=10)
+        d.rectangle([fx + 5, tanah - 890, fx + 190, tanah - 830], fill=(220, 30, 40))
+        d.rectangle([fx + 5, tanah - 830, fx + 190, tanah - 770], fill=(250, 250, 250))
+
+    def pasar():
+        for i in range(4):   # lapak beratap terpal warna-warni
+            x = -80 + i * 400
+            terpal = rnd.choice(((40, 110, 200), (230, 120, 30), (200, 40, 50), (40, 150, 90)))
+            d.polygon([(x, tanah - 520), (x + 380, tanah - 520), (x + 340, tanah - 620), (x + 40, tanah - 620)], fill=terpal)
+            for j in range(0, 380, 38):
+                d.line([(x + j, tanah - 520), (x + 40 + j * 0.8, tanah - 620)], fill=_warna(terpal, 0.75), width=4)
+            for px in (x + 20, x + 350):
+                d.rectangle([px, tanah - 520, px + 12, tanah], fill=(120, 90, 60))
+            d.rectangle([x + 10, tanah - 220, x + 370, tanah - 190], fill=(150, 110, 70))     # meja lapak
+            for j in range(9):   # dagangan: sayur, buah, cabai
+                bx = x + 30 + j * 38
+                warna = rnd.choice(((220, 40, 30), (250, 180, 40), (60, 150, 50), (120, 60, 140), (240, 120, 40)))
+                for _ in range(6):
+                    d.ellipse([bx + rnd.randint(-8, 8), tanah - 250 + rnd.randint(-14, 8),
+                               bx + 22 + rnd.randint(-8, 8), tanah - 228 + rnd.randint(-14, 8)], fill=warna)
+            d.polygon([(x + 60, tanah - 190), (x + 320, tanah - 190), (x + 300, tanah - 40), (x + 80, tanah - 40)], fill=(170, 130, 80))
+        for j in range(8):   # bakul & keranjang
+            d.ellipse([60 + j * 170, tanah + 20, 180 + j * 170, tanah + 90], fill=(170, 130, 70), outline=(110, 80, 40), width=4)
+
+    def pantai():
+        grad(0, int(H2 * 0.6), *LANGIT.get(jenis_langit, LANGIT["siang"]))
+        grad(int(H2 * 0.6), tanah, (30, 120, 170) if not malam else (12, 30, 50), (60, 160, 190) if not malam else (20, 44, 66))
+        for _ in range(60):   # kilau ombak
+            x, y = rnd.randint(0, W2), rnd.randint(int(H2 * 0.6), tanah)
+            d.line([(x, y), (x + rnd.randint(20, 60), y)], fill=(255, 255, 255, 120), width=3)
+        d.polygon([(0, tanah - 30), (W2, tanah - 60), (W2, H2), (0, H2)], fill=(230, 210, 160) if not malam else (90, 84, 70))
+        d.line([(0, tanah - 30), (W2, tanah - 60)], fill=(255, 255, 255, 180), width=10)  # buih
+        kelapa(int(W2 * 0.15))
+        kelapa(int(W2 * 0.85))
+        px = int(W2 * 0.45)   # perahu nelayan
+        d.polygon([(px, tanah - 100), (px + 380, tanah - 100), (px + 330, tanah - 30), (px + 50, tanah - 30)], fill=(40, 120, 170))
+        d.line([(px + 190, tanah - 100), (px + 190, tanah - 360)], fill=(110, 80, 50), width=8)
+
+    def hutan():
+        langit_dan_bukit((20, 50, 30))
+        jalan(((70, 56, 40), (40, 32, 24)) if not malam else ((30, 26, 20), (16, 14, 12)))
+        for i in range(9):   # banyak pohon jati / hutan lebat
+            x = int(W2 * (i / 8)) + rnd.randint(-60, 60)
+            batang(x, tanah + 20, x + rnd.randint(-20, 20), tanah - 900, rnd.randint(36, 60), (78, 62, 46))
+        dasar = (40, 90, 46) if not malam else (16, 36, 22)
+        for _ in range(16):
+            daun_rimbun(rnd.randint(0, W2), tanah - rnd.randint(800, 1250), rnd.randint(180, 280), rnd.randint(110, 170),
+                        dasar, n=360, ukuran=36)
+        for _ in range(30):   # semak & pakis di tanah
+            daun_rimbun(rnd.randint(0, W2), tanah + rnd.randint(-20, 40), 70, 34, _warna(dasar, 1.2), n=40, ukuran=22)
+
+    def kampung():
+        langit_dan_bukit()
+        jalan()
+        posisi = [(-120, 640), (500, 720), (1180, 560)]
+        dinding = ["#C9C2B0", "#B7C4A8", "#D2B48C", "#A9B8C4", "#E8C9A0", "#BFD8C8"]
+        for i, (x, w) in enumerate(posisi):
+            rumah(x, w, rnd.randint(600, 720), rnd.choice(dinding), rnd.choice(("#7A3B2A", "#8A4A30", "#6B3424")),
+                  lampu=(i == 1 and malam))
+        tiang_listrik(int(W2 * rnd.choice((0.25, 0.7))))
+        if ada("pos", "ronda"):
+            pos_ronda(int(W2 * 0.3))
+        pagar_bambu(0, int(W2 * 0.35))
+        pisang(int(W2 * 0.92), 1.8)
+        pisang(int(W2 * 0.06), 1.4)
+        if not malam:   # jemuran baju khas kampung
+            d.line([(W2 * 0.4, tanah - 330), (W2 * 0.75, tanah - 350)], fill=(60, 60, 60), width=3)
+            for j in range(6):
+                jx = W2 * 0.42 + j * 80
+                d.rectangle([jx, tanah - 334 - j * 3, jx + 56, tanah - 260 - j * 3],
+                            fill=rnd.choice(((220, 60, 60), (60, 120, 200), (240, 200, 60), (240, 240, 240))))
+            motor(int(W2 * 0.5))
+
+    # ------------------------------------------------ dalam ruangan
+    def ruang_dasar(dinding, lantai_a=(190, 175, 150), lantai_b=(110, 80, 70)):
+        if seram:
+            dinding = tuple(int(c * 0.55) for c in dinding)
+        grad(0, int(H2 * 0.74), dinding, tuple(int(c * 0.8) for c in dinding))
+        lantai = int(H2 * 0.74)
+        la, lb = lantai_a, lantai_b
+        if seram:
+            la, lb = tuple(int(v * 0.6) for v in la), tuple(int(v * 0.6) for v in lb)
+        grad(lantai, H2, la, tuple(int(v * 0.85) for v in la))
+        tx, ty = W2 / 2, lantai - 700          # titik hilang perspektif
+        for i in range(-14, 15):               # nat ubin ke arah titik hilang
+            xb = W2 / 2 + i * 150
+            d.line([(tx + (xb - tx) * (lantai - ty) / (H2 - ty), lantai), (xb, H2)], fill=lb + (150,), width=3)
+        for j in range(1, 10):                 # nat melintang makin rapat ke belakang
+            y = lantai + (H2 - lantai) * (j / 9) ** 1.8
+            d.line([(0, y), (W2, y)], fill=lb + (150,), width=3)
+        for _ in range(6):                     # pantulan lampu di lantai
+            rx = rnd.randint(0, W2)
+            d.ellipse([rx, lantai + 60, rx + 200, lantai + 110], fill=(255, 255, 255, 18))
+        d.rectangle([0, lantai - 30, W2, lantai], fill=(60, 45, 35))
+        bx = int(W2 * 0.5)
+        d.line([(bx, 0), (bx, int(H2 * 0.08))], fill=(20, 20, 20), width=4)
+        d.ellipse([bx - 24, int(H2 * 0.08), bx + 24, int(H2 * 0.08) + 50], fill=(255, 220, 140))
+        return lantai
+
+    def jendela_dalam(wx, wy, ww=360, wh=420):
+        luar_w = (20, 26, 40) if malam else (170, 205, 235)
+        d.rectangle([wx, wy, wx + ww, wy + wh], fill=luar_w, outline=(74, 52, 32), width=14)
+        d.line([(wx + ww / 2, wy), (wx + ww / 2, wy + wh)], fill=(74, 52, 32), width=8)
+        d.polygon([(wx - 40, wy - 20), (wx + 90, wy - 20), (wx + 50, wy + wh + 40), (wx - 50, wy + wh + 40)], fill=(170, 60, 60))  # gorden
+        d.polygon([(wx + ww - 90, wy - 20), (wx + ww + 40, wy - 20), (wx + ww + 50, wy + wh + 40), (wx + ww - 50, wy + wh + 40)], fill=(170, 60, 60))
+
+    def kamar():
+        lantai = ruang_dasar((150, 170, 190))
+        jendela_dalam(int(W2 * 0.55), int(H2 * 0.22))
+        d.rectangle([60, lantai - 260, 760, lantai - 140], fill=(240, 236, 230))                 # kasur
+        d.rectangle([60, lantai - 140, 760, lantai + 40], fill=(110, 76, 46))
+        d.rounded_rectangle([90, lantai - 300, 300, lantai - 230], radius=30, fill=(250, 250, 250))   # bantal
+        d.polygon([(320, lantai - 270), (760, lantai - 270), (760, lantai - 140), (280, lantai - 140)], fill=(60, 110, 180))  # selimut
+        d.rectangle([40, lantai - 460, 90, lantai + 40], fill=(110, 76, 46))
+        d.rectangle([int(W2 * 0.72), lantai - 760, int(W2 * 0.98), lantai + 20], fill=(130, 90, 56))     # lemari
+        d.line([(int(W2 * 0.85), lantai - 740), (int(W2 * 0.85), lantai)], fill=(80, 54, 32), width=6)
+        d.rectangle([int(W2 * 0.3), int(H2 * 0.14), int(W2 * 0.45), int(H2 * 0.3)], fill=(30, 30, 50))   # poster
+        d.text((int(W2 * 0.31), int(H2 * 0.2)), "BAND", fill=(250, 200, 60), font=ImageFont.truetype(FONT, 50))
+
+    def dapur():
+        lantai = ruang_dasar((200, 190, 160), (160, 150, 140), (120, 110, 100))
+        d.rectangle([0, lantai - 300, W2, lantai - 260], fill=(90, 90, 96))                      # meja beton
+        d.rectangle([0, lantai - 260, W2, lantai], fill=(200, 200, 196))
+        for i in range(0, W2, 60):
+            d.line([(i, lantai - 260), (i, lantai)], fill=(170, 170, 166), width=3)              # keramik
+        kx = 200   # kompor & panci
+        d.rectangle([kx, lantai - 340, kx + 300, lantai - 300], fill=(40, 40, 44))
+        d.rectangle([kx + 40, lantai - 440, kx + 180, lantai - 340], fill=(170, 170, 176))
+        d.rectangle([kx + 200, lantai - 400, kx + 290, lantai - 340], fill=(60, 60, 60))
+        d.ellipse([int(W2 * 0.62), lantai - 230, int(W2 * 0.82), lantai + 20], fill=(150, 90, 50))   # gentong air
+        for i in range(4):   # rak piring
+            d.line([(int(W2 * 0.55), int(H2 * 0.3) + i * 60), (int(W2 * 0.9), int(H2 * 0.3) + i * 60)], fill=(120, 90, 60), width=8)
+            for j in range(6):
+                d.ellipse([int(W2 * 0.57) + j * 70, int(H2 * 0.3) + i * 60 - 50, int(W2 * 0.57) + j * 70 + 50,
+                           int(H2 * 0.3) + i * 60], fill=rnd.choice(((240, 240, 240), (200, 220, 240), (240, 220, 200))))
+        jendela_dalam(int(W2 * 0.12), int(H2 * 0.2), 300, 320)
+
+    def ruang_tamu():
+        lantai = ruang_dasar((210, 190, 150))
+        jendela_dalam(int(W2 * 0.06), int(H2 * 0.22), 300, 380)
+        sx = int(W2 * 0.3)   # sofa jadul
+        d.rounded_rectangle([sx, lantai - 300, sx + 700, lantai - 120], radius=30, fill=(140, 50, 50))
+        d.rounded_rectangle([sx - 40, lantai - 220, sx + 60, lantai + 10], radius=20, fill=(120, 40, 40))
+        d.rounded_rectangle([sx + 640, lantai - 220, sx + 740, lantai + 10], radius=20, fill=(120, 40, 40))
+        d.rectangle([sx, lantai - 140, sx + 700, lantai + 10], fill=(160, 60, 60))
+        d.rectangle([int(W2 * 0.4), int(H2 * 0.14), int(W2 * 0.58), int(H2 * 0.24)], fill=(80, 70, 60), outline=(200, 170, 60), width=8)  # foto keluarga
+        d.ellipse([int(W2 * 0.78), int(H2 * 0.12), int(W2 * 0.9), int(H2 * 0.12) + 170], fill=(250, 250, 245), outline=(60, 40, 20), width=8)  # jam dinding
+        d.line([(int(W2 * 0.84), int(H2 * 0.12) + 85), (int(W2 * 0.84), int(H2 * 0.12) + 30)], fill=(20, 20, 20), width=6)
+        d.line([(int(W2 * 0.84), int(H2 * 0.12) + 85), (int(W2 * 0.87), int(H2 * 0.12) + 100)], fill=(20, 20, 20), width=5)
+        d.rectangle([int(W2 * 0.75), lantai - 360, int(W2 * 0.98), lantai - 200], fill=(20, 20, 24))   # TV tabung
+        d.rectangle([int(W2 * 0.73), lantai - 200, int(W2 * 1.0), lantai + 10], fill=(110, 76, 46))
+
+    def kelas():
+        lantai = ruang_dasar((230, 226, 200), (200, 190, 170), (180, 170, 150))
+        d.rectangle([int(W2 * 0.15), int(H2 * 0.15), int(W2 * 0.85), int(H2 * 0.42)], fill=(40, 70, 50), outline=(120, 90, 60), width=14)
+        d.text((int(W2 * 0.2), int(H2 * 0.2)), "PR: Hal. 45", fill=(240, 240, 240), font=ImageFont.truetype(FONT, 60))
+        d.rectangle([int(W2 * 0.42), int(H2 * 0.05), int(W2 * 0.58), int(H2 * 0.12)], fill=(240, 240, 240), outline=(80, 60, 40), width=5)  # foto presiden/garuda
+        d.ellipse([int(W2 * 0.48), int(H2 * 0.06), int(W2 * 0.52), int(H2 * 0.1)], fill=(200, 160, 40))
+        for i in range(3):   # bangku & meja kayu
+            for j in range(2):
+                mx = 100 + i * 460
+                my = lantai + 60 + j * 200
+                d.rectangle([mx, my - 80, mx + 360, my - 50], fill=(150, 104, 60))
+                d.rectangle([mx + 20, my - 50, mx + 40, my + 40], fill=(110, 76, 46))
+                d.rectangle([mx + 320, my - 50, mx + 340, my + 40], fill=(110, 76, 46))
+
+    # ------------------------------------------------ gambar sesuai tempat
+    import tempat as _tempat
+    khusus = _tempat.gambar(img, rnd, teks, luar, malam, seram, jenis_langit)   # 100+ tempat
+    if khusus and luar:
+        if seram:
+            beringin(int(W2 * (1.0 if rnd.random() < 0.5 else 0.0)))   # di pinggir supaya papan nama terbaca
+            kab = Image.new("RGBA", (W2, H2), (0, 0, 0, 0))
+            ImageDraw.Draw(kab).rectangle([0, tanah - 120, W2, tanah + 80], fill=(200, 210, 220, 60))
+            kb = kab.filter(ImageFilter.GaussianBlur(50))
+            img.paste(kb, (0, 0), kb)
+    elif khusus:
+        if seram:
+            for i in range(6):
+                d.line([(0, 0), (int(220 * math.cos(i * 0.3)), int(220 * math.sin(i * 0.3)))], fill=(200, 200, 200, 90), width=2)
+    elif luar:
+        if ada("makam", "kubur", "nisan", "cemetery", "grave", "tomb"):
+            langit_dan_bukit()
+            jalan()
             kamboja(int(W2 * 0.3))
             if seram:
                 beringin(int(W2 * 0.9))
             for i in range(6):
                 nisan(int(W2 * (0.1 + i * 0.16)) + rnd.randint(-20, 20), 1.4 + (i % 2) * 0.4)
+        elif ada("sawah", "rice", "ladang", "kebun", "paddy"):
+            sawah()
+        elif ada("pantai", "laut", "beach", "sea", "dermaga"):
+            pantai()
+        elif ada("hutan", "forest", "jati", "teak", "rimba"):
+            hutan()
+        elif ada("pasar", "market"):
+            langit_dan_bukit()
+            jalan()
+            pasar()
+        elif ada("masjid", "musholla", "mushola", "langgar", "mosque", "surau"):
+            langit_dan_bukit()
+            jalan()
+            masjid(int(W2 * 0.05))
+            pisang(int(W2 * 0.95), 1.4)
+        elif ada("sekolah", "school", "lapangan", "halaman sd"):
+            langit_dan_bukit()
+            jalan(((180, 160, 120), (140, 120, 90)) if not malam else None)
+            sekolah(int(W2 * 0.02))
+        elif ada("warung", "angkringan", "kedai", "toko", "stall", "food stall"):
+            langit_dan_bukit()
+            jalan()
+            rumah(-200, 520, 640, "#C9C2B0", lampu=malam)
+            warung(int(W2 * 0.3))
+            tiang_listrik(int(W2 * 0.2))
+            motor(int(W2 * 0.05), (30, 90, 180))
         else:
-            posisi = [(-120, 640), (500, 720), (1180, 560)]
-            dinding = ["#C9C2B0", "#B7C4A8", "#D2B48C", "#A9B8C4"]
-            for i, (x, w) in enumerate(posisi):
-                rumah(x, w, rnd.randint(600, 720), rnd.choice(dinding), rnd.choice(("#7A3B2A", "#8A4A30", "#6B3424")),
-                      lampu=(i == 1))
-            tiang_listrik(int(W2 * rnd.choice((0.25, 0.7))))
-            if "pos" in k or "ronda" in k:
-                pos_ronda(int(W2 * 0.3))
-            pagar_bambu(0, int(W2 * 0.35))
-            pisang(int(W2 * 0.92), 1.8)
-            pisang(int(W2 * 0.06), 1.4)
-        if seram:
+            kampung()
+        if seram and not ada("makam", "kubur", "nisan", "cemetery", "grave", "tomb", "hutan", "forest"):
             beringin(int(W2 * (0.88 if rnd.random() < 0.5 else 0.12)))
         if seram:  # kabut tanah
             kab = Image.new("RGBA", (W2, H2), (0, 0, 0, 0))
             ImageDraw.Draw(kab).rectangle([0, tanah - 120, W2, tanah + 80], fill=(200, 210, 220, 60))
-            img.paste(kab.filter(ImageFilter.GaussianBlur(50)), (0, 0), kab.filter(ImageFilter.GaussianBlur(50)))
-    else:   # dalam rumah tua
-        dinding = rnd.choice(((150, 160, 130), (170, 150, 120), (130, 150, 160)))
-        if seram:
-            dinding = tuple(int(c * 0.55) for c in dinding)
-        grad(0, int(H2 * 0.74), dinding, tuple(int(c * 0.8) for c in dinding))
-        for _ in range(5):  # rembesan air di dinding
-            x = rnd.randint(0, W2)
-            d.ellipse([x - 80, -60, x + 80, rnd.randint(200, 500)], fill=(60, 50, 30, 50))
-        lantai = int(H2 * 0.74)
-        for row in range(12):  # ubin motif kotak-kotak perspektif
-            y0 = lantai + int((H2 - lantai) * (row / 12) ** 1.3)
-            y1 = lantai + int((H2 - lantai) * ((row + 1) / 12) ** 1.3)
-            n = 8 + row
-            for c in range(n):
-                x0, x1 = W2 * c / n, W2 * (c + 1) / n
-                gelap = (row + c) % 2
-                warna = (110, 80, 70) if gelap else (190, 175, 150)
-                if seram:
-                    warna = tuple(int(v * 0.6) for v in warna)
-                d.rectangle([x0, y0, x1, y1], fill=warna)
-        d.rectangle([0, lantai - 30, W2, lantai], fill=(60, 45, 35))  # plint
-        # jendela nako kayu
-        wx, wy = int(W2 * 0.58), int(H2 * 0.24)
-        d.rectangle([wx, wy, wx + 360, wy + 420], fill=(20, 26, 40) if malam else (170, 200, 230), outline="#4A3420", width=12)
-        for i in range(1, 9):
-            d.line([(wx, wy + i * 46), (wx + 360, wy + i * 46)], fill=(90, 70, 45), width=6)
-        # pintu sedikit terbuka
-        d.rectangle([int(W2 * 0.1), int(H2 * 0.3), int(W2 * 0.34), lantai], fill=(10, 10, 14))
-        d.polygon([(int(W2 * 0.1), int(H2 * 0.3)), (int(W2 * 0.27), int(H2 * 0.32)), (int(W2 * 0.27), lantai - 10),
-                   (int(W2 * 0.1), lantai)], fill="#5A3A22", outline="#2A1A10")
-        # kalender & foto
-        d.rectangle([int(W2 * 0.42), int(H2 * 0.2), int(W2 * 0.52), int(H2 * 0.32)], fill=(225, 220, 205), outline="#333", width=3)
-        d.rectangle([int(W2 * 0.42), int(H2 * 0.2), int(W2 * 0.52), int(H2 * 0.235)], fill=(190, 40, 40))
-        d.rectangle([int(W2 * 0.38), int(H2 * 0.12), int(W2 * 0.48), int(H2 * 0.17)], fill=(70, 60, 50), outline="#C9A227", width=5)
-        # bohlam gantung
-        bx = int(W2 * 0.5)
-        d.line([(bx, 0), (bx, int(H2 * 0.08))], fill=(20, 20, 20), width=4)
-        d.ellipse([bx - 24, int(H2 * 0.08), bx + 24, int(H2 * 0.08) + 50], fill=(255, 220, 140))
+            kb = kab.filter(ImageFilter.GaussianBlur(50))
+            img.paste(kb, (0, 0), kb)
+    else:
+        if ada("dapur", "kitchen"):
+            dapur()
+        elif ada("kelas", "classroom", "sekolah"):
+            kelas()
+        elif ada("ruang tamu", "ruang_tamu", "living", "tamu"):
+            ruang_tamu()
+        elif ada("kamar", "bedroom", "kos", "tidur"):
+            kamar()
+        else:
+            ruang_tamu()
         if seram:  # sarang laba-laba di sudut
             for i in range(6):
                 d.line([(0, 0), (int(220 * math.cos(i * 0.3)), int(220 * math.sin(i * 0.3)))], fill=(200, 200, 200, 90), width=2)
@@ -1008,7 +1453,8 @@ class Perender:
                 frame.alpha_composite(Image.new("RGBA", (LW, LH), (235, 240, 255, 170)))
 
             if kartu:
-                frame.paste(kartu, ((LW - kartu.width) // 2, int(LH * 0.13)), kartu)
+                ky = int(LH * (0.26 if judul and t < 2.6 else 0.13))   # turun sedikit saat judul tampil
+                frame.paste(kartu, ((LW - kartu.width) // 2, ky), kartu)
 
             # --- zoom kamera halus (seperti kamera mendekat / menjauh)
             if gerak != "diam":
@@ -1092,13 +1538,13 @@ def mulai_ffmpeg(audio, musik, out):
     if musik:
         # musik otomatis mengecil saat ada suara (ducking), lalu naik lagi saat hening
         cmd += ["-stream_loop", "-1", "-i", str(musik), "-filter_complex",
-                "[0:v]scale=1080:1920:flags=lanczos,setsar=1[v];"
+                "[0:v]scale=1080:1920:flags=lanczos,unsharp=5:5:0.8:3:3:0.0,setsar=1[v];"
                 "[1:a]asplit=2[s1][s2];[2:a]volume=0.30[m0];"
                 "[m0][s1]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=450[md];"
                 "[s2][md]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]",
                 "-map", "[v]", "-map", "[a]"]
     else:
-        cmd += ["-vf", "scale=1080:1920:flags=lanczos,setsar=1", "-map", "0:v", "-map", "1:a"]
-    cmd += ["-aspect", "9:16", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+        cmd += ["-vf", "scale=1080:1920:flags=lanczos,unsharp=5:5:0.8:3:3:0.0,setsar=1", "-map", "0:v", "-map", "1:a"]
+    cmd += ["-aspect", "9:16", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-shortest", str(out)]
     return subprocess.Popen(cmd, stdin=subprocess.PIPE)

@@ -662,6 +662,10 @@ Aturan visual tiap adegan:
   Pakai "\\n" untuk baris baru. Kosongkan "" kalau tidak perlu.
 
 Daftar "latar": deskripsi tempat dalam bahasa Inggris untuk gambar latar KOSONG tanpa orang.
+  Pilih tempat yang SPESIFIK & beragam sesuai cerita, jangan selalu rumah/gang. Contoh: warung bakso, apotek,
+  bengkel, puskesmas, stasiun, terminal, SPBU, pasar malam, kebun teh, sungai, jembatan, air terjun, sawah,
+  pantai, pelabuhan, kamar mandi, dapur, kamar kos, ruang kelas, perpustakaan, kantor desa, masjid, dll.
+  Tulis "kode" latar dengan nama tempat bahasa Indonesia (contoh: "warung_bakso", "kamar_mandi", "stasiun").
   Tiap tempat HARUS beda jelas (jenis ruangan, warna dominan, waktu, cahaya, benda khas),
   sesuai cerita & suasana Indonesia. Tulis 20-35 kata, sebut: tempat + 3-4 benda khas + waktu + cahaya + warna.
   Contoh: "narrow Indonesian boarding house corridor at midnight, green painted walls, row of
