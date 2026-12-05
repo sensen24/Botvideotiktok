@@ -1,3 +1,4 @@
+import re
 """Membuat naskah cerita kartun (horor / lucu) memakai Google Gemini."""
 import json
 import random
@@ -265,6 +266,50 @@ GAYA_GAMBAR = {  # gaya gambar LATAR saja; suasana/warna/waktu diambil dari desk
 }
 
 
+def _perbaiki_kutip(t):
+    """Escape tanda kutip di dalam teks yang bikin JSON rusak, mis: "narasi": "Dia bilang "awas" lalu lari"."""
+    hasil, dalam, i = [], False, 0
+    while i < len(t):
+        c = t[i]
+        if c == "\\" and dalam:
+            hasil.append(t[i:i + 2]); i += 2; continue
+        if c == '"':
+            if not dalam:
+                dalam = True
+            else:
+                j = i + 1
+                while j < len(t) and t[j] in " \t\r\n":
+                    j += 1
+                if j >= len(t) or t[j] in ",:}]":
+                    dalam = False
+                else:
+                    hasil.append('\\"'); i += 1; continue
+        elif c == "\n" and dalam:
+            hasil.append("\\n"); i += 1; continue
+        hasil.append(c); i += 1
+    return "".join(hasil)
+
+
+def _baca_json(teks):
+    """Baca JSON dari AI; kalau ada salah ketik kecil (koma, kutip), coba diperbaiki otomatis."""
+    t = teks.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+    a, b = t.find("{"), t.rfind("}")
+    if a >= 0 and b > a:
+        t = t[a:b + 1]
+    try:
+        return json.loads(t)
+    except json.JSONDecodeError:
+        pass
+    t2 = re.sub(r",\s*([}\]])", r"\1", t)            # koma berlebih
+    t2 = re.sub(r'"\s*\n(\s*)"', '",\n\\1"', t2)       # koma hilang antar baris
+    t2 = re.sub(r'}\s*{', '},{', t2)
+    try:
+        return json.loads(t2)
+    except json.JSONDecodeError:
+        pass
+    return json.loads(_perbaiki_kutip(t2))
+
+
 def _sunting(cerita, tema, blok_ide, lapor=print):
     """Editor AI: baca ulang naskah lalu perbaiki alur, hook, dialog, dan ending.
     Kalau hasilnya rusak/kepanjangan/kependekan, naskah asli yang dipakai."""
@@ -288,9 +333,7 @@ Periksa lalu PERBAIKI langsung (tanpa komentar):
 {khusus}
 Balas HANYA JSON lengkap hasil perbaikan."""
     try:
-        teks = _tanya_gemini(prompt, lapor)
-        teks = teks.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-        baru = json.loads(teks)
+        baru = _baca_json(_tanya_gemini(prompt, lapor))
         adegan = [a for a in baru.get("adegan", []) if a.get("narasi")]
         kata = sum(len(a["narasi"].split()) for a in adegan)
         kata_lama = sum(len(str(a.get("narasi", "")).split()) for a in cerita.get("adegan", []))
@@ -562,9 +605,15 @@ Balas HANYA JSON:
         prompt = _jadikan_legenda(prompt, utama)
 
     lapor("✍️ Menulis naskah dengan AI...")
-    teks = _tanya_gemini(prompt, lapor)
-    teks = teks.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-    cerita = json.loads(teks)
+    for coba in range(3):
+        try:
+            cerita = _baca_json(_tanya_gemini(prompt, lapor))
+            break
+        except json.JSONDecodeError as e:
+            print("JSON naskah rusak:", e, flush=True)
+            if coba == 2:
+                raise RuntimeError("AI 3x mengirim naskah rusak, coba tekan lagi sebentar") from e
+            lapor("♻️ Naskah dari AI terpotong/rusak, minta ulang...")
     if getattr(config, "EDITOR_AI", True):
         cerita = _sunting(cerita, tema, blok_ide, lapor)
 
