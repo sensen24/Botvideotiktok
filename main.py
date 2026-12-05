@@ -236,6 +236,42 @@ MENU_BAWAH = {
     "input_field_placeholder": "Pilih menu di bawah 👇",
 }
 
+def tombol_video(path, cerita):
+    tombol = [[{"text": "📤 Upload ke TikTok", "callback_data": f"u:{path.name}"[:64]}]]
+    if cerita.get("part", 1) < 3 and cerita.get("tema") != "legenda":  # legenda sudah cerita utuh
+        tombol.append([{"text": f"📺 Lanjut Part {cerita.get('part', 1) + 1}",
+                        "callback_data": f"seri:{path.name}"[:64]}])
+    tombol.append([{"text": "🔁 Buat cerita baru (tema sama)", "callback_data": f"t:{cerita.get('tema') or 'acak'}"}])
+    return tombol
+
+
+def video_terbaru(n=5):
+    """Daftar video terakhir untuk ditampilkan di aplikasi."""
+    folder = config.DATA_DIR / "hasil"
+    hasil = []
+    try:
+        for f in sorted(folder.glob("*.mp4"), key=lambda x: x.stat().st_mtime, reverse=True)[:n]:
+            try:
+                c = json.loads((folder / (f.name + ".json")).read_text())
+            except Exception:
+                c = {}
+            waktu = datetime.fromtimestamp(f.stat().st_mtime, ZoneInfo(config.ZONA_WAKTU)).strftime("%d/%m %H:%M")
+            hasil.append({"j": str(c.get("judul") or f.stem)[:46], "f": f.name, "p": c.get("part", 1),
+                          "t": c.get("tema") or "", "w": waktu})
+    except Exception:
+        traceback.print_exc()
+    return hasil
+
+
+def _file_hasil(nama):
+    """Ambil file video dari folder hasil dengan aman (tanpa bisa keluar folder)."""
+    nama = str(nama or "")
+    if not nama or "/" in nama or "\\" in nama or ".." in nama:
+        return None
+    path = config.DATA_DIR / "hasil" / nama
+    return path if path.exists() else None
+
+
 def url_app():
     """Alamat aplikasi mini + data terbaru (jadwal, statistik) supaya layar app selalu update."""
     from urllib.parse import urlencode
@@ -249,7 +285,12 @@ def url_app():
     q = {"jadwal": ",".join(s["jadwal"]), "aktif": int(bool(s["jadwal_aktif"])), "auto": int(bool(s["auto_post"])),
          "seri": int(bool(s.get("mode_seri"))), "total": total, "hari": hari, "sibuk": int(kunci_buat.locked()),
          "tiktok": int(tiktok.sudah_login()), "berikut": jadwal_berikut(s), "suara": suara,
-         "t": int(time.time())}
+         "privasi": s.get("privasi", ""), "antri": len(antrian), "t": int(time.time())}
+    import base64
+    vid = video_terbaru()
+    if vid:
+        q["v"] = base64.urlsafe_b64encode(json.dumps(vid, ensure_ascii=False, separators=(",", ":"))
+                                          .encode()).decode().rstrip("=")
     return getattr(config, "MINIAPP_URL", "") + "?" + urlencode(q)
 
 
@@ -283,6 +324,28 @@ def tangani_app(teks):
         kirim(f"📱 Dari aplikasi: {TEMA_NAMA.get(tema, '🎲 Tema acak')} · "
               f"<b>{html.escape(tokoh or 'giliran')}</b>")
         jalankan(tema, tokoh)
+    elif d.get("a") in ("kirim", "upload", "seri"):
+        path = _file_hasil(d.get("f"))
+        if not path:
+            kirim("⚠️ Video itu sudah terhapus (bot menyimpan 10 video terakhir).")
+            return
+        try:
+            cerita = json.loads((path.parent / (path.name + ".json")).read_text())
+        except Exception:
+            cerita = {"judul": path.stem, "tema": None}
+        if d["a"] == "kirim":
+            cap_file = path.parent / (path.name + ".caption")
+            caption = cap_file.read_text() if cap_file.exists() else cerita.get("caption", "")
+            kirim_video(path, f"🎬 {cerita.get('judul', '')}\n\n{caption}", tombol_video(path, cerita))
+        elif d["a"] == "upload":
+            upload_bg(path)
+        else:
+            seri = meta_seri(cerita, path)
+            if int(seri.get("part") or 1) >= 3 or seri.get("tema") == "legenda":
+                kirim("ℹ️ Cerita ini sudah tamat (Part 3) atau legenda utuh. Buat cerita baru ya.")
+                return
+            kirim(f"📺 Oke, lanjut <b>{html.escape(seri['judul_seri'] or '')} - Part {int(seri['part']) + 1}</b>")
+            jalankan(lanjutan=seri)
     elif d.get("a") == "jadwal":
         jam = []
         for j in d.get("jam") or []:
@@ -549,11 +612,7 @@ def proses(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None, ulang=0):
         catat_video_jadi()
         caption_tt = cerita["caption"]
         (path.parent / (path.name + ".caption")).write_text(caption_tt)
-        tombol = [[{"text": "📤 Upload ke TikTok", "callback_data": f"u:{path.name}"[:64]}]]
-        if cerita.get("part", 1) < 3 and cerita.get("tema") != "legenda":  # legenda sudah cerita utuh
-            tombol.append([{"text": f"📺 Lanjut Part {cerita.get('part', 1) + 1}",
-                            "callback_data": f"seri:{path.name}"[:64]}])
-        tombol.append([{"text": "🔁 Buat cerita baru (tema sama)", "callback_data": f"t:{cerita['tema']}"}])
+        tombol = tombol_video(path, cerita)
         kirim_video(path, f"🎬 {cerita['judul']}\n\n{caption_tt}", tombol)
         if setelan()["auto_post"]:
             upload(path)
