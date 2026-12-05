@@ -354,12 +354,24 @@ def _cloudflare(prompt, seed, path):
     path.write_bytes(base64.b64decode(r.json()["result"]["image"]))
 
 
+def _huggingface(prompt, seed, path):
+    """Hugging Face (token gratis di huggingface.co > Settings > Access Tokens)."""
+    r = requests.post(
+        f"https://router.huggingface.co/hf-inference/models/{getattr(config, 'HF_MODEL', '') or 'black-forest-labs/FLUX.1-schnell'}",
+        headers={"Authorization": f"Bearer {config.HF_TOKEN}"},
+        json={"inputs": prompt[:1500], "parameters": {"width": 768, "height": 1344, "seed": seed}}, timeout=180)
+    if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image"):
+        raise RuntimeError(f"HuggingFace {r.status_code}: {r.text[:150]}")
+    path.write_bytes(r.content)
+
+
 def _penyedia():
     """Urutan penyedia gambar yang dicoba. IMAGE_PROVIDER=auto -> pakai yang kuncinya ada."""
     semua = {
         "cloudflare": (_cloudflare, bool(config.CF_ACCOUNT_ID and config.CF_API_TOKEN)
                        and time.time() >= _cf_habis_sampai),
         "replicate": (_replicate, bool(config.REPLICATE_API_TOKEN)),
+        "huggingface": (_huggingface, bool(getattr(config, "HF_TOKEN", ""))),
         "pollinations": (_pollinations, True),   # cadangan terakhir, tetap jalan walau tanpa token
     }
     pilihan = config.IMAGE_PROVIDER

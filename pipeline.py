@@ -9,6 +9,7 @@ from pathlib import Path
 from PIL import Image
 
 import animasi
+import latar_bank
 import config
 import karakter
 try:
@@ -113,6 +114,7 @@ def _kejadian_sfx(cerita, data):
 
 def _buat_latar(cerita, kerja, lapor):
     latar = {}
+    terpakai = set()   # supaya 2 tempat berbeda tidak memakai gambar bank yang sama
     for kode, info in cerita["latar"].items():
         if isinstance(info, str):
             info = {"gambar": info, "luar": False, "langit": ""}
@@ -121,9 +123,16 @@ def _buat_latar(cerita, kerja, lapor):
         langit = {"malam": "night sky with stars", "senja": "orange purple dusk sky",
                   "siang": "bright blue daytime sky", "mendung": "dark stormy cloudy sky",
                   "subuh": "pale misty dawn sky"}.get(info.get("langit"), "")
-        seram = cerita.get("tema") not in ("lucu", "legenda")
+        seram = cerita.get("tema") not in ("lucu", "legenda") and info.get("langit") in ("malam", "subuh", "", None)
+        import tempat as _tempat
+        tempat_khusus = _tempat.cocokkan(f"{kode} {desk}", bool(info.get("luar")))
         if cerita.get("tema") == "legenda":
             detail = ""
+        elif tempat_khusus:   # tempat spesifik (stasiun, apotek, sungai...): detail asli Indonesia tanpa memaksa rumah kampung
+            detail = (", authentic everyday Indonesian details, realistic local signage shapes without readable text, "
+                      "worn textures, small props that tell a story")
+            if seram:
+                detail += ", eerie mood: dim flickering light, deep shadows, thin fog"
         elif info.get("luar"):
             detail = (", authentic Indonesian kampung details: old Javanese village houses with mossy red clay "
                       "roof tiles, cracked whitewashed walls with peeling paint, wooden window shutters, "
@@ -142,14 +151,22 @@ def _buat_latar(cerita, kerja, lapor):
                   f"{', ' + langit if info.get('luar') and langit else ''}. Empty scene, no people, "
                   "no characters, no animals, no text, clean shapes, rich environment details, eye-level view, ground visible "
                   "at the bottom, vertical composition")
+        dari_ai = True
         try:
             media.buat_gambar(prompt, media.seed_acak(), path)
             img = Image.open(path)
-            dari_ai = True
+            latar_bank.simpan(path, kode, desk, cerita["tema"], info.get("luar"), info.get("langit"))
         except Exception as e:
-            lapor(f"⚠️ Latar '{kode}' gagal dibuat AI, pakai latar sederhana. ({str(e)[:120]})")
-            img = animasi.latar_cadangan(kode, cerita["tema"], bool(info.get("luar")))
-            dari_ai = False
+            # 1) pakai latar AI yang mirip dari bank (tetap detail), 2) baru latar gambar kode
+            lama = latar_bank.cari(kode, desk, cerita["tema"], info.get("luar"), info.get("langit"), hindari=terpakai)
+            if lama:
+                terpakai.add(lama.name)
+                lapor(f"♻️ Latar '{kode}': AI gambar sedang limit, pakai latar AI mirip dari bank.")
+                img = Image.open(lama)
+            else:
+                lapor(f"⚠️ Latar '{kode}' gagal dibuat AI, pakai latar gambar kode. ({str(e)[:100]})")
+                img = animasi.latar_cadangan(kode, cerita["tema"], bool(info.get("luar")), desk, info.get("langit"))
+                dari_ai = False
         latar[kode] = animasi.siapkan_latar(img, cerita["tema"])
         latar[kode]["meta"] = {"luar": info.get("luar"), "langit": info.get("langit"), "ai": dari_ai}
     if not latar:
@@ -348,3 +365,52 @@ def _bersihkan(folder, simpan=10):
     for v in vids[:-simpan]:
         v.unlink(missing_ok=True)
         Path(str(v) + ".json").unlink(missing_ok=True)
+
+
+def isi_bank(jumlah=20, lapor=print):
+    """Buat latar AI untuk banyak tempat sekaligus & simpan ke bank (pakai saat kuota AI gambar masih ada).
+    Berhenti sendiri kalau AI gambar sudah limit."""
+    import random as _r
+    import story
+    import tempat as _tempat
+    sudah = {x.get("kode") for x in latar_bank._baca()}
+    calon = []
+    for item in _tempat.TOKO + _tempat.ALAM:
+        calon.append((item[0][0].replace(" ", "_"), True))
+    for item in _tempat.DALAM:
+        calon.append((item[0][0].replace(" ", "_"), False))
+    calon += [("gang_kampung", True), ("pemakaman_desa", True), ("pos_ronda", True), ("sawah", True), ("pantai", True),
+              ("hutan_jati", True), ("pasar", True), ("masjid", True), ("sekolah", True), ("warung", True),
+              ("kamar", False), ("dapur", False), ("ruang_tamu", False), ("kelas", False)]
+    kerja = config.DATA_DIR / "kerja_bank"
+    kerja.mkdir(parents=True, exist_ok=True)
+    dibuat, gagal_beruntun = 0, 0
+    _r.shuffle(calon)
+    for kode, luar in calon:
+        if dibuat >= jumlah:
+            break
+        for tema, langit in (("horor", "malam"), ("lucu", "siang" if luar else "")):
+            kunci = f"{kode}|{tema}"
+            if kunci in sudah:
+                continue
+            sebelum = latar_bank.jumlah()
+            cerita = {"tema": tema, "gaya_gambar": story.GAYA_GAMBAR[tema],
+                      "latar": {kunci: {"gambar": kode.replace("_", " ") + " in Indonesia", "luar": luar, "langit": langit}}}
+            try:
+                _buat_latar(cerita, kerja, lambda *_: None)
+            except Exception as e:
+                print("isi_bank:", e, flush=True)
+            if latar_bank.jumlah() > sebelum:
+                dibuat += 1
+                gagal_beruntun = 0
+                if dibuat % 5 == 0:
+                    lapor(f"🖼️ Bank latar: {dibuat}/{jumlah} dibuat...")
+            else:
+                gagal_beruntun += 1
+                if gagal_beruntun >= 3:
+                    lapor(f"⏸️ AI gambar sedang limit. Berhenti di {dibuat} latar baru. Total bank: {latar_bank.jumlah()}")
+                    return dibuat
+            if dibuat >= jumlah:
+                break
+    lapor(f"✅ Selesai: {dibuat} latar baru. Total bank: {latar_bank.jumlah()} latar.")
+    return dibuat

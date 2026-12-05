@@ -23,6 +23,8 @@ CF_API_TOKEN = env("CF_API_TOKEN")
 CF_STEPS = int(env("CF_STEPS", "6"))  # 4-8, makin tinggi makin bagus tapi kuota cepat habis
 POLLINATIONS_TOKEN = env("POLLINATIONS_TOKEN")
 REPLICATE_API_TOKEN = env("REPLICATE_API_TOKEN")
+HF_TOKEN = env("HF_TOKEN")          # Hugging Face (gratis) - cadangan AI gambar
+HF_MODEL = env("HF_MODEL", "black-forest-labs/FLUX.1-schnell")
 
 # --- Suara narator (edge-tts, gratis) ---
 SUARA = env("SUARA", "id-ID-ArdiNeural")  # atau id-ID-GadisNeural (perempuan)

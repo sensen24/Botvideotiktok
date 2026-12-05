@@ -776,7 +776,8 @@ BANTUAN = ("❓ <b>PANDUAN DRAGON STUDIO</b>\n" + GARIS + "\n\n"
            "📤 <b>TikTok</b>: login sekali, lalu bot bisa upload otomatis.\n\n"
            "Perintah cepat:\n<code>/buat horor Sari</code> — tema + tokoh utama\n"
            "<code>/jadwal 08:00,19:00</code> — ubah jam jadwal\n"
-           "<code>/status</code> — cek kondisi bot · <code>/log</code> — catatan error\n\n"
+           "<code>/status</code> — cek kondisi bot · <code>/log</code> — catatan error\n"
+           "<code>/isibank 30</code> — buat 30 latar AI cadangan (pakai saat kuota AI gambar masih ada)\n\n"
            "📺 <b>Seri</b>: tekan <b>Lanjut Part 2</b> di bawah video untuk cerita bersambung.\n\n"
            "✨ <b>Kreasi</b>\n"
            "📸 Kirim foto wajah ke bot → otomatis jadi karakter kartun\n"
@@ -995,6 +996,12 @@ def tangani_teks(teks):
             kirim("Kirim seperti ini: <code>/kode https://sensen24.github.io/?code=...</code>")
     elif cmd == "/status" or low == "📊 status":
         menu_status()
+    elif cmd == "/isibank":   # isi bank latar AI sebanyak N (default 20) selagi kuota AI gambar ada
+        import latar_bank
+        import pipeline as _pl
+        n = int(arg) if str(arg).strip().isdigit() else 20
+        kirim(f"🖼️ Mulai membuat {n} latar AI untuk bank (sekarang {latar_bank.jumlah()} latar)...")
+        threading.Thread(target=_pl.isi_bank, args=(n, kirim), daemon=True).start()
     elif cmd == "/log":
         isi = "\n".join(list(LOG)[-40:]) or "(belum ada catatan)"
         kirim("🧾 <b>Log terakhir</b> (jam server UTC):\n<pre>" + html.escape(isi[-3600:]) + "</pre>")
