@@ -180,6 +180,15 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
     kurang = config.MIN_DETIK - sum(d["lama"] for d in data)
     if kurang > 0:
         data[-1]["lama"] += kurang + 0.5
+    # Kunci ke frame: durasi suara tiap adegan = tepat n_frame / FPS, dihitung dari waktu kumulatif
+    # supaya pembulatan tidak menumpuk (suara & teks tidak bergeser di akhir video)
+    jalan, frame_lalu = 0.0, 0
+    for d in data:
+        jalan += d["lama"]
+        frame_akhir = round(jalan * animasi.FPS)
+        d["n_frame"] = max(1, frame_akhir - frame_lalu)
+        d["lama"] = d["n_frame"] / animasi.FPS
+        frame_lalu = frame_akhir
 
     # 2) Gabung semua suara jadi satu track
     potongan = []
@@ -223,7 +232,7 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
     cadangan = next(iter(latar.values()))
     try:
         for i, (a, d) in enumerate(zip(cerita["adegan"], data)):
-            n = round(d["lama"] * animasi.FPS)
+            n = d["n_frame"]
             mulut = animasi.level_mulut(d["mp3"], n)
             sebelum = cerita["adegan"][i - 1].get("latar") if i > 0 else None
             sesudah = cerita["adegan"][i + 1].get("latar") if i + 1 < len(cerita["adegan"]) else None

@@ -714,8 +714,10 @@ class Perender:
         geser_depan = random.Random(no + 5).uniform(0, depan.width - LW) if depan else 0
         mx, my = bg.width - LW, bg.height - LH
 
+        MAJU = 0.08   # teks & sorot karaoke tampil 80 ms lebih awal supaya terasa tepat dengan suara
         for f in range(n_frame):
             t = f / FPS
+            t_teks = t + MAJU
             g = self.f_global
             p = f / max(1, n_frame - 1)
             # --- kamera pelan geser + zoom halus lewat crop
@@ -830,15 +832,15 @@ class Perender:
             # --- subtitle
             for i, (m, s, isi, mulai_kata) in enumerate(potong):
                 berikut = potong[i + 1][0] if i + 1 < len(potong) else 1e9
-                if m <= t < berikut:
-                    aktif = max([j for j, mk in enumerate(mulai_kata) if mk <= t] or [0])
-                    if t > s + 0.15:
+                if (m <= t_teks or i == 0) and t_teks < berikut:
+                    aktif = max([j for j, mk in enumerate(mulai_kata) if mk <= t_teks] or [0])
+                    if t_teks > s + 0.15:
                         aktif = -1   # kalimat sudah selesai diucapkan
                     if (i, aktif) not in sub_img:
                         sub_img[(i, aktif)] = gambar_teks(isi, aktif=aktif)
                     si = sub_img[(i, aktif)]
-                    umur = t - m
-                    if umur < 0.12:  # muncul dengan efek "pop"
+                    umur = t_teks - m
+                    if 0 <= umur < 0.12:  # muncul dengan efek "pop"
                         z = 1.18 - 0.18 * (umur / 0.12)
                         sz = si.resize((int(si.width * z), int(si.height * z)), Image.BILINEAR)
                         frame.paste(sz, (int((LW - sz.width) / 2), int(LH * t_sub - (sz.height - si.height) / 2)), sz)
