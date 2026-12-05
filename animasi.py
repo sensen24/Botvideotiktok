@@ -243,10 +243,10 @@ def tempel_tokoh(frame, im, ax, ay, x, y, putar=0.0, skala=1.0, alpha=1.0, tint=
         im.putalpha(im.getchannel("A").point(lambda v: int(v * alpha)))
     frame.paste(im, (int(x - ax), int(y - ay)), im)
 # ukuran karakter per jenis shot: (tinggi karakter, posisi kaki, posisi subtitle) relatif tinggi layar
-SHOT = {
-    "lebar":  (0.40, 0.84, 0.79),   # seluruh badan, latar terlihat luas
-    "sedang": (0.62, 1.00, 0.80),   # dari lutut ke atas (seperti video contoh)
-    "dekat":  (0.92, 1.14, 0.81),   # close-up wajah
+SHOT = {   # proporsi badan realistis (kepala ±1/5 tinggi badan)
+    "lebar":  (0.50, 0.86, 0.79),   # seluruh badan, latar terlihat luas
+    "sedang": (0.98, 1.20, 0.80),   # dari paha ke atas
+    "dekat":  (1.50, 1.62, 0.81),   # close-up wajah & bahu
 }
 URUT_SHOT = ["lebar", "sedang", "dekat", "sedang"]
 
@@ -759,9 +759,9 @@ class Perender:
                     gk["pose"]["lr"] = 88 - math.sin(t * 3) * 3
                 if gk["alpha"] <= 0.01:
                     continue
-                kecil = 0.8 if rupa.get("kecil") and not dekat else 1.0
+                kecil = 0.68 if rupa.get("kecil") and not dekat else 1.0   # anak-anak / tuyul
                 if rupa.get("besar") and not dekat:
-                    kecil = 1.3
+                    kecil = 1.15
                 tinggi = int(LH * t_skala * kecil)
                 x = LW * gk["x"]
                 if shot == "sedang" and len(tokoh) == 2 and aksi in ("diam", "lambai", "tunjuk", "kaget",
