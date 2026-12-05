@@ -11,13 +11,13 @@ GARIS_DEF = "#1A1A1F"
 KARAKTER = [
     {"nama": "Raka", "gemini": ("Puck", "remaja cowok heboh, ekspresif, suka lebay"), "sifat": "remaja 17 tahun, sok berani tapi ceroboh",
      "suara": ("id-ID-ArdiNeural", "+0Hz", "+0%"),
-     "rupa": {"wajah": {"bentuk": "bulat", "mata": "besar", "alis": "tebal", "hidung": "titik", "mulut": 1.1},
-              "kulit": KULIT, "rambut": "jabrik", "warna_rambut": "#1B1B1F",
+     "rupa": {"wajah": {"bentuk": "bulat", "mata": "besar", "alis": "tebal", "hidung": "titik", "mulut": 1.1, "ciri": ("plester",)},
+              "kulit": "#D9925A", "rambut": "jabrik", "warna_rambut": "#1B1B1F",
               "baju": "#E0A92B", "celana": "#2E4A7D", "sepatu": "#C0392B"}},
     {"nama": "Sari", "gemini": ("Leda", "remaja cewek ceria, cepat panik, suaranya naik kalau kaget"), "sifat": "remaja 16 tahun, pintar tapi gampang kaget",
      "suara": ("id-ID-GadisNeural", "+0Hz", "+0%"),
      "rupa": {"wajah": {"bentuk": "telur", "mata": "bulu", "alis": "tipis", "hidung": "titik", "bibir": "#C2185B", "mulut": 0.9, "ciri": ("bintik",)},
-              "kulit": KULIT, "rambut": "panjang", "warna_rambut": "#1B1B1F", "bando": "#D63031",
+              "kulit": "#F0B487", "pipi": (236, 120, 140), "rambut": "panjang", "warna_rambut": "#1B1B1F", "bando": "#D63031",
               "baju": "#ECECEC", "celana": "#6C7A89", "sepatu": "#2D3436"}},
     {"nama": "Bang Jali", "gemini": ("Fenrir", "abang ojol logat Betawi, kocak, heboh, suka ngeles"), "sifat": "driver ojol 30-an, gendut, kocak, suka ngeles",
      "suara": ("id-ID-ArdiNeural", "-8Hz", "-3%"),
@@ -32,12 +32,12 @@ KARAKTER = [
     {"nama": "Pak RT Darto", "gemini": ("Algenib", "bapak-bapak sok berwibawa, suara berat, tapi gampang gemetar"), "sifat": "ketua RT sok berani padahal penakut",
      "suara": ("id-ID-ArdiNeural", "-18Hz", "-5%"),
      "rupa": {"wajah": {"bentuk": "kotak", "mata": "sayu", "alis": "menyatu", "hidung": "mancung", "mulut": 1.0, "ciri": ("keriput",)},
-              "kulit": "#D98850", "rambut": "peci", "warna_rambut": "#111111", "kumis": True,
+              "kulit": "#D98850", "rambut": "peci", "warna_rambut": "#111111", "kumis": True, "sarung": "#2E5E8C",
               "gendut": True, "baju": "#8D6E63", "celana": "#3E2723", "sepatu": "#1B1B1F"}},
     {"nama": "Dodi", "gemini": ("Zephyr", "anak kecil polos dan kepo, suara imut dan cempreng"), "sifat": "anak 10 tahun, kepo, polos, suka nanya",
      "suara": ("id-ID-ArdiNeural", "+40Hz", "+8%"),
      "rupa": {"wajah": {"bentuk": "kecil", "mata": "besar", "alis": "naik", "hidung": "titik", "gigi": True, "mulut": 0.8, "ciri": ("bintik",)},
-              "kulit": KULIT, "rambut": "mangkok", "warna_rambut": "#2C1E14", "kacamata": True,
+              "kulit": "#E3A06A", "pipi": (240, 140, 120), "rambut": "mangkok", "warna_rambut": "#2C1E14", "kacamata": True,
               "tas": "#2980B9", "kecil": True, "baju": "#E67E22", "celana": "#2C3E50", "sepatu": "#ECF0F1"}},
     {"nama": "Mbak Kunti", "gemini": ("Achernar", "hantu perempuan, suara lirih mendesah seram, kadang ketawa melengking"), "sifat": "hantu kuntilanak, seram tapi kadang baper dan lucu",
      "suara": ("id-ID-GadisNeural", "+12Hz", "-12%"),
@@ -49,16 +49,24 @@ KARAKTER = [
      "rupa": {"wajah": {"bentuk": "bulat", "mata": "hantu", "sklera": "#E2DED0", "pupil_putih": True, "bukaan": 7.0, "rongga": 1.5, "kulit_hantu": True, "mulut_hantu": True, "mulut": 0.8, "bibir_hantu": "#5E5A52"},
               "kulit": "#C9CED6", "rambut": "pocong", "warna_rambut": "#F2F2F2", "hantu": "lompat",
               "baju": "#F2F2F2", "celana": "#F2F2F2", "sepatu": "#F2F2F2", "pocong": True}},
-    {"nama": "Tuyul Bobi", "gemini": ("Laomedeia", "tuyul kecil jahil, suara cempreng cepat dan cekikikan"), "sifat": "tuyul kecil jahil, suka mencuri uang receh",
+    {"nama": "Tuyul Bobi", "gemini": ("Laomedeia", "tuyul kecil jahil, suara cempreng cepat dan cekikikan"), "sifat": "tuyul mungil botak bertelinga lancip, cuma pakai cawat putih, jahil, suka mencuri uang receh",
      "suara": ("id-ID-GadisNeural", "+45Hz", "+12%"),
-     "rupa": {"wajah": {"bentuk": "lebar", "mata": "hantu", "sklera": "#E0D6BE", "iris": "#B3121A", "iris_r": 5, "menyala": True, "bukaan": 6.0, "rongga": 0.8, "kulit_hantu": True, "urat": False, "mulut_hantu": True, "gigi_runcing": True, "mulut": 1.1, "bibir_hantu": "#5C5A60"},
-              "kulit": "#9AA5A6", "rambut": "botak", "warna_rambut": "#9AA5A6", "kuping": True,
-              "kecil": True, "baju": "#9AA5A6", "celana": "#C0392B", "sepatu": "#9AA5A6"}},
+     "rupa": {"wajah": {"bentuk": "lebar", "mata": "hantu", "sklera": "#F2EEE0", "iris": "#C0141C", "iris_r": 6, "menyala": True, "bukaan": 10.5, "rongga": 0.35, "kulit_hantu": True, "urat": False, "mulut": 1.3, "gigi": True, "hidung": "titik"},
+              "kulit": "#9AA5A6", "rambut": "botak", "warna_rambut": "#9AA5A6", "kuping": "runcing",
+              "kecil": True, "skala": 0.48, "telanjang": True, "cawat": "#EFEBDD", "koin": True,
+              "baju": "#9AA5A6", "celana": "#9AA5A6", "sepatu": "#9AA5A6"}},
     {"nama": "Nek Warsih", "gemini": ("Gacrux", "nenek tua misterius, suara serak, pelan, dan dalam"), "sifat": "nenek misterius yang tahu banyak cerita gaib",
      "suara": ("id-ID-GadisNeural", "-22Hz", "-15%"),
      "rupa": {"wajah": {"bentuk": "telur", "mata": "sipit", "alis": "tipis", "hidung": "bulat", "mulut": 0.8, "ciri": ("keriput", "tahi_lalat")},
               "kulit": "#D08B5B", "rambut": "sanggul", "warna_rambut": "#D5D8DC", "tongkat": True,
               "baju": "#8E5B3A", "celana": "#5D4037", "sepatu": "#3E2723"}},
+    {"nama": "Mas Gendeng", "gemini": ("Orus", "orang gila kampung yang kocak, ngomong ngawur, cepat lalu tiba-tiba pelan, suka ketawa sendiri"),
+     "sifat": "orang gila kampung yang kucel dan bajunya robek-robek, ngomong ngawur, suka ketawa sendiri, tapi omongannya kadang malah benar",
+     "suara": ("id-ID-ArdiNeural", "+6Hz", "+6%"),
+     "rupa": {"wajah": {"bentuk": "lonjong", "mata": "besar", "alis": "naik", "hidung": "bulat", "gigi": True, "mulut": 1.2,
+                        "ciri": ("brewok", "kantung_mata")},
+              "kulit": "#B9784A", "rambut": "gimbal", "warna_rambut": "#3B2A1E", "robek": True, "kotor": True,
+              "sandal_jepit": True, "baju": "#9C9A7A", "celana": "#6B5B45", "sepatu": "#3F7FBF"}},
     {"nama": "Kuyang", "sifat": "hantu kepala terbang dari Kalimantan, rambut panjang, ekor cahaya merah, mengincar ibu hamil dan bayi",
      "gemini": ("Achernar", "hantu perempuan berbisik serak, mendesis, lalu tertawa melengking panjang"),
      "suara": ("id-ID-GadisNeural", "+8Hz", "-15%"), "bisa_utama": False,
@@ -88,7 +96,7 @@ KARAKTER = [
      "gemini": ("Umbriel", "makhluk licik, suara mendengus dan berbisik serakah"),
      "suara": ("id-ID-ArdiNeural", "-12Hz", "+0%"), "bisa_utama": False,
      "rupa": {"wajah": {"bentuk": "lebar", "mata": "hantu", "sklera": "#E6D2C0", "iris": "#2A0E0E", "iris_r": 4, "bukaan": 4.5, "rongga": 0.9, "hidung": "babi", "mulut_hantu": True, "gigi_runcing": True, "bibir_hantu": "#8A4E58"},
-              "kulit": "#E39AA2", "rambut": "botak", "warna_rambut": "#E39AA2", "hantu": "melayang",
+              "kulit": "#3E3438", "rambut": "botak", "warna_rambut": "#3E3438", "hantu": "melayang",
               "kuping_babi": True, "gaun": True, "baju": "#121214", "celana": "#121214", "sepatu": "#121214"}},
     {"nama": "Leak", "sifat": "hantu kepala terbang dari Bali, mata melotot, lidah menjulur, taring tajam",
      "gemini": ("Charon", "makhluk gaib Bali, suara berat bergema dan tertawa mengerikan"),
@@ -231,9 +239,10 @@ def jadikan_realis(k, i=0):
     w["bulu_mata"] = mata == "bulu" or w.get("bulu_mata", False)
     w["iris"] = IRIS[i % len(IRIS)]
     w["mata"] = "realis"
-    w["alis"] = "realis" if w.get("alis") in ("tebal", "menyatu") else "realis_tipis"
-    w["hidung"] = "realis"
-    w["mulut_realis"] = True
+    alis = w.get("alis", "tipis")
+    w["alis"] = {"tebal": "realis", "tipis": "realis_tipis"}.get(alis, alis)   # menyatu/miring/naik tetap khas
+    # hidung tetap sesuai ciri tokoh (titik/bulat/mancung); bibir berwarna hanya kalau tokoh memang punya
+    w["mulut_realis"] = bool(w.get("bibir") and w["bibir"] != GARIS_DEF)
     muda = r.get("kecil") or any(x in k.get("sifat", "") for x in ("remaja", "anak", "tahun"))
     w["realis"] = "halus" if muda else True
 

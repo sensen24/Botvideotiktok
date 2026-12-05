@@ -121,9 +121,26 @@ def _buat_latar(cerita, kerja, lapor):
         langit = {"malam": "night sky with stars", "senja": "orange purple dusk sky",
                   "siang": "bright blue daytime sky", "mendung": "dark stormy cloudy sky",
                   "subuh": "pale misty dawn sky"}.get(info.get("langit"), "")
-        prompt = (f"{cerita['gaya_gambar']}, Indonesian setting, {desk}"
+        seram = cerita.get("tema") not in ("lucu", "legenda")
+        if cerita.get("tema") == "legenda":
+            detail = ""
+        elif info.get("luar"):
+            detail = (", authentic Indonesian kampung details: old Javanese village houses with mossy red clay "
+                      "roof tiles, cracked whitewashed walls with peeling paint, wooden window shutters, "
+                      "woven bamboo walls and fences, banana and coconut trees, crooked power poles with "
+                      "tangled cables, narrow cracked concrete alley")
+            if seram:
+                detail += (", haunted mood: giant banyan tree with hanging roots, frangipani tree, old Javanese "
+                           "tombstones, single dim yellow bulb, thin ground fog, deep shadows")
+        else:
+            detail = (", authentic old Indonesian house interior: faded painted walls with water stains, "
+                      "patterned old floor tiles, wooden jalousie windows, old calendar and framed photo on "
+                      "the wall, plastic chairs, woven mat")
+            if seram:
+                detail += ", haunted mood: single dim bulb, dark corners, dusty cobwebs, slightly open door"
+        prompt = (f"{cerita['gaya_gambar']}, Indonesian setting, {desk}{detail}"
                   f"{', ' + langit if info.get('luar') and langit else ''}. Empty scene, no people, "
-                  "no characters, no animals, no text, simple clean shapes, eye-level view, ground visible "
+                  "no characters, no animals, no text, clean shapes, rich environment details, eye-level view, ground visible "
                   "at the bottom, vertical composition")
         try:
             media.buat_gambar(prompt, media.seed_acak(), path)
@@ -131,7 +148,7 @@ def _buat_latar(cerita, kerja, lapor):
             dari_ai = True
         except Exception as e:
             lapor(f"⚠️ Latar '{kode}' gagal dibuat AI, pakai latar sederhana. ({str(e)[:120]})")
-            img = animasi.latar_cadangan(kode, cerita["tema"])
+            img = animasi.latar_cadangan(kode, cerita["tema"], bool(info.get("luar")))
             dari_ai = False
         latar[kode] = animasi.siapkan_latar(img, cerita["tema"])
         latar[kode]["meta"] = {"luar": info.get("luar"), "langit": info.get("langit"), "ai": dari_ai}

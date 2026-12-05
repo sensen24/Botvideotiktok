@@ -258,11 +258,11 @@ GAYA_GAMBAR = {  # gaya gambar LATAR saja; suasana/warna/waktu diambil dari desk
     "legenda": "flat 2D vector cartoon background illustration, ancient Indonesian kingdom era, traditional "
                "architecture, clean bold shapes, soft gradients, detailed props, magical folklore atmosphere",
     "horor": "flat 2D vector cartoon background illustration, clean bold shapes, soft gradients, "
-             "detailed props, slightly eerie atmosphere",
+             "detailed props, Indonesian horror, eerie haunted atmosphere, deep shadows, thin fog",
     "lucu": "flat 2D vector cartoon background illustration, clean bold shapes, soft gradients, "
             "detailed props, cheerful atmosphere",
     "horor-lucu": "flat 2D vector cartoon background illustration, clean bold shapes, soft gradients, "
-                  "detailed props, mysterious but playful atmosphere",
+                  "detailed props, mysterious but playful atmosphere, light fog",
 }
 
 
