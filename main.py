@@ -94,7 +94,7 @@ def kirim(teks, tombol=None, keyboard_bawah=False):
     if tombol:
         data["reply_markup"] = {"inline_keyboard": tombol}
     elif keyboard_bawah:
-        data["reply_markup"] = MENU_BAWAH
+        data["reply_markup"] = menu_bawah()
     return api("sendMessage", **data)
 
 
@@ -235,6 +235,69 @@ MENU_BAWAH = {
     "is_persistent": True,
     "input_field_placeholder": "Pilih menu di bawah 👇",
 }
+
+def url_app():
+    """Alamat aplikasi mini + data terbaru (jadwal, statistik) supaya layar app selalu update."""
+    from urllib.parse import urlencode
+    s = setelan()
+    total, hari = statistik()
+    try:
+        import media
+        suara = "cadangan" if media._gemini_tts_mati else "gemini"
+    except Exception:
+        suara = "gemini"
+    q = {"jadwal": ",".join(s["jadwal"]), "aktif": int(bool(s["jadwal_aktif"])), "auto": int(bool(s["auto_post"])),
+         "seri": int(bool(s.get("mode_seri"))), "total": total, "hari": hari, "sibuk": int(kunci_buat.locked()),
+         "tiktok": int(tiktok.sudah_login()), "berikut": jadwal_berikut(s), "suara": suara,
+         "t": int(time.time())}
+    return getattr(config, "MINIAPP_URL", "") + "?" + urlencode(q)
+
+
+def menu_bawah():
+    m = json.loads(json.dumps(MENU_BAWAH))
+    if getattr(config, "MINIAPP_URL", ""):
+        m["keyboard"].insert(0, [{"text": "📱 Buka App Dragon Studio", "web_app": {"url": url_app()}}])
+    return m
+
+
+def tangani_app(teks):
+    """Perintah yang dikirim dari aplikasi mini (tombol Buat Video / Simpan jadwal)."""
+    try:
+        d = json.loads(teks)
+    except Exception:
+        kirim("⚠️ Data dari aplikasi tidak terbaca, coba lagi.")
+        return
+    if d.get("a") == "buat":
+        tema = d.get("tema") if d.get("tema") in TEMA_NAMA else None
+        tokoh = None
+        if tema in ("legenda", "wonogiri") and story:
+            daftar = story.IDE[tema]
+            judul = str(d.get("judul") or "")
+            cocok = [i for i in daftar if judul and i.lower().startswith(judul.lower()[:18])]
+            if cocok:
+                tokoh = cocok[0].split(" | ")[0]
+            elif isinstance(d.get("idx"), int):
+                tokoh = daftar[d["idx"] % len(daftar)].split(" | ")[0]
+        elif d.get("tokoh"):
+            tokoh = str(d["tokoh"])[:40]
+        kirim(f"📱 Dari aplikasi: {TEMA_NAMA.get(tema, '🎲 Tema acak')} · "
+              f"<b>{html.escape(tokoh or 'giliran')}</b>")
+        jalankan(tema, tokoh)
+    elif d.get("a") == "jadwal":
+        jam = []
+        for j in d.get("jam") or []:
+            try:
+                jam.append(datetime.strptime(str(j), "%H:%M").strftime("%H:%M"))
+            except ValueError:
+                pass
+        simpan(jadwal=sorted(set(jam))[:12] or setelan()["jadwal"], jadwal_aktif=bool(d.get("aktif")),
+               auto_post=bool(d.get("auto")), mode_seri=bool(d.get("seri")))
+        s = setelan()
+        kirim("💾 <b>Pengaturan disimpan dari aplikasi</b>\n"
+              f"⏰ Jadwal: <b>{', '.join(s['jadwal'])}</b> ({'aktif' if s['jadwal_aktif'] else 'mati'})\n"
+              f"📤 Auto upload: <b>{'ON' if s['auto_post'] else 'OFF'}</b> · 📺 Seri: "
+              f"<b>{'ON' if s.get('mode_seri') else 'OFF'}</b>", keyboard_bawah=True)
+
 
 PERINTAH = [
     ("start", "🏠 Menu utama"),
@@ -763,7 +826,9 @@ def main():
                     msg = u.get("message") or {}
                     if str(msg.get("chat", {}).get("id")) != str(config.ADMIN_CHAT_ID):
                         continue  # abaikan orang lain
-                    if msg.get("text"):
+                    if msg.get("web_app_data"):
+                        tangani_app(msg["web_app_data"].get("data", ""))
+                    elif msg.get("text"):
                         tangani_teks(msg["text"])
                 except Exception as e:
                     traceback.print_exc()

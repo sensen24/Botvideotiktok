@@ -57,3 +57,6 @@ EDITOR_AI = env("EDITOR_AI", "1") == "1"   # naskah diperiksa & dirapikan AI ked
 MUSIK_OTOMATIS = env("MUSIK_OTOMATIS", "1") == "1"   # musik latar buatan bot kalau folder musik kosong
 NAMA_CHANNEL = env("NAMA_CHANNEL")                   # contoh: @dragonkartun (watermark di video)
 FONT_DIR = env("FONT_DIR", "/usr/share/fonts/truetype/dejavu")
+
+# Alamat aplikasi mini (layar app di Telegram). Kosongkan untuk menyembunyikan tombol "📱 Buka App".
+MINIAPP_URL = os.getenv("MINIAPP_URL", "https://sensen24.github.io/dragon/app.html")
