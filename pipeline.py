@@ -163,7 +163,9 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
         nama_tokoh = lanjutan.get("utama") or nama_tokoh
     kerja = config.DATA_DIR / f"kerja_{int(time.time())}"
     kerja.mkdir(parents=True, exist_ok=True)
-    if tema == "legenda" and not lanjutan:
+    if lanjutan and karakter.cari(lanjutan.get("utama") or ""):
+        utama = karakter.cari(lanjutan["utama"])   # seri: tokoh utama tetap sama
+    elif tema == "legenda":
         utama = karakter.KARAKTER[0]
     elif tema == "wonogiri":
         utama = karakter.pilih_utama(None)   # nama_tokoh = pilihan tempat, bukan nama tokoh

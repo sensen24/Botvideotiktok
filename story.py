@@ -337,7 +337,7 @@ Balas HANYA JSON lengkap hasil perbaikan."""
         adegan = [a for a in baru.get("adegan", []) if a.get("narasi")]
         kata = sum(len(a["narasi"].split()) for a in adegan)
         kata_lama = sum(len(str(a.get("narasi", "")).split()) for a in cerita.get("adegan", []))
-        if len(adegan) < 8 or kata < max(180, kata_lama * 0.7):
+        if len(adegan) < 8 or kata < max(120, kata_lama * 0.7):
             raise ValueError(f"hasil editor kurang lengkap ({len(adegan)} adegan, {kata} kata)")
         for kunci in ("pemeran", "latar", "judul", "caption"):  # jaga field penting tetap ada
             if not baru.get(kunci) and cerita.get(kunci):
