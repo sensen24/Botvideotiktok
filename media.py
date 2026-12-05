@@ -327,13 +327,28 @@ def _replicate(prompt, seed, path):
     path.write_bytes(img.content)
 
 
+_cf_habis_sampai = 0.0   # kuota harian Cloudflare habis -> lewati sampai reset (00:00 UTC = 07:00 WIB)
+
+
+class KuotaGambarHabis(RuntimeError):
+    pass
+
+
 def _cloudflare(prompt, seed, path):
     import base64
+    global _cf_habis_sampai
     url = (f"https://api.cloudflare.com/client/v4/accounts/{config.CF_ACCOUNT_ID}"
            "/ai/run/@cf/black-forest-labs/flux-1-schnell")
     r = requests.post(url, timeout=120,
                       headers={"Authorization": f"Bearer {config.CF_API_TOKEN}"},
                       json={"prompt": prompt[:2000], "steps": config.CF_STEPS})
+    if r.status_code == 429:
+        teks = r.text.lower()
+        if any(k in teks for k in ("4006", "daily", "neuron", "allocation", "quota")):
+            besok = (int(time.time()) // 86400 + 1) * 86400
+            _cf_habis_sampai = besok
+            raise KuotaGambarHabis("Cloudflare: kuota gambar gratis hari ini habis (reset jam 07:00 WIB)")
+        raise RuntimeError(f"Cloudflare 429 (terlalu cepat): {r.text[:150]}")
     if r.status_code != 200:
         raise RuntimeError(f"Cloudflare {r.status_code}: {r.text[:200]}")
     path.write_bytes(base64.b64decode(r.json()["result"]["image"]))
@@ -342,9 +357,10 @@ def _cloudflare(prompt, seed, path):
 def _penyedia():
     """Urutan penyedia gambar yang dicoba. IMAGE_PROVIDER=auto -> pakai yang kuncinya ada."""
     semua = {
-        "cloudflare": (_cloudflare, bool(config.CF_ACCOUNT_ID and config.CF_API_TOKEN)),
+        "cloudflare": (_cloudflare, bool(config.CF_ACCOUNT_ID and config.CF_API_TOKEN)
+                       and time.time() >= _cf_habis_sampai),
         "replicate": (_replicate, bool(config.REPLICATE_API_TOKEN)),
-        "pollinations": (_pollinations, bool(config.POLLINATIONS_TOKEN)),
+        "pollinations": (_pollinations, True),   # cadangan terakhir, tetap jalan walau tanpa token
     }
     pilihan = config.IMAGE_PROVIDER
     if pilihan in semua:
@@ -392,9 +408,9 @@ def _coba_semua(prompt, seed, path, error):
                 error.append(f"{nama}: {e}")
                 print("Gambar gagal ->", error[-1], flush=True)
                 teks = str(e)
-                if any(k in teks for k in ("400", "401", "402", "403")):
-                    break  # kunci salah / harus bayar -> langsung coba penyedia lain
-                time.sleep(5 * (coba + 1))
+                if isinstance(e, KuotaGambarHabis) or any(k in teks for k in ("400", "401", "402", "403")):
+                    break  # kuota habis / kunci salah / harus bayar -> langsung coba penyedia lain
+                time.sleep((15 if "429" in teks else 5) * (coba + 1))   # 429 = terlalu cepat, tunggu lebih lama
     raise RuntimeError("Semua AI gambar gagal: " + " | ".join(error[-3:])[:600])
 
 
