@@ -332,9 +332,32 @@ def _mata(p, ekspresi, kedip, kacamata, lirik=0, w=None):
         p.garis([(kiri + 30, y), (kanan - 30, y)], tebal=5)
 
 
+def _mulut_taring(p, ekspresi, buka, x, y, lb):
+    """Seringai jahil dengan deretan gigi runcing + 2 taring (tuyul)."""
+    lebar = 30 * lb
+    tinggi = 6 + buka * 8 + (6 if ekspresi in ("senang", "marah", "kaget") else 0)
+    sudut = -6 if ekspresi in ("sedih", "takut") else 8   # ujung mulut naik = menyeringai
+    luar = [(x - lebar, y - sudut), (x - lebar * 0.5, y + 2), (x, y + 4), (x + lebar * 0.5, y + 2),
+            (x + lebar, y - sudut), (x + lebar * 0.6, y + 6 + tinggi), (x, y + 8 + tinggi),
+            (x - lebar * 0.6, y + 6 + tinggi)]
+    p.poli(luar, "#3A0E12", garis="#1A0608", tebal=2.5)
+    n = 7
+    for i in range(n):   # gigi atas runcing
+        gx = x - lebar * 0.8 + i * (lebar * 1.6 / (n - 1))
+        gy = y + 3 - abs(i - (n - 1) / 2) * 0.8
+        p.poli([(gx - 4.5, gy), (gx + 4.5, gy), (gx, gy + 9)], "#F6F1E4", garis="#9A9080", tebal=1)
+    for sisi in (-1, 1):  # 2 taring panjang
+        tx = x + sisi * lebar * 0.55
+        p.poli([(tx - 5, y + 2), (tx + 5, y + 2), (tx + sisi * 1.5, y + 22 + buka * 2)], "#FFFFFF", garis="#8A8070", tebal=1.5)
+    if tinggi > 12:      # gigi bawah
+        for i in range(5):
+            gx = x - lebar * 0.5 + i * (lebar / 4)
+            p.poli([(gx - 4, y + 7 + tinggi), (gx + 4, y + 7 + tinggi), (gx, y - 1 + tinggi)], "#EDE6D6", tebal=0)
+
+
 def _mulut(p, ekspresi, buka, w=None):
     w = w or {}
-    x, y = 200, 340
+    x, y = 200, 340 + getattr(p, "geser_mulut", 0)
     lb = w.get("mulut", 1.0)
     bibir = w.get("bibir", GARIS)
     if w.get("mulut_hantu"):
@@ -373,6 +396,9 @@ def _mulut(p, ekspresi, buka, w=None):
                         (gx, y + 10)], "#EDE6D6", tebal=0)
         if w.get("lidah"):
             p.kotak(x - 9, y + 10, x + 9, y + 95, "#C62828", r=9, tebal=2)
+        return
+    if w.get("gigi_tajam"):
+        _mulut_taring(p, ekspresi, buka, x, y, lb)
         return
     if buka == 3:
         p.elips(x, y + 6, 26, 26, "#5B1A1A", tebal=3)
@@ -730,6 +756,56 @@ def _jeroan(img, p):
         p.elips(x, y0 + panjang * 0.5 + 4, 4, 6, "#A50F14", tebal=0)
 
 
+def _rambut_gimbal_kusut(img, p, warna, depan):
+    """Rambut gimbal tak terurus: tali-tali dread tebal tak rata panjangnya, bersimpul,
+    dengan helai keriting mencuat ke segala arah."""
+    import random as _r
+    acak = _r.Random(7 if depan else 3)
+    gelap, terang = _gelap(warna, 0.6), _gelap(warna, 1.35)
+    if not depan:   # dread di belakang kepala sampai bahu
+        p.elips(200, 230, 140, 112, warna)
+        for i in range(15):
+            a = math.pi * (0.92 + 1.16 * i / 14)
+            bx, by = 200 + math.cos(a) * 128, 236 + math.sin(a) * 100
+            panjang = acak.randint(150, 270)
+            ujung_x = bx + math.cos(a) * 26 + acak.randint(-24, 24)
+            tengah = ((bx + ujung_x) / 2 + acak.randint(-16, 16), by + panjang * 0.5)
+            pts = [(bx, by), tengah, (ujung_x, by + panjang)]
+            p.garis(pts, gelap, 24)
+            p.garis(pts, warna, 18)
+            for t_ in (0.3, 0.62):   # simpul / gumpalan
+                kx = bx + (ujung_x - bx) * t_ + acak.randint(-3, 3)
+                ky = by + panjang * t_
+                p.elips(kx, ky, 12, 9, _gelap(warna, 0.85), garis=gelap, tebal=2)
+            p.elips(ujung_x, by + panjang, 9, 11, gelap, tebal=0)
+        return
+    # depan: poni gimbal menjuntai di dahi + helai keriting mencuat
+    duri = []
+    for i in range(23):
+        a = math.pi * (1.0 + i / 22)
+        rr = (140 if i % 2 == 0 else 112) + acak.randint(-12, 16)
+        duri.append((200 + math.cos(a) * rr, 250 + math.sin(a) * rr * 0.92))
+    duri += [(330, 300), (300, 222), (250, 206), (200, 214), (150, 204), (100, 224), (70, 300)]
+    p.poli(duri, warna)
+    for i in range(7):   # dread pendek jatuh ke dahi & samping muka
+        x0 = (88, 112, 150, 196, 244, 288, 312)[i] + acak.randint(-5, 5)
+        y0 = 200 + acak.randint(0, 14)
+        L = acak.randint(18, 34) if 1 < i < 5 else acak.randint(120, 175)
+        pts = [(x0, y0), (x0 + acak.randint(-10, 10), y0 + L * 0.5), (x0 + acak.randint(-14, 14), y0 + L)]
+        p.garis(pts, gelap, 20)
+        p.garis(pts, warna, 14)
+        p.elips(pts[-1][0], pts[-1][1], 8, 9, gelap, tebal=0)
+    for i in range(26):  # helai kusut mencuat ke segala arah
+        a = math.pi * (0.95 + 1.1 * acak.random())
+        bx, by = 200 + math.cos(a) * 118, 248 + math.sin(a) * 104
+        ex, ey = bx + math.cos(a) * acak.randint(20, 46), by + math.sin(a) * acak.randint(20, 46)
+        cx, cy = (bx + ex) / 2 + acak.randint(-12, 12), (by + ey) / 2 + acak.randint(-12, 12)
+        p.garis([(bx, by), (cx, cy), (ex, ey)], terang if i % 3 == 0 else gelap, 2.2)
+    for i in range(10):  # garis tekstur pilinan
+        x0 = 110 + i * 19
+        p.garis([(x0, 160 + (i % 3) * 8), (x0 + 6, 182), (x0 - 2, 198)], gelap, 2)
+
+
 def _baju_robek(img, p, r, lebar, bawah):
     """Baju lusuh: ujung bawah compang-camping, lubang robek, tambalan, dan noda kotor."""
     baju, celana, kulit = r["baju"], r["celana"], r["kulit"]
@@ -781,8 +857,10 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0):
         img.alpha_composite(lap.filter(ImageFilter.GaussianBlur(6 * p.k)))
         img.alpha_composite(lap.filter(ImageFilter.GaussianBlur(22 * p.k)))
     if r["rambut"] == "gimbal":
-        p.kotak(70, 190, 330, 390 if terbang else 470, rambut, r=80) if not r.get("robek") else \
-            p.kotak(82, 190, 318, 318, rambut, r=70)
+        if r.get("robek"):
+            _rambut_gimbal_kusut(img, p, rambut, depan=False)
+        else:
+            p.kotak(70, 190, 330, 390 if terbang else 470, rambut, r=80)
     if r.get("helai"):
         _rambut_helai(p, rambut, 430 if terbang else 580, depan=False)
     elif r["rambut"] in ("panjang", "kunti"):
@@ -882,6 +960,17 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0):
         _shade(img, p.k, "kotak", 118, 400, 282, 690, "silinder", 0.8)
     if gaun:
         _shade(img, p.k, "kotak", 100, 410, 300, 668, "silinder", 0.8)
+
+    # --- leher: kepala menyambung ke badan (tidak melayang)
+    if not terbang:
+        warna_leher = r["baju"] if pocong else kulit
+        lh = 40 if not r.get("besar") else 52
+        bawah_leher = 408 if pocong else 430   # pocong: ikatan tali leher tetap terlihat
+        p.kotak(200 - lh, 340, 200 + lh, bawah_leher, warna_leher, r=lh * 0.6, tebal=0 if pocong else 3)
+        _shade(img, p.k, "kotak", 200 - lh, 340, 200 + lh, bawah_leher, "silinder", 0.9)
+        _elips_tembus(img, p.k, 200 - lh, 370, 200 + lh, 410, (0, 0, 0, 60), blur=6 * p.k)   # bayangan dagu di leher
+        if pocong:   # kain kafan menyatu dari kepala ke badan
+            p.poli([(200 - 70, 360), (200 + 70, 360), (200 + 74, 408), (200 - 74, 408)], r["baju"], tebal=0)
 
     # --- kepala (bentuk berbeda tiap tokoh)
     kr = 118
@@ -990,7 +1079,7 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0):
             x = 140 + i * 15
             p.garis([(x, 124), (x + (i - 4) * 2, 170)], "#B71C1C", 4)
         p.elips(200, 108, 16, 16, "#D32F2F")      # mutiara merah di puncak
-    if gaya == "gimbal":  # rambut kusut acak-acakan
+    if gaya == "gimbal" and not r.get("robek"):  # rambut kusut acak-acakan
         duri = []
         for i in range(19):
             a = math.pi * (1.0 + i / 18)
@@ -1004,6 +1093,8 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0):
         p.garis([(110, 200), (290, 200)], "#C9A227", 5)
         p.garis([(130, 172), (270, 172)], "#C9A227", 4)
         p.elips(296, 236, 22, 18, rambut)
+    if gaya == "gimbal" and r.get("robek"):   # gimbal tak terurus: gumpalan dread, helai mencuat
+        _rambut_gimbal_kusut(img, p, rambut, depan=True)
     if gaya == "gimbal" and r.get("robek"):   # daun kering & jerami nyangkut di rambut kusut
         p.poli([(120, 170), (150, 150), (162, 168), (132, 186)], "#8BA33A", tebal=2)
         p.garis([(120, 170), (162, 168)], "#5E7020", 2)
@@ -1021,9 +1112,10 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0):
 
     w = r.get("wajah", {})
     _mata(p, ekspresi, kedip, r.get("kacamata"), lirik, w)
-    if r.get("kumis"):
-        p.poli([(160, 318), (200, 308), (240, 318), (230, 332), (200, 322), (170, 332)], GARIS, tebal=0)
     _hidung_ciri(p, w, kulit, ekspresi)
+    p.geser_mulut = 0
+    if r.get("kumis"):
+        p.geser_mulut = 10
     if pocong:   # kapas di lubang hidung seperti jenazah
         for dx in (-9, 9):
             p.elips(200 + dx, 322, 7, 6, "#FAFAF5", garis="#BDBAB0", tebal=1.5)
@@ -1031,6 +1123,18 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0):
         for cx, cy, rx, ry in ((142, 340, 20, 11), (262, 214, 24, 9), (250, 352, 12, 8)):
             _elips_tembus(img, p.k, cx - rx, cy - ry, cx + rx, cy + ry, (70, 50, 30, 85), blur=3 * p.k)
     _mulut(p, ekspresi, buka, w)
+    if r.get("kumis"):   # kumis rapi melengkung di bawah hidung, tidak menabrak hidung/mulut
+        wk = r.get("warna_kumis") or (r["warna_rambut"] if r["rambut"] not in ("peci", "jilbab") else "#1C1A18")
+        if r.get("helm") or r["rambut"] == "peci":
+            wk = "#1C1A18"
+        kumis = [(200, 330), (186, 326), (170, 327), (156, 333), (148, 342), (158, 340), (172, 337),
+                 (188, 337), (200, 339), (212, 337), (228, 337), (242, 340), (252, 342), (244, 333),
+                 (230, 327), (214, 326)]
+        p.poli(kumis, wk, garis=_gelap(wk, 0.6) if wk != "#1C1A18" else "#000000", tebal=1.5)
+        for i in range(6):   # helai halus
+            for sisi in (-1, 1):
+                hx = 200 + sisi * (10 + i * 7)
+                p.garis([(hx, 330 + i * 0.6), (hx + sisi * 3, 337 + i * 0.4)], _gelap(wk, 1.6) if wk == "#1C1A18" else _gelap(wk, 0.7), 1.2)
     if r.get("helai"):
         _rambut_helai(p, rambut, 0, depan=True, sisi_tutup=r.get("sisi_tutup", 1))
     if r.get("jimat") == "samping":  # jimat kecil menjuntai di sisi topi (wajah tetap terlihat)

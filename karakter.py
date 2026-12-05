@@ -51,7 +51,7 @@ KARAKTER = [
               "baju": "#F2F2F2", "celana": "#F2F2F2", "sepatu": "#F2F2F2", "pocong": True}},
     {"nama": "Tuyul Bobi", "gemini": ("Laomedeia", "tuyul kecil jahil, suara cempreng cepat dan cekikikan"), "sifat": "tuyul mungil botak bertelinga lancip, cuma pakai cawat putih, jahil, suka mencuri uang receh",
      "suara": ("id-ID-GadisNeural", "+45Hz", "+12%"),
-     "rupa": {"wajah": {"bentuk": "lebar", "mata": "hantu", "sklera": "#F2EEE0", "iris": "#C0141C", "iris_r": 6, "menyala": True, "bukaan": 10.5, "rongga": 0.35, "kulit_hantu": True, "urat": False, "mulut": 1.3, "gigi": True, "hidung": "titik"},
+     "rupa": {"wajah": {"bentuk": "lebar", "mata": "hantu", "sklera": "#F2EEE0", "iris": "#C0141C", "iris_r": 6, "menyala": True, "bukaan": 10.5, "rongga": 0.35, "kulit_hantu": True, "urat": False, "mulut": 1.3, "gigi_tajam": True, "hidung": "titik"},
               "kulit": "#9AA5A6", "rambut": "botak", "warna_rambut": "#9AA5A6", "kuping": "runcing",
               "kecil": True, "skala": 0.48, "telanjang": True, "cawat": "#EFEBDD", "koin": True,
               "baju": "#9AA5A6", "celana": "#9AA5A6", "sepatu": "#9AA5A6"}},
