@@ -26,8 +26,9 @@ GAYA_TEMA = {
     ),
     "horor": (
         "cerita HOROR kartun ala Indonesia yang bikin merinding (hantu lokal: kuntilanak, pocong, "
-        "tuyul, genderuwo; tempat: kos angker, sekolah malam, rumah nenek, jalan sepi, warung tengah "
-        "malam). Ketegangan naik pelan-pelan, ada momen jumpscare, dan ENDING TWIST yang bikin "
+        "tuyul, genderuwo, kuyang, wewe gombel, banaspati, babi ngepet, leak, vampir china/jiangshi; tempat: kos angker, sekolah malam, rumah nenek, jalan sepi, warung tengah "
+        "malam). Hantunya harus BENAR-BENAR SERAM: muncul tiba-tiba, berbisik, tertawa melengking, "
+        "mendekat pelan-pelan, menghilang lalu muncul lagi di belakang tokoh. Ketegangan naik pelan-pelan, ada momen jumpscare, dan ENDING TWIST yang bikin "
         "penonton merinding atau mikir ulang. Tanpa darah/kekerasan sadis."
     ),
     "lucu": (
@@ -188,6 +189,13 @@ IDE = {
         "suara ketukan dari dalam lemari kamar yang baru dipindah",
         "jalan pintas lewat kebun bambu yang tidak pernah ada ujungnya",
         "boneka di rumah peninggalan kakek yang posisinya selalu pindah",
+        "bidan desa didatangi tamu tengah malam, ternyata kepala tanpa badan (kuyang) mengincar bayi",
+        "anak yang main petak umpet sampai magrib hilang dibawa wewe gombel",
+        "bola api (banaspati) mengejar motor di jalan sepi tengah sawah",
+        "uang warga hilang tiap malam, lilin di rumah tetangga selalu menyala (babi ngepet)",
+        "suara langkah raksasa dan bau menyengat di pohon beringin tua (genderuwo)",
+        "turis menginap di Bali melihat kepala melayang dengan lidah menjulur (leak)",
+        "malam Imlek di pecinan, peti tua di klenteng terbuka dan vampir China gendut melompat keluar",
     ],
     "lucu": [
         "salah kirim pesan curhat ke grup keluarga",
