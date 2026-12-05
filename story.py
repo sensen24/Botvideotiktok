@@ -310,6 +310,66 @@ def _baca_json(teks):
     return json.loads(_perbaiki_kutip(t2))
 
 
+def _rapikan_struktur(cerita):
+    """AI kadang kirim bentuk JSON yang aneh (adegan/latar/pemeran berupa teks, bukan objek).
+    Ubah semuanya ke bentuk yang benar supaya tidak error "'str' object has no attribute 'get'"."""
+    if isinstance(cerita, list):  # AI kirim [ {...} ] atau langsung daftar adegan
+        if len(cerita) == 1 and isinstance(cerita[0], dict) and "adegan" in cerita[0]:
+            cerita = cerita[0]
+        else:
+            cerita = {"adegan": cerita}
+    if not isinstance(cerita, dict):
+        raise ValueError("format naskah dari AI salah (bukan objek JSON)")
+
+    adegan = cerita.get("adegan")
+    if isinstance(adegan, dict):
+        adegan = list(adegan.values())
+    rapi = []
+    for a in adegan if isinstance(adegan, list) else []:
+        if isinstance(a, str):
+            a = {"narasi": a}
+        if not isinstance(a, dict):
+            continue
+        a["narasi"] = str(a.get("narasi") or "").strip()
+        if a.get("bicara") is not None and not isinstance(a.get("bicara"), str):
+            a["bicara"] = str(a["bicara"])
+        tokoh = a.get("tokoh")
+        if isinstance(tokoh, (str, dict)):
+            tokoh = [tokoh]
+        a["tokoh"] = [t for t in (tokoh if isinstance(tokoh, list) else [])
+                      if isinstance(t, dict) or (isinstance(t, str) and t.strip())]
+        efek = a.get("efek")
+        a["efek"] = [efek] if isinstance(efek, str) and efek else \
+            [e for e in (efek if isinstance(efek, list) else []) if isinstance(e, str)]
+        if not isinstance(a.get("kartu"), str):
+            a["kartu"] = ""
+        rapi.append(a)
+    cerita["adegan"] = rapi
+
+    latar = cerita.get("latar")
+    if isinstance(latar, dict):  # {"warung": "deskripsi..."} atau {"warung": {...}}
+        latar = [dict(v, kode=k) if isinstance(v, dict) else {"kode": k, "gambar": str(v)}
+                 for k, v in latar.items()]
+    rapi = []
+    for l in latar if isinstance(latar, list) else []:
+        if isinstance(l, str) and l.strip():
+            l = {"kode": l.strip(), "gambar": l.strip()}
+        if isinstance(l, dict):
+            rapi.append(l)
+    cerita["latar"] = rapi
+
+    pemeran = cerita.get("pemeran")
+    if isinstance(pemeran, dict):
+        pemeran = [pemeran]
+    cerita["pemeran"] = [p if isinstance(p, dict) else {"nama": str(p)}
+                         for p in (pemeran if isinstance(pemeran, list) else [])
+                         if isinstance(p, dict) or (isinstance(p, str) and p.strip())]
+    for kunci in ("judul", "caption", "teks_hook", "ringkasan"):
+        if cerita.get(kunci) is not None and not isinstance(cerita[kunci], str):
+            cerita[kunci] = str(cerita[kunci])
+    return cerita
+
+
 def _sunting(cerita, tema, blok_ide, lapor=print):
     """Editor AI: baca ulang naskah lalu perbaiki alur, hook, dialog, dan ending.
     Kalau hasilnya rusak/kepanjangan/kependekan, naskah asli yang dipakai."""
@@ -333,7 +393,7 @@ Periksa lalu PERBAIKI langsung (tanpa komentar):
 {khusus}
 Balas HANYA JSON lengkap hasil perbaikan."""
     try:
-        baru = _baca_json(_tanya_gemini(prompt, lapor))
+        baru = _rapikan_struktur(_baca_json(_tanya_gemini(prompt, lapor)))
         adegan = [a for a in baru.get("adegan", []) if a.get("narasi")]
         kata = sum(len(a["narasi"].split()) for a in adegan)
         kata_lama = sum(len(str(a.get("narasi", "")).split()) for a in cerita.get("adegan", []))
@@ -413,7 +473,7 @@ def _tanya_gemini(prompt, lapor=print, gambar=None):
     """Coba model pilihan dulu. Kalau sibuk (503/429/500), kelamaan (timeout) atau tidak ada (404),
     pindah ke model Gemini lain. Selalu melapor supaya tidak terlihat 'diam'."""
     global _model_aktif
-    dasar = {"responseMimeType": "application/json", "temperature": 1.0}
+    dasar = {"responseMimeType": "application/json", "temperature": 1.0, "maxOutputTokens": 16384}
     antrian = [m for m in (_model_aktif, config.GEMINI_MODEL) if m]
     sudah_cari, terakhir, mulai = False, "", time.time()
     while antrian:
@@ -634,15 +694,15 @@ Balas HANYA JSON:
     lapor("✍️ Menulis naskah dengan AI...")
     for coba in range(3):
         try:
-            cerita = _baca_json(_tanya_gemini(prompt, lapor))
+            cerita = _rapikan_struktur(_baca_json(_tanya_gemini(prompt, lapor)))
             break
-        except json.JSONDecodeError as e:
+        except (json.JSONDecodeError, ValueError) as e:
             print("JSON naskah rusak:", e, flush=True)
             if coba == 2:
                 raise RuntimeError("AI 3x mengirim naskah rusak, coba tekan lagi sebentar") from e
             lapor("♻️ Naskah dari AI terpotong/rusak, minta ulang...")
     if getattr(config, "EDITOR_AI", True):
-        cerita = _sunting(cerita, tema, blok_ide, lapor)
+        cerita = _rapikan_struktur(_sunting(cerita, tema, blok_ide, lapor))
 
     adegan = [a for a in cerita.get("adegan", []) if a.get("narasi")]
     if len(adegan) < 8:
