@@ -830,7 +830,7 @@ class Perender:
                 frame = frame.crop((cx, cy, cx + cw, cy + ch)).resize((LW, LH), Image.BILINEAR)
 
             # --- subtitle
-            for i, (m, s, isi, mulai_kata) in enumerate(potong):
+            for i, (m, s, isi, mulai_kata) in enumerate([] if a.get("teaser") else potong):
                 berikut = potong[i + 1][0] if i + 1 < len(potong) else 1e9
                 if (m <= t_teks or i == 0) and t_teks < berikut:
                     aktif = max([j for j, mk in enumerate(mulai_kata) if mk <= t_teks] or [0])
@@ -847,6 +847,21 @@ class Perender:
                     else:
                         frame.paste(si, (0, int(LH * t_sub)), si)
                     break
+
+            # --- cuplikan pembuka (hook)
+            if a.get("teaser"):
+                denyut = 1 + 0.05 * math.sin(t * 9)
+                kh = gambar_kartu_besar(a.get("teks_hook", "Tunggu sampai akhir..."), KUNING)
+                kh = kh.resize((int(kh.width * denyut), int(kh.height * denyut)), Image.BILINEAR)
+                frame.paste(kh, (int((LW - kh.width) / 2), int(LH * 0.16)), kh)
+                if f >= n_frame - 7:  # efek putar balik (garis-garis seperti video di-rewind)
+                    lap = Image.new("RGBA", (LW, LH), (0, 0, 0, 0))
+                    dl = ImageDraw.Draw(lap)
+                    for _ in range(14):
+                        yy = random.randint(0, LH)
+                        dl.rectangle([0, yy, LW, yy + random.randint(2, 10)], fill=(255, 255, 255, 90))
+                    frame.alpha_composite(lap)
+                    frame = frame.transform(frame.size, Image.AFFINE, (1, 0, random.randint(-25, 25), 0, 1, 0))
 
             # --- judul pembuka & ajakan follow
             if judul and t < 2.6:

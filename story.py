@@ -265,6 +265,47 @@ GAYA_GAMBAR = {  # gaya gambar LATAR saja; suasana/warna/waktu diambil dari desk
 }
 
 
+def _sunting(cerita, tema, blok_ide, lapor=print):
+    """Editor AI: baca ulang naskah lalu perbaiki alur, hook, dialog, dan ending.
+    Kalau hasilnya rusak/kepanjangan/kependekan, naskah asli yang dipakai."""
+    lapor("🧐 Editor AI memeriksa & merapikan naskah...")
+    khusus = ""
+    if "PAKEM" in blok_ide:
+        khusus = "JANGAN mengubah urutan kejadian, tokoh, dan akhir cerita legenda (ikuti pakem).\n" + blok_ide
+    elif "FAKTA" in blok_ide:
+        khusus = "JANGAN mengubah nama tempat, kecamatan, mitos, dan pantangan (harus sesuai fakta).\n" + blok_ide
+    prompt = f"""Kamu editor naskah animasi TikTok profesional Indonesia. Ini naskah dalam JSON:
+{json.dumps(cerita, ensure_ascii=False)}
+
+Periksa lalu PERBAIKI langsung (tanpa komentar):
+1. Alur harus nyambung sebab-akibat; buang/ubah adegan yang loncat, janggal, atau mengulang.
+2. Tokoh yang "bicara" harus ada di "tokoh" adegan itu; dialog menanggapi kalimat sebelumnya.
+3. Kalimat pertama = hook kuat. Klimaks jelas. Ending = twist/punchline kuat, bukan datar.
+4. Bahasa Indonesia sehari-hari yang natural, kalimat pendek bertenaga, buang kata bertele-tele.
+5. "puncak" harus menunjuk adegan klimaks yang benar; "teks_hook" maks 6 kata dan memancing.
+6. Pertahankan SEMUA field & format JSON, kode latar, nama tokoh persis sama, jumlah adegan sama (±2).
+   Total narasi tetap 260-360 kata. Tanda *kuning* dan _merah_ boleh dipertahankan.
+{khusus}
+Balas HANYA JSON lengkap hasil perbaikan."""
+    try:
+        teks = _tanya_gemini(prompt, lapor)
+        teks = teks.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+        baru = json.loads(teks)
+        adegan = [a for a in baru.get("adegan", []) if a.get("narasi")]
+        kata = sum(len(a["narasi"].split()) for a in adegan)
+        kata_lama = sum(len(str(a.get("narasi", "")).split()) for a in cerita.get("adegan", []))
+        if len(adegan) < 8 or kata < max(180, kata_lama * 0.7):
+            raise ValueError(f"hasil editor kurang lengkap ({len(adegan)} adegan, {kata} kata)")
+        for kunci in ("pemeran", "latar", "judul", "caption"):  # jaga field penting tetap ada
+            if not baru.get(kunci) and cerita.get(kunci):
+                baru[kunci] = cerita[kunci]
+        lapor("✅ Naskah sudah dirapikan editor AI")
+        return baru
+    except Exception as e:
+        print("Editor AI dilewati:", e, flush=True)
+        return cerita
+
+
 def _jadikan_legenda(prompt, utama):
     """Ubah prompt biasa jadi prompt legenda (pemeran dibuat AI, dibawakan narator)."""
     awal = prompt.index("Daftar pemeran")
@@ -388,7 +429,7 @@ Pilih warna yang khas: pakaian adat (kebaya, beskap, batik, songket), raksasa Bu
 Narasi dibacakan "Narator" (pendongeng, sudut pandang orang ketiga), dialog dibacakan tokohnya."""
 
 
-def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=None):
+def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=None, lanjutan=None):
     tema = tema or random.choice(config.TEMA)
     if tema not in GAYA_TEMA:
         tema = "horor"
@@ -403,6 +444,21 @@ def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=No
                  x.split(" - ")[0].split(" | ")[0].split(" (")[0].lower() in legenda.lower()]
         ide = cocok[0] if cocok else legenda
     suasana = random.choice(SUASANA)
+    lanjutan_blok = ""
+    if lanjutan:  # mode seri: lanjutkan cerita sebelumnya
+        part = int(lanjutan.get("part", 1)) + 1
+        tamat = part >= 3
+        lanjutan_blok = (
+            f"\nINI CERITA BERSAMBUNG - PART {part}.\n"
+            f"Judul seri: {lanjutan.get('judul_seri')}\n"
+            f"Ringkasan part sebelumnya: {lanjutan.get('ringkasan')}\n"
+            f"Lanjutkan LANGSUNG dari akhir part sebelumnya dengan tokoh yang sama. Buka dengan 1 kalimat "
+            f"pengingat singkat ('Lanjutan cerita kemarin...'). "
+            + ("Ini PART TERAKHIR: selesaikan semua misteri dengan ending yang memuaskan dan twist."
+               if tamat else "Akhiri dengan CLIFFHANGER yang bikin penonton menunggu part berikutnya "
+                             "dan kalimat 'Lanjut part berikutnya?'.")
+            + f"\nJudul wajib: \"{lanjutan.get('judul_seri')} - Part {part}\"\n")
+        ide = f"Lanjutan cerita: {lanjutan.get('judul_seri')}"
     if "| PAKEM:" in ide:
         judul_ide, pakem = ide.split("| PAKEM:", 1)
         blok_ide = (f"Legenda: {judul_ide.strip()}\nPAKEM CERITA ASLI (WAJIB diikuti urutan, tokoh, dan "
@@ -488,8 +544,15 @@ Daftar "latar": deskripsi tempat dalam bahasa Inggris untuk gambar latar KOSONG 
   "open sky visible at the top" di deskripsi. Tempat DALAM ruangan: "luar": false.
   JANGAN pakai kata: blood, dead, corpse, kill, body, knife, naked, scream, people, person.
 
+Tambahan wajib:
+- "puncak": nomor urut adegan (mulai 0) yang paling seram/kaget/lucu (klimaks) - dipakai sebagai
+  cuplikan pembuka video.
+- "teks_hook": teks pendek pemancing untuk cuplikan pembuka, maks 6 kata, bikin penasaran
+  (contoh: "Jangan scroll, tunggu sampai akhir...", "Ini kejadian paling aneh di kosku").
+- "ringkasan": ringkasan cerita 2-3 kalimat (untuk melanjutkan ke part berikutnya).
+{lanjutan_blok}
 Balas HANYA JSON:
-{{"judul": "...", "caption": "... #hashtag (4-6)",
+{{"judul": "...", "caption": "... #hashtag (4-6)", "puncak": 11, "teks_hook": "...", "ringkasan": "...",
   "latar": [{{"kode": "warung", "luar": true, "langit": "malam", "gambar": "..."}}],
   "adegan": [{{"bicara": "...", "gaya": "...", "narasi": "...", "latar": "warung", "shot": "lebar",
               "tokoh": [{{"nama": "...", "posisi": "kiri", "ekspresi": "normal", "aksi": "diam"}}],
@@ -502,6 +565,8 @@ Balas HANYA JSON:
     teks = _tanya_gemini(prompt, lapor)
     teks = teks.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
     cerita = json.loads(teks)
+    if getattr(config, "EDITOR_AI", True):
+        cerita = _sunting(cerita, tema, blok_ide, lapor)
 
     adegan = [a for a in cerita.get("adegan", []) if a.get("narasi")]
     if len(adegan) < 8:
@@ -530,4 +595,18 @@ Balas HANYA JSON:
     cerita["tema"] = tema
     cerita["utama"] = pengisi
     cerita["gaya_gambar"] = GAYA_GAMBAR[tema]
+    try:
+        cerita["puncak"] = max(1, min(len(adegan) - 1, int(cerita.get("puncak"))))
+    except (TypeError, ValueError):
+        cerita["puncak"] = int(len(adegan) * 0.75)
+    cerita["teks_hook"] = str(cerita.get("teks_hook") or "Tunggu sampai akhir...")[:60]
+    cerita["ringkasan"] = str(cerita.get("ringkasan") or "")[:600]
+    if lanjutan:
+        cerita["part"] = int(lanjutan.get("part", 1)) + 1
+        cerita["judul_seri"] = lanjutan.get("judul_seri")
+        if not str(cerita.get("judul", "")).lower().endswith(f"part {cerita['part']}"):
+            cerita["judul"] = f"{cerita['judul_seri']} - Part {cerita['part']}"
+    else:
+        cerita["part"] = 1
+        cerita["judul_seri"] = cerita.get("judul")
     return cerita

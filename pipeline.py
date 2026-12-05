@@ -79,7 +79,12 @@ def _kejadian_sfx(cerita, data):
     horor = cerita["tema"] != "lucu"
     for i, (a, d) in enumerate(zip(cerita["adegan"], data)):
         lama = d["lama"]
-        if i > 0 and a.get("latar") != cerita["adegan"][i - 1].get("latar"):
+        if a.get("teaser"):
+            ev.append((0.02, "kaget" if horor else "boing"))
+            ev.append((lama - 0.3, "whoosh"))
+            mulai += lama
+            continue
+        if i > 0 and a.get("latar") != cerita["adegan"][i - 1].get("latar") and not cerita["adegan"][i - 1].get("teaser"):
             ev.append((mulai - 0.25, "whoosh"))
         aksi = {t.get("aksi") for t in a.get("tokoh", [])}
         ekspresi = {t.get("ekspresi") for t in a.get("tokoh", [])}
@@ -129,10 +134,13 @@ def _buat_latar(cerita, kerja, lapor):
     return latar
 
 
-def buat_video(tema=None, lapor=print, nama_tokoh=None):
+def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
+    if lanjutan:  # mode seri: tema & tokoh utama sama dengan part sebelumnya
+        tema = lanjutan.get("tema") or tema
+        nama_tokoh = lanjutan.get("utama") or nama_tokoh
     kerja = config.DATA_DIR / f"kerja_{int(time.time())}"
     kerja.mkdir(parents=True, exist_ok=True)
-    if tema == "legenda":
+    if tema == "legenda" and not lanjutan:
         utama = karakter.KARAKTER[0]
     elif tema == "wonogiri":
         utama = karakter.pilih_utama(None)   # nama_tokoh = pilihan tempat, bukan nama tokoh
@@ -144,7 +152,8 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
     cerita, data = None, []
     for coba in range(3):
         cerita = story.buat_cerita(tema, jumlah_adegan=16 + coba * 2, utama=utama, lapor=lapor,
-                                   legenda=nama_tokoh if tema in ("legenda", "wonogiri") else None)
+                                   legenda=nama_tokoh if tema in ("legenda", "wonogiri") and not lanjutan
+                                   else None, lanjutan=lanjutan)
         lapor(f"📝 Naskah: {cerita['judul']} ({cerita['tema']}, tokoh utama {cerita['utama']}, "
               f"{len(cerita['adegan'])} adegan)")
         data = []
@@ -180,6 +189,21 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
     kurang = config.MIN_DETIK - sum(d["lama"] for d in data)
     if kurang > 0:
         data[-1]["lama"] += kurang + 0.5
+
+    # HOOK: buka video dengan cuplikan 2 detik momen klimaks + teks pemancing, lalu cerita mulai dari awal
+    if getattr(config, "HOOK_PEMBUKA", True) and len(cerita["adegan"]) > 4:
+        import copy
+        ip = min(cerita.get("puncak", len(data) - 2), len(data) - 1)
+        cuplik = copy.deepcopy(cerita["adegan"][ip])
+        cuplik["teaser"] = True
+        cuplik["teks_hook"] = cerita.get("teks_hook", "Tunggu sampai akhir...")
+        if cuplik.get("tokoh"):
+            cuplik["shot"] = "dekat"
+        d_cuplik = dict(data[ip])
+        d_cuplik["lama"] = min(2.4, data[ip]["lama_bicara"] + 0.2)
+        d_cuplik["kata"] = []
+        cerita["adegan"].insert(0, cuplik)
+        data.insert(0, d_cuplik)
     # Kunci ke frame: durasi suara tiap adegan = tepat n_frame / FPS, dihitung dari waktu kumulatif
     # supaya pembulatan tidak menumpuk (suara & teks tidak bergeser di akhir video)
     jalan, frame_lalu = 0.0, 0
@@ -230,6 +254,7 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
     ff = animasi.mulai_ffmpeg(suara_full, lagu, out)
     perender = animasi.Perender(cerita["tema"])
     cadangan = next(iter(latar.values()))
+    awal_cerita = 1 if cerita["adegan"] and cerita["adegan"][0].get("teaser") else 0
     try:
         for i, (a, d) in enumerate(zip(cerita["adegan"], data)):
             n = d["n_frame"]
@@ -237,10 +262,10 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
             sebelum = cerita["adegan"][i - 1].get("latar") if i > 0 else None
             sesudah = cerita["adegan"][i + 1].get("latar") if i + 1 < len(cerita["adegan"]) else None
             perender.adegan(a, latar.get(a.get("latar"), cadangan), n, mulut, d["kata"], ff.stdin.write, i,
-                            judul=cerita["judul"] if i == 0 else None,
+                            judul=cerita["judul"] if i == awal_cerita else None,
                             outro=(i == len(cerita["adegan"]) - 1),
-                            fade_in=(i > 0 and a.get("latar") != sebelum),
-                            fade_out=(sesudah is not None and a.get("latar") != sesudah))
+                            fade_in=(i > 0 and (a.get("latar") != sebelum or i == awal_cerita)),
+                            fade_out=(sesudah is not None and (a.get("latar") != sesudah or a.get("teaser"))))
             if (i + 1) % 5 == 0:
                 lapor(f"🎬 Adegan {i + 1}/{len(cerita['adegan'])} selesai")
     finally:

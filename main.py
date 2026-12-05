@@ -239,7 +239,9 @@ def menu_jadwal(pesan_id=None):
     teks = ("⏰ <b>Jadwal Otomatis</b> (WIB)\n\n"
             f"Jam: <b>{', '.join(s['jadwal']) or '-'}</b>\n"
             f"Status: <b>{'✅ Aktif' if s['jadwal_aktif'] else '⛔ Mati'}</b>\n"
-            f"Auto upload TikTok: <b>{'✅ ON' if s['auto_post'] else '⛔ OFF'}</b>\n\n"
+            f"Auto upload TikTok: <b>{'✅ ON' if s['auto_post'] else '⛔ OFF'}</b>\n"
+            f"Mode seri: <b>{'✅ ON' if s.get('mode_seri') else '⛔ OFF'}</b> "
+            "(jadwal melanjutkan cerita jadi Part 1, 2, 3)\n\n"
             "Ubah jam: kirim <code>/jadwal 08:00,12:00,19:00</code>")
     tombol = [
         [{"text": "⛔ Matikan jadwal" if s["jadwal_aktif"] else "✅ Aktifkan jadwal",
@@ -249,6 +251,8 @@ def menu_jadwal(pesan_id=None):
         [{"text": "🕗 2x sehari (12, 19)", "callback_data": "j:set:12:00,19:00"},
          {"text": "🕗 3x sehari", "callback_data": "j:set:08:00,12:00,19:00"}],
         [{"text": "🕗 5x sehari", "callback_data": "j:set:07:00,10:00,13:00,17:00,20:00"}],
+        [{"text": "📺 Mode seri: ON (Part 1-3)" if s.get("mode_seri") else "📺 Mode seri: OFF",
+          "callback_data": "j:seri"}],
     ]
     (edit(pesan_id, teks, tombol) if pesan_id else kirim(teks, tombol))
 
@@ -307,7 +311,13 @@ BANTUAN = ("❓ <b>Cara pakai</b>\n\n"
 
 
 # ================================================================ PROSES
-def proses(tema=None, tokoh=None, dari_jadwal=False):
+def meta_seri(cerita, path):
+    return {"judul_seri": cerita.get("judul_seri") or cerita.get("judul"), "ringkasan": cerita.get("ringkasan", ""),
+            "part": cerita.get("part", 1), "tema": cerita.get("tema"), "utama": cerita.get("utama"),
+            "file": path.name}
+
+
+def proses(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None):
     if GAGAL_MUAT:
         kirim("❌ Bot belum bisa bikin video karena ada file yang hilang/rusak di GitHub:\n"
               f"<code>{html.escape(GAGAL_MUAT[:500])}</code>\n\nUpload ulang semua file terbaru.")
@@ -318,15 +328,21 @@ def proses(tema=None, tokoh=None, dari_jadwal=False):
     try:
         simpan(sedang_proses=datetime.now(ZoneInfo(config.ZONA_WAKTU)).strftime("%H:%M"))
         label = TEMA_NAMA.get(tema, "🎲 tema acak")
-        kirim(f"🎬 Mulai bikin video <b>{label}</b>"
+        if lanjutan:
+            label = f"📺 {lanjutan.get('judul_seri')} - Part {int(lanjutan.get('part', 1)) + 1}"
+            tokoh = None
+        kirim(f"🎬 Mulai bikin video <b>{html.escape(label)}</b>"
               f"{' · ' + html.escape(tokoh) if tokoh else ''}"
               f"{' (jadwal otomatis)' if dari_jadwal else ''}\nEstimasi 3–10 menit…")
-        path, cerita = pipeline.buat_video(tema, lapor=lapor, nama_tokoh=tokoh)
-        simpan(video_terakhir=str(path))
+        path, cerita = pipeline.buat_video(tema, lapor=lapor, nama_tokoh=tokoh, lanjutan=lanjutan)
+        simpan(video_terakhir=str(path), seri_terakhir=meta_seri(cerita, path))
         caption_tt = cerita["caption"]
         (path.parent / (path.name + ".caption")).write_text(caption_tt)
-        tombol = [[{"text": "📤 Upload ke TikTok", "callback_data": f"u:{path.name}"[:64]}],
-                  [{"text": "🔁 Buat lagi (tema sama)", "callback_data": f"t:{cerita['tema']}"}]]
+        tombol = [[{"text": "📤 Upload ke TikTok", "callback_data": f"u:{path.name}"[:64]}]]
+        if cerita.get("part", 1) < 3:
+            tombol.append([{"text": f"📺 Lanjut Part {cerita.get('part', 1) + 1}",
+                            "callback_data": f"seri:{path.name}"[:64]}])
+        tombol.append([{"text": "🔁 Buat cerita baru (tema sama)", "callback_data": f"t:{cerita['tema']}"}])
         kirim_video(path, f"🎬 {cerita['judul']}\n\n{caption_tt}", tombol)
         if setelan()["auto_post"]:
             upload(path)
@@ -338,8 +354,8 @@ def proses(tema=None, tokoh=None, dari_jadwal=False):
         kunci_buat.release()
 
 
-def jalankan(tema=None, tokoh=None, dari_jadwal=False):
-    threading.Thread(target=proses, args=(tema, tokoh, dari_jadwal), daemon=True).start()
+def jalankan(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None):
+    threading.Thread(target=proses, args=(tema, tokoh, dari_jadwal, lanjutan), daemon=True).start()
 
 
 def upload(path):
@@ -375,7 +391,11 @@ def cek_jadwal():
     kunci = now.strftime("%Y-%m-%d ") + jam
     if jam in s["jadwal"] and s["terakhir_jadwal"] != kunci:
         simpan(terakhir_jadwal=kunci)
-        jalankan(dari_jadwal=True)
+        seri = s.get("seri_terakhir") or {}
+        if s.get("mode_seri") and seri and int(seri.get("part", 1)) < 3:
+            jalankan(dari_jadwal=True, lanjutan=seri)   # lanjutkan cerita bersambung
+        else:
+            jalankan(dari_jadwal=True)
 
 
 # ================================================================ HANDLER
@@ -487,6 +507,18 @@ def tangani_tombol(cq):
     elif data in ("j:auto", "j:auto_tt"):
         simpan(auto_post=not setelan()["auto_post"])
         (menu_jadwal if data == "j:auto" else menu_tiktok)(pid)
+    elif data == "j:seri":
+        simpan(mode_seri=not setelan().get("mode_seri"))
+        menu_jadwal(pid)
+    elif data.startswith("seri:"):
+        f = config.DATA_DIR / "hasil" / (data[5:] + ".json")
+        try:
+            cerita = json.loads(f.read_text())
+            seri = meta_seri(cerita, config.DATA_DIR / "hasil" / data[5:])
+            kirim(f"📺 Oke, lanjut <b>{html.escape(seri['judul_seri'] or '')} - Part {seri['part'] + 1}</b>")
+            jalankan(lanjutan=seri)
+        except Exception:
+            kirim("⚠️ Data cerita sebelumnya sudah terhapus (bot menyimpan 10 video terakhir).")
     elif data.startswith("j:set:"):
         simpan(jadwal=data[6:].split(","))
         menu_jadwal(pid)
