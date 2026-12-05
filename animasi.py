@@ -25,7 +25,7 @@ def _mulus(x):
     return x * x * (3 - 2 * x)
 
 
-def gerak_tokoh(tk, rupa, aksi, t, p, bicara_ini, g, idx):
+def gerak_tokoh(tk, rupa, aksi, t, p, bicara_ini, g, idx, varian=0, buka=0):
     """Hitung pose & posisi tokoh di waktu t (detik) / p (0..1 progres adegan).
     Hasil dict: pose, x (0..1 lebar layar), dy (piksel relatif tinggi tokoh, negatif = naik),
     putar (derajat), skala, alpha, ekspresi (opsional ganti)."""
@@ -37,12 +37,26 @@ def gerak_tokoh(tk, rupa, aksi, t, p, bicara_ini, g, idx):
     fase = idx * 1.7
 
     def idle():
-        ayun = math.sin(t * 2.2 + fase) * 4
-        h["pose"] = {"lk": 8 + ayun, "lr": 8 - ayun}
-        if bicara_ini:  # gerak tangan saat bicara
-            h["pose"]["lr"] = 18 + 30 * max(0.0, math.sin(t * 3.1 + fase))
-            h["pose"]["lk"] = 10 + 18 * max(0.0, math.sin(t * 2.3 + fase + 2))
-        h["dy"] = math.sin(g / 9 + fase) * 0.004
+        ayun = math.sin(t * 2.2 + fase) * 5
+        h["pose"] = {"lk": 9 + ayun, "lr": 9 - ayun,
+                     "kk": math.sin(t * 0.9 + fase) * 3, "kr": -math.sin(t * 0.9 + fase) * 3}
+        h["x"] += math.sin(t * 1.1 + fase) * 0.006          # bergoyang pelan ke kiri-kanan
+        h["dy"] = math.sin(g / 8 + fase) * 0.006            # napas
+        if bicara_ini:  # gerak tangan & badan saat bicara, gayanya berganti tiap adegan
+            v = (varian + idx) % 4
+            w1 = max(0.0, math.sin(t * 3.4 + fase))
+            w2 = max(0.0, math.sin(t * 2.6 + fase + 2))
+            if v == 0:
+                h["pose"].update(lr=20 + 45 * w1, lk=12 + 15 * w2)
+            elif v == 1:
+                h["pose"].update(lr=35 + 35 * w1, lk=35 + 35 * w2)
+            elif v == 2:
+                h["pose"].update(lr=80 + 15 * math.sin(t * 4), lk=12 + 20 * w2)  # menunjuk sambil bicara
+            else:
+                h["pose"].update(lk=25 + 45 * w1, lr=10 + 15 * w2)
+            h["dy"] -= 0.010 * buka                          # badan sedikit memantul mengikuti suara
+        else:  # pendengar: sesekali mengangguk
+            h["dy"] += 0.006 * max(0.0, math.sin(t * 1.7 + fase * 3)) ** 8
 
     def langkah(kec, ayun_kaki, ayun_tangan, pantul):
         w = t * kec * 2 * math.pi
@@ -195,9 +209,9 @@ def tempel_tokoh(frame, im, ax, ay, x, y, putar=0.0, skala=1.0, alpha=1.0):
     frame.paste(im, (int(x - ax), int(y - ay)), im)
 # ukuran karakter per jenis shot: (tinggi karakter, posisi kaki, posisi subtitle) relatif tinggi layar
 SHOT = {
-    "lebar":  (0.40, 0.84, 0.72),   # seluruh badan, latar terlihat luas
-    "sedang": (0.62, 1.00, 0.76),   # dari lutut ke atas (seperti video contoh)
-    "dekat":  (0.92, 1.14, 0.77),   # close-up wajah
+    "lebar":  (0.40, 0.84, 0.79),   # seluruh badan, latar terlihat luas
+    "sedang": (0.62, 1.00, 0.80),   # dari lutut ke atas (seperti video contoh)
+    "dekat":  (0.92, 1.14, 0.81),   # close-up wajah
 }
 URUT_SHOT = ["lebar", "sedang", "dekat", "sedang"]
 
@@ -605,8 +619,10 @@ class Perender:
             g = self.f_global
             p = f / max(1, n_frame - 1)
             # --- kamera pelan geser + zoom halus lewat crop
-            ox = int(mx / 2 + arah * (p - 0.5) * mx * 0.8)
-            oy = int(my * (0.6 - 0.2 * p))
+            ox = int(mx / 2 + arah * (p - 0.5) * mx * 0.8 + math.sin(g / 21) * 4 + math.sin(g / 7.3) * 1.5)
+            oy = int(my * (0.6 - 0.2 * p) + math.sin(g / 17 + 1) * 3)
+            ox = max(0, min(mx, ox))
+            oy = max(0, min(my, oy))
             if "goyang" in efek:
                 ox += random.randint(-10, 10)
                 oy += random.randint(-8, 8)
@@ -632,7 +648,7 @@ class Perender:
                 bicara_ini = bicara is k
                 buka = mulut[f] if bicara_ini and f < len(mulut) else 0
                 kedip = ((g + t_i * 37) % 86) < 3
-                gk = gerak_tokoh(tk, rupa, aksi, t, p, bicara_ini, g, t_i)
+                gk = gerak_tokoh(tk, rupa, aksi, t, p, bicara_ini, g, t_i, varian=no, buka=buka)
                 if gk["alpha"] <= 0.01:
                     continue
                 kecil = 0.8 if rupa.get("kecil") and not dekat else 1.0

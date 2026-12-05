@@ -101,7 +101,7 @@ SUASANA = [
 
 RESEP_SERU = """Resep cerita yang SERU (wajib diikuti):
 1. HOOK 3 detik pertama: kalimat pembuka yang bikin penasaran/kaget
-   (contoh: "Jam dua belas malam, ada yang ngetok pintu kos gue... padahal gue tinggal di lantai tiga.").
+   (contoh: "Jam dua belas malam, ada yang ngetok pintu kosku... padahal aku tinggal di lantai tiga.").
 2. Perkenalan singkat situasi (maks 2 adegan), langsung masuk masalah.
 3. Konflik naik bertahap: tiap 2-3 adegan ada kejutan/kejadian baru yang lebih parah.
 4. BANYAK DIALOG: minimal 45% adegan berisi omongan langsung antar tokoh (bukan narasi),
@@ -110,7 +110,15 @@ RESEP_SERU = """Resep cerita yang SERU (wajib diikuti):
 6. Klimaks: momen paling tegang / paling kacau.
 7. Ending TWIST atau PUNCHLINE yang tak terduga, lalu 1 kalimat penutup yang bikin orang
    pengen komen (contoh: "Kalian pernah ngalamin juga nggak?").
-Kalimat pendek-pendek dan bertenaga. Hindari kalimat datar dan penjelasan bertele-tele."""
+Kalimat pendek-pendek dan bertenaga. Hindari kalimat datar dan penjelasan bertele-tele.
+
+ALUR HARUS NYAMBUNG (sangat penting):
+- Tiap adegan adalah lanjutan langsung dari adegan sebelumnya (sebab-akibat jelas), jangan loncat.
+- Kalau pindah tempat, narasi menjelaskan perpindahannya (contoh: "Aku langsung lari ke rumah Pak RT.").
+- Dialog menjawab/menanggapi kalimat sebelumnya. Tokoh yang bicara harus ada di adegan itu.
+- Tiap "narasi" berisi kalimat UTUH (jangan memotong satu kalimat jadi dua adegan).
+- Konsisten pakai kata "aku" (bukan gue/saya), nama tokoh tidak berubah-ubah.
+- Sebelum menjawab, baca ulang seluruh cerita dan perbaiki bagian yang tidak nyambung."""
 
 GAYA_GAMBAR = {  # gaya gambar LATAR saja; suasana/warna/waktu diambil dari deskripsi tiap tempat
     "legenda": "flat 2D vector cartoon background illustration, ancient Indonesian kingdom era, traditional "
@@ -135,6 +143,9 @@ def _jadikan_legenda(prompt, utama):
         f'- Bagian narasi dibacakan tokoh utama ("bicara": "{utama['nama']}").',
         '- Bagian narasi dibacakan pendongeng ("bicara": "Narator"), sudut pandang orang ketiga.')
     prompt = prompt.replace("Bahasa santai, gaul.", "Bahasa bercerita yang hidup, dramatis, mudah dipahami.")
+    prompt = prompt.replace('- Konsisten pakai kata "aku" (bukan gue/saya), nama tokoh tidak berubah-ubah.',
+                            '- Narator memakai sudut pandang orang ketiga; nama tokoh tidak berubah-ubah.')
+    prompt = prompt.replace('(contoh: "Aku langsung lari ke rumah Pak RT.")', '(contoh: "Timun Mas pun berlari ke hutan.")')
     prompt = prompt.replace("Total narasi 270-320 kata", "Total narasi 300-360 kata")
     prompt = prompt.replace("Wajib nuansa INDONESIA asli: rumah genteng merah, tembok cat kusam, tiang listrik "
                             "dengan kabel\n  kusut,", "Wajib nuansa INDONESIA ZAMAN DULU (tanpa listrik/kendaraan "

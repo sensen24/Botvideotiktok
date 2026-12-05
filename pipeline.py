@@ -128,6 +128,8 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
             mp3 = kerja / f"suara_{i:02d}.mp3"
             batas = media.suara_tokoh(k, teks, mp3, a.get("gaya", ""), lapor)
             lama = media.durasi(mp3)
+            if not batas:  # suara Gemini tidak memberi waktu per kata -> hitung dari suaranya
+                batas = media.waktu_kata_dari_audio(mp3, [kw for kw, _ in kata_warna])
             data.append({"mp3": mp3, "lama_bicara": lama, "lama": lama + JEDA,
                          "kata": _waktu_kata(kata_warna, batas, lama)})
         total = sum(d["lama"] for d in data)

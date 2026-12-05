@@ -43,7 +43,13 @@ def buat_suara(teks, path, suara=None, pitch="+0Hz", rate="+0%"):
     suara = suara or config.SUARA
     for coba in range(3):
         try:
-            return asyncio.run(_tts(teks, path, suara, pitch, _tambah_rate(rate)))
+            hasil = asyncio.run(_tts(teks, path, suara, pitch, _tambah_rate(rate)))
+            tmp = path.with_name(path.stem + "_n.mp3")
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(path), "-af",
+                            "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "44100", "-b:a", "160k", str(tmp)],
+                           check=True)
+            tmp.replace(path)
+            return hasil
         except Exception:
             if coba == 2:
                 raise
@@ -75,15 +81,10 @@ def _cari_model_tts():
     return _tts_model
 
 
-def suara_gemini(teks, path, voice, watak, gaya):
-    """Suara ekspresif Gemini. Simpan mp3. Kembalikan [] (tanpa waktu per kata)."""
+def _gemini_sekali(model, prompt, voice):
     import base64
-    model = _tts_model or _cari_model_tts()
-    arahan = f"Kamu adalah {watak}. Ucapkan dalam bahasa Indonesia gaul"
-    if gaya:
-        arahan += f", dengan gaya {gaya}"
     body = {
-        "contents": [{"parts": [{"text": f"{arahan}:\n{teks}"}]}],
+        "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
             "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
@@ -94,18 +95,38 @@ def suara_gemini(teks, path, voice, watak, gaya):
                           headers={"x-goog-api-key": config.GEMINI_API_KEY})
         if r.status_code == 200:
             bagian = r.json()["candidates"][0]["content"]["parts"]
-            data = next(p["inlineData"]["data"] for p in bagian if "inlineData" in p)
-            pcm = path.with_suffix(".pcm")
-            pcm.write_bytes(base64.b64decode(data))
-            subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "s16le", "-ar", "24000", "-ac", "1",
-                            "-i", str(pcm), "-af", "silenceremove=start_periods=1:start_threshold=-50dB",
-                            "-b:a", "128k", str(path)], check=True)
-            pcm.unlink(missing_ok=True)
-            return []
+            return base64.b64decode(next(p["inlineData"]["data"] for p in bagian if "inlineData" in p))
         if r.status_code in (429, 500, 503) and coba < 3:
             time.sleep(20 * (coba + 1))  # kuota per menit habis / server sibuk
             continue
         raise RuntimeError(f"Gemini TTS {r.status_code}: {r.text[:200]}")
+
+
+def _rapikan_audio(pcm_bytes, path, sr=24000):
+    """PCM mentah -> mp3: buang hening di awal/akhir, samakan volume, sedikit lebih jernih."""
+    pcm = path.with_suffix(".pcm")
+    pcm.write_bytes(pcm_bytes)
+    saring = ("silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,"
+              "areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.15,areverse,"
+              "highpass=f=70,loudnorm=I=-16:TP=-1.5:LRA=11")
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "s16le", "-ar", str(sr), "-ac", "1",
+                    "-i", str(pcm), "-af", saring, "-ar", "44100", "-b:a", "160k", str(path)], check=True)
+    pcm.unlink(missing_ok=True)
+
+
+def suara_gemini(teks, path, voice, watak, gaya):
+    """Suara ekspresif Gemini. Simpan mp3. Kembalikan [] (tanpa waktu per kata).
+    Dijaga supaya AI tidak ikut membacakan arahan gayanya."""
+    model = _tts_model or _cari_model_tts()
+    n_kata = max(1, len(teks.split()))
+    batas_wajar = n_kata / 1.6 + 1.8          # detik maksimal yang masuk akal untuk kalimat ini
+    arahan = f"Ucapkan dengan {gaya or 'ekspresif dan natural'} ({watak})"
+    for prompt in (f"{arahan}:\n\"{teks}\"", teks):   # kalau kepanjangan, ulangi tanpa arahan
+        _rapikan_audio(_gemini_sekali(model, prompt, voice), path)
+        if durasi(path) <= batas_wajar:
+            return []
+        print(f"TTS terlalu panjang ({durasi(path):.1f}s > {batas_wajar:.1f}s), ulangi", flush=True)
+    raise RuntimeError("Suara Gemini tidak sesuai teks")
 
 
 def suara_tokoh(k, teks, path, gaya="", lapor=print):
@@ -122,6 +143,49 @@ def suara_tokoh(k, teks, path, gaya="", lapor=print):
                 lapor("⚠️ Kuota suara Gemini habis, sisa adegan pakai suara cadangan.")
     suara, pitch, rate = k["suara"]
     return buat_suara(teks, path, suara, pitch, rate)
+
+
+def waktu_kata_dari_audio(path, kata):
+    """Perkirakan waktu tiap kata dari suara: cari bagian yang bersuara (bukan jeda),
+    lalu bagi kata menurut jumlah suku kata HANYA di bagian bersuara. Jauh lebih pas daripada dibagi rata."""
+    import numpy as np
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-ar", "16000",
+                          "-f", "s16le", "-"], capture_output=True).stdout
+    a = np.frombuffer(raw, dtype=np.int16).astype(np.float32)
+    if len(a) < 1600 or not kata:
+        return []
+    hop = 160  # 10 ms
+    n = len(a) // hop
+    rms = np.sqrt(np.mean(a[:n * hop].reshape(n, hop) ** 2, axis=1) + 1e-6)
+    ambang = max(np.percentile(rms, 95) * 0.12, 200)
+    bunyi = rms > ambang
+    # tutup jeda pendek (< 0.12 s) supaya tidak memecah satu kata
+    i = 0
+    while i < n:
+        if not bunyi[i]:
+            j = i
+            while j < n and not bunyi[j]:
+                j += 1
+            if 0 < i and j < n and (j - i) < 12:
+                bunyi[i:j] = True
+            i = j
+        else:
+            i += 1
+    idx = np.flatnonzero(bunyi)
+    if len(idx) == 0:
+        return []
+    # bobot tiap kata = jumlah suku kata (vokal) + jeda kecil setelah tanda baca
+    def bobot(k):
+        v = sum(1 for c in k.lower() if c in "aiueo")
+        return max(1, v) + (0.8 if k[-1:] in ",.!?" else 0)
+    b = np.array([bobot(k) for k in kata], dtype=float)
+    batas = np.concatenate([[0], np.cumsum(b) / b.sum()]) * (len(idx) - 1)
+    hasil = []
+    for w in range(len(kata)):
+        m = idx[int(batas[w])] * 0.01
+        s_ = idx[int(batas[w + 1])] * 0.01
+        hasil.append((m, max(0.08, s_ - m), kata[w]))
+    return hasil
 
 
 def durasi(path):
