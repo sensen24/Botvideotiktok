@@ -29,7 +29,7 @@ kunci_buat = threading.Lock()
 kunci_upload = threading.Lock()
 
 TEMA_NAMA = {"horor": "👻 Horor", "lucu": "😂 Lucu", "horor-lucu": "🤡 Horor Lucu",
-             "legenda": "📜 Legenda"}
+             "legenda": "📜 Legenda", "wonogiri": "🏚️ Horor Wonogiri"}
 PRIVASI_NAMA = {"SELF_ONLY": "🔒 Privat (hanya saya)", "PUBLIC_TO_EVERYONE": "🌍 Publik",
                 "MUTUAL_FOLLOW_FRIENDS": "👥 Teman", "FOLLOWER_OF_CREATOR": "👤 Follower"}
 
@@ -123,7 +123,7 @@ MENU_BAWAH = {
     "keyboard": [
         [{"text": "🎬 Buat Video"}],
         [{"text": "👻 Horor"}, {"text": "😂 Lucu"}, {"text": "🤡 Horor Lucu"}],
-        [{"text": "📜 Legenda Indonesia"}],
+        [{"text": "📜 Legenda Indonesia"}, {"text": "🏚️ Horor Wonogiri"}],
         [{"text": "🎭 Karakter"}, {"text": "⏰ Jadwal"}],
         [{"text": "📤 TikTok"}, {"text": "📊 Status"}, {"text": "❓ Bantuan"}],
     ],
@@ -139,6 +139,7 @@ PERINTAH = [
     ("lucu", "😂 Video lucu"),
     ("hororlucu", "🤡 Video horor lucu"),
     ("legenda", "📜 Legenda Indonesia"),
+    ("wonogiri", "🏚️ Horor Wonogiri (mitos asli)"),
     ("karakter", "🎭 Daftar karakter"),
     ("jadwal", "⏰ Atur jadwal otomatis"),
     ("tiktok", "📤 Akun & upload TikTok"),
@@ -171,19 +172,20 @@ def tombol_tema():
            [[{"text": "🎲 Tema acak", "callback_data": "t:acak"}]]
 
 
-def tombol_legenda():
+def tombol_legenda(tema="legenda"):
     baris = []
-    for i, ide in enumerate(story.IDE["legenda"] if story else []):
-        nama = ide.split(" - ")[0].split(" (")[0]
-        baris.append([{"text": f"📜 {nama}", "callback_data": f"k:legenda:{i}"}])
-    baris.append([{"text": "🎲 Legenda acak", "callback_data": "k:legenda:acak"}])
+    ikon = "📜" if tema == "legenda" else "🏚️"
+    for i, ide in enumerate(story.IDE[tema] if story else []):
+        nama = ide.split(" | ")[0].split(" - ")[0].split(" (")[0]
+        baris.append([{"text": f"{ikon} {nama}"[:60], "callback_data": f"k:{tema}:{i}"}])
+    baris.append([{"text": "🎲 Acak", "callback_data": f"k:{tema}:acak"}])
     baris.append([{"text": "⬅️ Kembali", "callback_data": "menu:buat"}])
     return baris
 
 
 def tombol_karakter(tema):
-    if tema == "legenda":
-        return tombol_legenda()
+    if tema in ("legenda", "wonogiri"):
+        return tombol_legenda(tema)
     baris, isi = [], []
     for k in karakter.KARAKTER:
         isi.append({"text": k["nama"], "callback_data": f"k:{tema}:{k['nama']}"[:64]})
@@ -393,6 +395,9 @@ def tangani_teks(teks):
     elif cmd == "/legenda" or low == "📜 legenda indonesia":
         kirim("📜 <b>Legenda Indonesia</b>\nPilih cerita (tokohnya dibuat khusus sesuai legenda):",
               tombol_legenda())
+    elif cmd == "/wonogiri" or low == "🏚️ horor wonogiri":
+        kirim("🏚️ <b>Horor Wonogiri</b>\nCerita seram berdasarkan mitos & tempat angker asli Wonogiri. "
+              "Pilih tempat:", tombol_legenda("wonogiri"))
     elif cmd == "/hororlucu" or low == "🤡 horor lucu":
         kirim("🤡 Pilih tokoh utama:", tombol_karakter("horor-lucu"))
     elif cmd == "/karakter" or low == "🎭 karakter":
@@ -431,13 +436,14 @@ def tangani_tombol(cq):
     elif data.startswith("t:"):
         tema = data[2:]
         edit(pid, f"{TEMA_NAMA.get(tema, '🎲 Tema acak')}\n"
-                  f"{'Pilih legenda:' if tema == 'legenda' else 'Pilih tokoh utama:'}", tombol_karakter(tema))
+                  f"{'Pilih cerita:' if tema in ('legenda', 'wonogiri') else 'Pilih tokoh utama:'}", tombol_karakter(tema))
     elif data.startswith("k:"):
         _, tema, tokoh = data.split(":", 2)
         tema = None if tema == "acak" else tema
         tokoh = None if tokoh == "acak" else tokoh
-        if tema == "legenda" and tokoh and tokoh.isdigit() and story:
-            tokoh = story.IDE["legenda"][int(tokoh) % len(story.IDE["legenda"])]
+        if tema in ("legenda", "wonogiri") and tokoh and tokoh.isdigit() and story:
+            pilih = story.IDE[tema][int(tokoh) % len(story.IDE[tema])]
+            tokoh = pilih.split(" | ")[0]
         edit(pid, f"✅ Siap! {TEMA_NAMA.get(tema, '🎲 Tema acak')} · "
                   f"tokoh: <b>{html.escape(tokoh or 'giliran')}</b>")
         jalankan(tema, tokoh)

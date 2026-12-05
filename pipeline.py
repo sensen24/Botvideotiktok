@@ -111,14 +111,19 @@ def _buat_latar(cerita, kerja, lapor):
 def buat_video(tema=None, lapor=print, nama_tokoh=None):
     kerja = config.DATA_DIR / f"kerja_{int(time.time())}"
     kerja.mkdir(parents=True, exist_ok=True)
-    utama = karakter.KARAKTER[0] if tema == "legenda" else karakter.pilih_utama(nama_tokoh)
+    if tema == "legenda":
+        utama = karakter.KARAKTER[0]
+    elif tema == "wonogiri":
+        utama = karakter.pilih_utama(None)   # nama_tokoh = pilihan tempat, bukan nama tokoh
+    else:
+        utama = karakter.pilih_utama(nama_tokoh)
     media._gemini_tts_mati = False
 
     # 1) Naskah + suara per adegan, ulangi kalau total durasi kurang dari MIN_DETIK
     cerita, data = None, []
     for coba in range(3):
         cerita = story.buat_cerita(tema, jumlah_adegan=16 + coba * 2, utama=utama, lapor=lapor,
-                                   legenda=nama_tokoh if tema == "legenda" else None)
+                                   legenda=nama_tokoh if tema in ("legenda", "wonogiri") else None)
         lapor(f"📝 Naskah: {cerita['judul']} ({cerita['tema']}, tokoh utama {cerita['utama']}, "
               f"{len(cerita['adegan'])} adegan)")
         data = []

@@ -11,6 +11,13 @@ import karakter
 RIWAYAT = config.DATA_DIR / "riwayat_judul.json"
 
 GAYA_TEMA = {
+    "wonogiri": (
+        "cerita HOROR berlatar WONOGIRI, Jawa Tengah, berdasarkan mitos dan tempat angker yang BENAR-BENAR "
+        "dipercaya warga setempat. Tokoh dan kejadiannya fiksi, tapi nama tempat, mitos, pantangan, dan "
+        "kepercayaan warganya harus sesuai fakta yang diberikan (jangan mengarang mitos lain). Suasana desa "
+        "Jawa: hutan jati, perbukitan kapur, waduk, pantai karang selatan, logat Jawa sedikit (monggo, "
+        "kulo nuwun, nggih). Seram, merinding, tanpa darah/kekerasan sadis."
+    ),
     "legenda": (
         "cerita LEGENDA / CERITA RAKYAT INDONESIA yang diceritakan ulang dengan seru dan dramatis untuk "
         "anak muda. Setia pada inti legenda aslinya (tokoh, kejadian penting, akhir cerita, dan pesan "
@@ -36,23 +43,139 @@ GAYA_TEMA = {
 }
 
 IDE = {
+    "wonogiri": [
+        "Bumi Angker Desa Pengkol, Jatiroto | FAKTA: Warga Desa Pengkol, Kecamatan Jatiroto, mengeramatkan "
+        "Bumi Angker, petilasan Mbah Kajoran (keturunan bangsawan Surakarta yang menolak bekerja sama dengan "
+        "penjajah lalu menetap di Pengkol). Kayu di sana pantang diambil, bahkan ranting. Konon gergaji tak "
+        "mempan memotong kayu laban di sana, dan pohon ketos di samping makam dianggap paling keramat. Warga "
+        "percaya ada macan gaib penjaga (bekas peliharaan Mbah Kajoran) yang menampakkan diri pada orang yang "
+        "meremehkan atau berkata kasar di malam hari.",
+        "Jalan horor Gunung Tunggangan | FAKTA: Gunung Tunggangan, punggung bukit antara Kecamatan Jatiroto dan "
+        "Tirtomoyo, dijuluki jalan paling ekstrem dan horor di Wonogiri: menanjak, berliku, gelap, di tengah "
+        "hutan jati. Ada batu keramat Watu Dukun; pengendara yang lewat melempar koin sambil berkata "
+        "'kulo nuwun' agar selamat. Warga percaya ada penunggu yang membuat pengendara tersesat, merasa melaju "
+        "di aspal mulus padahal keluar jalur. Bus dan truk pernah tersesat ke hutan jati.",
+        "Desa mati di dasar Waduk Gajah Mungkur | FAKTA: Waduk Gajah Mungkur dibangun mulai 1976 dan "
+        "menenggelamkan puluhan desa. Saat kemarau panjang air surut, bekas desa seperti Betal Lawas muncul "
+        "lagi, lengkap dengan bekas jalan, jembatan, dan makam-makam kuno (kijing) yang menyembul dari dasar "
+        "waduk. Warga yang dulu pindah atau transmigrasi meninggalkan kampung, rumah, dan makam leluhurnya.",
+        "Alas Donoloyo, hutan jati keramat | FAKTA: Alas Donoloyo di Wonogiri adalah cagar alam berisi "
+        "ratusan pohon jati raksasa berusia ratusan tahun. Namanya dari Ki Ageng Donoloyo, sesepuh/pendiri desa "
+        "yang menurut cerita adalah prajurit Majapahit yang melarikan diri ke sana. Kayu jatinya terkenal kuat "
+        "dan konon pernah dipakai untuk bangunan kerajaan, tapi warga pantang mengambil kayu di kawasan punden "
+        "karena dipercaya membawa celaka.",
+        "Mitos Bajul Putih Giriwoyo | FAKTA: Desa Gedongrejo, Kecamatan Giriwoyo, punya mitos bajul (buaya) "
+        "putih dan ringin (beringin) putih. Warga percaya para pejabat pantang melintasi kawasan itu karena "
+        "bisa tertimpa celaka atau kehilangan jabatan.",
+        "Mitos Gunung Pegat | FAKTA: Gunung Pegat dilewati jalur utama Gunungkidul-Wonogiri-Pacitan yang "
+        "penuh tikungan tajam, tanjakan, turunan, dan minim lampu jalan. Mitosnya, pengantin baru tidak boleh "
+        "lewat sini karena bisa 'pegat' (bercerai). Orang tua masih menasihati anaknya agar mencari jalan lain.",
+        "Pohon ketapang keramat Pantai Sembukan | FAKTA: Pantai Sembukan di Kecamatan Paranggupito, pantai "
+        "karang di selatan Wonogiri, dikenal sebagai tempat wisata ritual. Ada pohon ketapang yang dikeramatkan "
+        "dan kerap dijadikan tempat ritual oleh peziarah, terutama di malam-malam tertentu.",
+        "Macan jadi-jadian dan makam 40 hari | FAKTA: Ada tradisi di sebagian warga Wonogiri menunggui makam "
+        "orang yang baru meninggal selama 40 hari karena mitos macan jadi-jadian yang konon datang mengganggu "
+        "makam baru.",
+    ],
     "legenda": [
-        "Malin Kundang (Sumatera Barat) - anak durhaka dikutuk jadi batu",
-        "Sangkuriang dan Dayang Sumbi (Jawa Barat) - asal-usul Gunung Tangkuban Perahu",
-        "Timun Mas dan Buto Ijo (Jawa Tengah) - gadis kecil kabur dari raksasa",
-        "Roro Jonggrang dan Bandung Bondowoso (Jawa Tengah) - seribu candi dalam semalam",
-        "Asal-usul Danau Toba (Sumatera Utara) - nelayan dan ikan ajaib",
-        "Bawang Merah Bawang Putih - saudara tiri yang jahat dan labu ajaib",
-        "Keong Mas (Jawa Timur) - putri yang dikutuk jadi keong",
-        "Lutung Kasarung (Jawa Barat) - pangeran berwujud kera",
-        "Jaka Tarub dan Tujuh Bidadari (Jawa Tengah) - selendang bidadari yang dicuri",
-        "Asal-usul Banyuwangi (Jawa Timur) - air sungai yang menjadi harum",
-        "Batu Menangis (Kalimantan Barat) - gadis cantik yang durhaka",
-        "Ande-Ande Lumut dan Klenting Kuning (Jawa Timur)",
-        "Si Kancil dan Buaya - kancil cerdik menyeberangi sungai",
-        "Legenda Tangkuban Perahu versi petualangan Sangkuriang mencari ibunya",
-        "Asal-usul Selat Bali - Manik Angkeran dan naga Basuki",
-        "Si Pitung (Betawi) - jagoan Betawi pembela rakyat kecil",
+        "Malin Kundang (Sumatera Barat) - anak durhaka dikutuk jadi batu | PAKEM: Malin anak janda miskin "
+        "Mande Rubayah di Pantai Air Manis, Padang. Malin pamit merantau naik kapal saudagar. Bertahun-tahun "
+        "kemudian Malin jadi saudagar kaya dan beristri. Kapalnya berlabuh di kampung halaman. Mande Rubayah "
+        "datang memeluknya, tapi Malin malu, menyangkal bahwa itu ibunya dan mengusirnya. Sang ibu sakit hati "
+        "dan berdoa memohon keadilan. Badai datang, kapal hancur, Malin berubah menjadi batu (Batu Malin "
+        "Kundang di Pantai Air Manis). Pesan: berbakti kepada ibu.",
+        "Sangkuriang dan Dayang Sumbi (Jawa Barat) - asal-usul Gunung Tangkuban Perahu | PAKEM: Dayang Sumbi "
+        "punya anak Sangkuriang dan anjing setia Si Tumang (sebenarnya ayah Sangkuriang, titisan dewa). "
+        "Sangkuriang berburu, gagal dapat buruan, lalu Si Tumang tewas olehnya. Dayang Sumbi marah dan memukul "
+        "kepala Sangkuriang dengan centong nasi hingga berbekas luka, lalu Sangkuriang pergi mengembara. "
+        "Bertahun kemudian mereka bertemu tanpa saling mengenali (Dayang Sumbi tetap awet muda) dan Sangkuriang "
+        "ingin menikahinya. Dayang Sumbi melihat bekas luka di kepala dan sadar itu anaknya. Ia memberi syarat: "
+        "membuat danau dan perahu besar dalam satu malam. Sangkuriang dibantu makhluk halus. Hampir selesai, "
+        "Dayang Sumbi membentangkan kain merah di timur dan menumbuk lesung sehingga ayam berkokok seperti "
+        "fajar. Makhluk halus lari. Sangkuriang marah dan menendang perahunya hingga tertelungkup menjadi "
+        "Gunung Tangkuban Perahu. Pesan: jangan memaksakan kehendak.",
+        "Timun Mas dan Buto Ijo (Jawa Tengah) - gadis kecil kabur dari raksasa | PAKEM: Mbok Srini, janda "
+        "tua, ingin punya anak. Raksasa Buto Ijo memberi biji timun dengan syarat anaknya diserahkan saat "
+        "berumur 17 tahun. Dari timun emas lahirlah Timun Mas. Saat Buto Ijo datang menagih, Mbok Srini memberi "
+        "Timun Mas bungkusan dari seorang pertapa. Timun Mas lari; saat dikejar ia melempar biji timun (jadi "
+        "ladang timun), jarum (jadi hutan bambu), garam (jadi lautan), dan terasi (jadi lautan lumpur "
+        "mendidih) yang menenggelamkan Buto Ijo. Timun Mas selamat dan kembali hidup bahagia bersama Mbok "
+        "Srini. Pesan: keberanian dan kecerdikan.",
+        "Roro Jonggrang dan Bandung Bondowoso (Jawa Tengah) - seribu candi dalam semalam | PAKEM: Bandung "
+        "Bondowoso mengalahkan Prabu Boko dan ingin menikahi putrinya, Roro Jonggrang. Roro Jonggrang tidak mau, "
+        "lalu memberi syarat: seribu candi dalam satu malam. Bandung Bondowoso dibantu bala jin. Saat candi "
+        "sudah 999, Roro Jonggrang membangunkan para gadis untuk menumbuk padi dan membakar jerami di timur "
+        "sehingga ayam berkokok. Para jin pergi. Bandung Bondowoso tahu dicurangi dan mengutuk Roro Jonggrang "
+        "menjadi arca, pelengkap candi ke-1000 (kisah Candi Prambanan). Pesan: kejujuran.",
+        "Asal-usul Danau Toba (Sumatera Utara) - nelayan dan ikan ajaib | PAKEM: Toba, petani/nelayan, "
+        "memancing ikan emas besar yang berubah menjadi putri cantik. Mereka menikah dengan janji Toba tidak "
+        "akan pernah menyebut asal-usul istrinya sebagai ikan. Mereka punya anak, Samosir, yang suka makan. "
+        "Suatu hari Samosir memakan bekal ayahnya. Toba marah dan berteriak 'dasar anak ikan!'. Janji "
+        "dilanggar, istri dan anaknya menghilang, hujan deras turun, air menggenang menjadi Danau Toba dan "
+        "Pulau Samosir di tengahnya. Pesan: tepati janji.",
+        "Bawang Merah Bawang Putih - saudara tiri yang jahat dan labu ajaib | PAKEM: Bawang Putih yang rajin "
+        "tinggal dengan ibu tiri dan saudara tiri Bawang Merah yang malas. Saat mencuci di sungai, kain ibu "
+        "tirinya hanyut. Bawang Putih menyusuri sungai, bertemu nenek di gubuk, dan membantu pekerjaan nenek. "
+        "Nenek memberi pilihan labu; Bawang Putih memilih labu kecil yang ternyata berisi emas permata. Bawang "
+        "Merah iri, sengaja menghanyutkan kain, malas dan kasar pada nenek, memilih labu besar yang ternyata "
+        "berisi binatang berbisa. Bawang Merah dan ibunya menyesal. Pesan: kebaikan berbuah kebaikan.",
+        "Keong Mas (Jawa Timur) - putri yang dikutuk jadi keong | PAKEM: Putri Candra Kirana dari Kerajaan "
+        "Daha bertunangan dengan Raden Inu Kertapati. Galuh Ajeng yang iri meminta penyihir mengutuk Candra "
+        "Kirana menjadi keong emas dan membuangnya ke sungai. Keong ditemukan Mbok Rondo, nenek miskin pencari "
+        "ikan. Setiap Mbok Rondo pulang, makanan sudah tersedia. Ia mengintip dan melihat keong berubah menjadi "
+        "putri; kutukan pun hilang. Raden Inu yang terus mencari akhirnya bertemu Candra Kirana dan mereka "
+        "menikah. Pesan: kesabaran dan ketulusan.",
+        "Lutung Kasarung (Jawa Barat) - pangeran berwujud kera | PAKEM: Prabu Tapa Agung memilih putri "
+        "bungsunya Purbasari menjadi ratu. Kakaknya, Purbararang, iri lalu membuat kulit Purbasari penuh bercak "
+        "dan mengasingkannya ke hutan. Purbasari ditemani seekor lutung (kera hitam), Lutung Kasarung, yang "
+        "sebenarnya dewa Guruminda. Lutung menunjukkan telaga ajaib; Purbasari mandi dan kulitnya sembuh. "
+        "Purbararang menantang adu panjang rambut (Purbasari menang) lalu adu ketampanan tunangan. Purbasari "
+        "memilih Lutung, yang lalu berubah menjadi pemuda tampan. Purbasari menjadi ratu dan memaafkan kakaknya. "
+        "Pesan: kebaikan hati.",
+        "Jaka Tarub dan Tujuh Bidadari (Jawa Tengah) - selendang bidadari yang dicuri | PAKEM: Jaka Tarub "
+        "melihat tujuh bidadari mandi di telaga dan menyembunyikan selendang Nawangwulan. Nawangwulan tidak bisa "
+        "kembali ke kahyangan, lalu menikah dengan Jaka Tarub dan punya anak, Nawangsih. Nawangwulan memasak "
+        "nasi dari sebutir padi dan melarang suaminya membuka tutup periuk. Jaka Tarub melanggar; kesaktian "
+        "hilang dan padi di lumbung cepat habis. Di dasar lumbung Nawangwulan menemukan selendangnya, lalu "
+        "kembali ke kahyangan sambil berjanji menengok Nawangsih. Pesan: jujur dan menepati janji.",
+        "Asal-usul Banyuwangi (Jawa Timur) - air sungai yang menjadi harum | PAKEM: Raden Banterang, raja "
+        "Blambangan, menikah dengan Surati. Surati menolak ajakan kakaknya untuk membalas dendam pada Banterang. "
+        "Kakaknya lalu memfitnah Surati seolah ingin mencelakai Banterang. Banterang percaya dan membawa Surati "
+        "ke tepi sungai. Surati bersumpah: jika ia tak bersalah, air sungai akan berbau harum. Surati terjun ke "
+        "sungai dan airnya menjadi harum. Banterang sangat menyesal; tempat itu dinamai Banyuwangi (air wangi). "
+        "Pesan: jangan mudah percaya fitnah.",
+        "Batu Menangis (Kalimantan Barat) - gadis cantik yang durhaka | PAKEM: Darmi, gadis cantik tapi "
+        "manja dan malas, tinggal bersama ibunya yang miskin. Saat ke pasar, Darmi berjalan di depan dan ibunya "
+        "di belakang. Setiap orang bertanya, Darmi berkata ibunya adalah pembantunya. Sang ibu sedih dan berdoa. "
+        "Perlahan tubuh Darmi berubah menjadi batu dari kaki ke atas; ia menangis minta ampun, tapi terlambat. "
+        "Batu itu terus mengeluarkan air seperti menangis. Pesan: hormati orang tua.",
+        "Ande-Ande Lumut dan Klenting Kuning (Jawa Timur) - sayembara mencari istri | PAKEM: Ande-Ande Lumut "
+        "(Panji Asmarabangun yang menyamar) mencari istri. Klenting Merah, Biru, dan Hijau menyeberang sungai "
+        "dibantu Yuyu Kangkang dengan imbalan dicium. Klenting Kuning, yang selalu disuruh-suruh, menolak dan "
+        "memukul Yuyu Kangkang dengan sapu lidi saktinya hingga sungai surut. Ande-Ande Lumut menolak ketiga "
+        "kakak itu dan memilih Klenting Kuning, yang ternyata Dewi Sekartaji, istrinya yang hilang. Pesan: "
+        "kesetiaan dan harga diri.",
+        "Si Kancil dan Buaya - kancil cerdik menyeberangi sungai | PAKEM: Kancil ingin menyeberang sungai ke "
+        "kebun buah, tapi sungainya penuh buaya lapar. Kancil berkata raja menyuruhnya menghitung jumlah buaya "
+        "untuk dibagi hadiah. Buaya-buaya berbaris; Kancil melompat di punggung mereka sambil menghitung. "
+        "Sampai di seberang, Kancil mengaku menipu dan lari ke hutan. Pesan: kecerdikan mengalahkan kekuatan.",
+        "Asal-usul Rawa Pening (Jawa Tengah) - Baru Klinthing dan lidi ajaib | PAKEM: Baru Klinthing, anak "
+        "berwujud naga, bertapa melingkari bukit. Warga desa tanpa sadar memotong tubuhnya untuk pesta. Baru "
+        "Klinthing menjelma anak kecil penuh luka dan meminta makan, tapi warga yang sombong mengusirnya; hanya "
+        "Nyai Latung, nenek miskin, yang memberinya makan. Baru Klinthing menancapkan lidi dan menantang warga "
+        "mencabutnya; tak ada yang bisa. Saat ia mencabutnya, air memancar deras menjadi banjir besar dan "
+        "membentuk Rawa Pening. Nyai Latung selamat naik lesung. Pesan: jangan sombong, suka menolong.",
+        "Asal-usul Selat Bali - Manik Angkeran dan naga Basuki | PAKEM: Begawan Sidi Mantra punya anak Manik "
+        "Angkeran yang gemar berjudi hingga terlilit utang. Sidi Mantra meminta harta kepada naga Basuki di "
+        "Gunung Agung dengan membunyikan genta. Manik Angkeran mencuri genta itu, meminta harta, lalu memotong "
+        "ekor naga yang berpermata; naga murka dan Manik Angkeran terbakar jadi abu. Sidi Mantra memohon ampun; "
+        "naga menghidupkan Manik Angkeran kembali setelah ekornya utuh. Manik Angkeran tinggal di Bali, Sidi "
+        "Mantra menggoreskan tongkatnya ke tanah dan terbentuklah Selat Bali. Pesan: jauhi keserakahan.",
+        "Situ Bagendit (Jawa Barat) - janda kaya yang kikir | PAKEM: Nyai Bagendit, janda kaya raya yang "
+        "sangat kikir dan kejam pada warga miskin. Seorang kakek pengemis meminta sedikit makanan, tapi diusir. "
+        "Kakek itu menancapkan tongkatnya ke tanah dan menantang Nyai Bagendit mencabutnya; tak ada yang bisa. "
+        "Saat kakek mencabutnya, air memancar deras membanjiri rumah Nyai Bagendit beserta hartanya, membentuk "
+        "danau Situ Bagendit. Pesan: jangan kikir, berbagi dengan sesama.",
     ],
     "horor": [
         "pesanan ojek online ke alamat yang ternyata rumah kosong bertahun-tahun",
@@ -121,6 +244,8 @@ ALUR HARUS NYAMBUNG (sangat penting):
 - Sebelum menjawab, baca ulang seluruh cerita dan perbaiki bagian yang tidak nyambung."""
 
 GAYA_GAMBAR = {  # gaya gambar LATAR saja; suasana/warna/waktu diambil dari deskripsi tiap tempat
+    "wonogiri": "flat 2D vector cartoon background illustration, rural Central Java Indonesia, teak forest "
+                "hills, clean bold shapes, soft gradients, detailed props, eerie mystical atmosphere",
     "legenda": "flat 2D vector cartoon background illustration, ancient Indonesian kingdom era, traditional "
                "architecture, clean bold shapes, soft gradients, detailed props, magical folklore atmosphere",
     "horor": "flat 2D vector cartoon background illustration, clean bold shapes, soft gradients, "
@@ -250,9 +375,28 @@ def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=No
     pemeran = karakter.daftar_teks()
 
     ide = random.choice(IDE[tema])
-    if tema == "legenda" and legenda:
-        ide = legenda
+    if tema in ("legenda", "wonogiri") and legenda:
+        # cocokkan dengan daftar (supaya pakem/fakta ikut terpakai), kalau tidak ada pakai teks bebas
+        cocok = [x for x in IDE[tema] if legenda.lower()[:25] in x.lower() or
+                 x.split(" - ")[0].split(" | ")[0].split(" (")[0].lower() in legenda.lower()]
+        ide = cocok[0] if cocok else legenda
     suasana = random.choice(SUASANA)
+    if "| PAKEM:" in ide:
+        judul_ide, pakem = ide.split("| PAKEM:", 1)
+        blok_ide = (f"Legenda: {judul_ide.strip()}\nPAKEM CERITA ASLI (WAJIB diikuti urutan, tokoh, dan "
+                    f"akhirnya; jangan mengubah fakta cerita, jangan menambah tokoh/benda modern; boleh "
+                    f"menambah dialog dan detail suasana):\n{pakem.strip()}")
+    elif "| FAKTA:" in ide:
+        judul_ide, fakta = ide.split("| FAKTA:", 1)
+        blok_ide = (f"Topik: {judul_ide.strip()}\nFAKTA ASLI (WAJIB dipakai apa adanya: nama tempat, "
+                    f"kecamatan, mitos, pantangan. Jangan mengarang fakta lain tentang tempat ini. Tokoh dan "
+                    f"kejadian boleh fiksi, sampaikan sebagai 'kata warga'/'konon'):\n{fakta.strip()}\n"
+                    f"Caption wajib menyebut nama tempatnya dan memuat #wonogiri #ceritamistis.")
+    elif tema == "legenda":
+        blok_ide = (f"Legenda: {ide}\nGunakan versi cerita rakyat yang PALING UMUM dikenal; jangan mengubah "
+                    f"tokoh utama, kejadian penting, dan akhir ceritanya.")
+    else:
+        blok_ide = f"Ide awal (kembangkan dengan kreatif, boleh diubah asal tetap seru): {ide}"
     prompt = f"""Kamu penulis naskah video ANIMASI kartun 2D TikTok berbahasa Indonesia.
 Buat {GAYA_TEMA[tema]}
 
@@ -264,7 +408,7 @@ Tambahkan 1-3 tokoh lain dari daftar yang cocok.
 
 {RESEP_SERU}
 
-Ide awal (kembangkan dengan kreatif, boleh diubah asal tetap seru): {ide}
+{blok_ide}
 
 Aturan naskah:
 - Total narasi 270-320 kata (sekitar 1 menit 45 detik). JANGAN kurang dari 260 kata.
