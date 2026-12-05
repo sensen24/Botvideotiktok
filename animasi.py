@@ -15,7 +15,191 @@ LW, LH = 720, 1280          # resolusi kerja (ffmpeg memperbesar ke 1080x1920)
 FPS = 24
 FONT = f"{config.FONT_DIR}/DejaVuSans-Bold.ttf"
 KUNING, MERAH = (255, 214, 64), (255, 77, 77)
-POSISI = {"kiri": 0.27, "tengah": 0.5, "kanan": 0.73}
+POSISI = {"kiri": 0.27, "tengah": 0.5, "kanan": 0.73, "luar-kiri": -0.25, "luar-kanan": 1.25}
+AKSI = ("diam", "jalan", "lari", "masuk", "keluar", "jatuh", "lompat", "melayang", "gemetar",
+        "lambai", "tunjuk", "kaget", "joget")
+
+
+def _mulus(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def gerak_tokoh(tk, rupa, aksi, t, p, bicara_ini, g, idx):
+    """Hitung pose & posisi tokoh di waktu t (detik) / p (0..1 progres adegan).
+    Hasil dict: pose, x (0..1 lebar layar), dy (piksel relatif tinggi tokoh, negatif = naik),
+    putar (derajat), skala, alpha, ekspresi (opsional ganti)."""
+    pos = POSISI.get(tk.get("posisi"), 0.5)
+    dari = POSISI.get(tk.get("dari"), None)
+    ke = POSISI.get(tk.get("ke"), None)
+    h = {"pose": {}, "x": pos, "dy": 0.0, "putar": 0.0, "skala": 1.0, "alpha": 1.0, "ekspresi": None,
+         "bayangan": True}
+    fase = idx * 1.7
+
+    def idle():
+        ayun = math.sin(t * 2.2 + fase) * 4
+        h["pose"] = {"lk": 8 + ayun, "lr": 8 - ayun}
+        if bicara_ini:  # gerak tangan saat bicara
+            h["pose"]["lr"] = 18 + 30 * max(0.0, math.sin(t * 3.1 + fase))
+            h["pose"]["lk"] = 10 + 18 * max(0.0, math.sin(t * 2.3 + fase + 2))
+        h["dy"] = math.sin(g / 9 + fase) * 0.004
+
+    def langkah(kec, ayun_kaki, ayun_tangan, pantul):
+        w = t * kec * 2 * math.pi
+        sn = math.sin(w)
+        h["pose"] = {"kk": ayun_kaki * sn, "kr": -ayun_kaki * sn,
+                     "lk": 12 + ayun_tangan * max(0.0, sn), "lr": 12 + ayun_tangan * max(0.0, -sn)}
+        h["dy"] = -abs(math.sin(w)) * pantul
+
+    def pindah(a, b, mulai, selesai, gaya_langkah):
+        u = (p - mulai) / max(1e-6, selesai - mulai)
+        if u < 0:
+            h["x"] = a
+            idle()
+        elif u <= 1:
+            h["x"] = a + (b - a) * _mulus(u)
+            gaya_langkah()
+        else:
+            h["x"] = b
+            idle()
+
+    jalan = lambda: langkah(1.7, 24, 22, 0.012)
+    lari = lambda: langkah(2.8, 38, 55, 0.03)
+
+    if aksi in ("jalan", "lari"):
+        if dari is None and ke is None:
+            dari = POSISI["luar-kiri"] if pos <= 0.5 else POSISI["luar-kanan"]
+            ke = pos
+        dari = pos if dari is None else dari
+        ke = pos if ke is None else ke
+        pindah(dari, ke, 0.0, 0.7 if aksi == "jalan" else 0.45, jalan if aksi == "jalan" else lari)
+    elif aksi == "masuk":  # jalan ke pintu lalu masuk (mengecil & menghilang)
+        a = pos if dari is None else dari
+        b = POSISI["tengah"] if ke is None else ke
+        if p < 0.6:
+            pindah(a, b, 0.0, 0.6, jalan)
+        else:
+            u = _mulus((p - 0.6) / 0.3)
+            h["x"] = b
+            jalan()
+            h["skala"] = 1 - 0.3 * u
+            h["dy"] -= 0.10 * u
+            h["alpha"] = 1 - u
+            h["bayangan"] = u < 0.5
+    elif aksi == "keluar":  # muncul dari pintu lalu jalan ke depan
+        a = POSISI["tengah"] if dari is None else dari
+        b = pos if ke is None else ke
+        if p < 0.25:
+            u = _mulus(p / 0.25)
+            h["x"] = a
+            jalan()
+            h["skala"] = 0.7 + 0.3 * u
+            h["dy"] -= 0.10 * (1 - u)
+            h["alpha"] = u
+        else:
+            pindah(a, b, 0.25, 0.8, jalan)
+    elif aksi == "jatuh":  # jalan, tersandung, terkapar, bangun
+        arah = 1 if (ke or pos) >= 0.5 else -1
+        a = pos if dari is None else dari
+        b = (a + 0.12 * arah) if ke is None else ke
+        if p < 0.3:
+            pindah(a, b, 0.0, 0.3, jalan)
+        else:
+            h["x"] = b
+            u = (p - 0.3) / 0.12
+            if p < 0.42:  # terjatuh
+                h["putar"] = 84 * arah * _mulus(u) ** 1.5
+                h["pose"] = {"lk": 120, "lr": 120, "kk": -20 * arah, "kr": -20 * arah}
+                h["ekspresi"] = "kaget"
+            elif p < 0.82:  # terkapar, sedikit memantul
+                v = (p - 0.42) * 10
+                h["putar"] = 84 * arah + math.sin(v * 6) * 4 * math.exp(-v * 2)
+                h["pose"] = {"lk": 160, "lr": 40, "kk": 10, "kr": -10}
+                h["ekspresi"] = "pusing"
+            else:  # bangun lagi
+                u = _mulus((p - 0.82) / 0.15)
+                h["putar"] = 84 * arah * (1 - u)
+                h["pose"] = {"lk": 40, "lr": 40}
+                h["ekspresi"] = "pusing"
+    elif aksi == "lompat":
+        idle()
+        loncat = abs(math.sin(t * 4.2 + fase))
+        h["dy"] = -loncat * 0.13
+        h["pose"] = {"lk": 20 + 30 * loncat, "lr": 20 + 30 * loncat, "kk": -10 * loncat, "kr": 10 * loncat}
+        if rupa.get("hantu") == "lompat" and ke is not None:
+            h["x"] = (pos if dari is None else dari) + (ke - (pos if dari is None else dari)) * _mulus(p / 0.8)
+    elif aksi == "melayang":
+        h["pose"] = {"lk": 70 + math.sin(t * 2) * 6, "lr": 70 + math.cos(t * 2) * 6}
+        h["dy"] = -0.07 - math.sin(g / 12 + fase) * 0.02
+        h["alpha"] = 0.9
+        h["bayangan"] = False
+        if dari is not None or ke is not None:
+            a = pos if dari is None else dari
+            b = pos if ke is None else ke
+            h["x"] = a + (b - a) * _mulus(p / 0.8)
+    elif aksi == "gemetar":
+        h["pose"] = {"lk": 125 + random.uniform(-6, 6), "lr": 125 + random.uniform(-6, 6),
+                     "kk": random.uniform(-4, 4), "kr": random.uniform(-4, 4)}
+        h["x"] = pos + random.uniform(-0.004, 0.004)
+    elif aksi == "lambai":
+        idle()
+        h["pose"]["lr"] = 145 + math.sin(t * 9) * 22
+    elif aksi == "tunjuk":
+        idle()
+        h["pose"]["lr" if pos <= 0.5 else "lk"] = 88
+    elif aksi == "kaget":
+        if t < 0.55:
+            u = math.sin(min(1.0, t / 0.55) * math.pi)
+            h["dy"] = -0.08 * u
+            h["pose"] = {"lk": 155, "lr": 155, "kk": -12, "kr": 12}
+        else:
+            h["pose"] = {"lk": 120 + random.uniform(-5, 5), "lr": 120 + random.uniform(-5, 5)}
+        h["ekspresi"] = "kaget"
+    elif aksi == "joget":
+        w = t * 2.4 * 2 * math.pi
+        h["pose"] = {"lk": 100 + 50 * math.sin(w), "lr": 100 - 50 * math.sin(w),
+                     "kk": 14 * math.sin(w), "kr": 14 * math.sin(w)}
+        h["dy"] = -abs(math.sin(w)) * 0.03
+        h["putar"] = math.sin(w) * 5
+    else:
+        idle()
+    return h
+
+
+_bayang_cache = {}
+
+
+def bayangan(lebar):
+    lebar = max(10, int(lebar))
+    if lebar not in _bayang_cache:
+        im = Image.new("RGBA", (lebar, max(6, lebar // 5)), (0, 0, 0, 0))
+        ImageDraw.Draw(im).ellipse([0, 0, lebar - 1, im.height - 1], fill=(0, 0, 0, 90))
+        _bayang_cache[lebar] = im.filter(ImageFilter.GaussianBlur(max(1, lebar // 25)))
+    return _bayang_cache[lebar]
+
+
+def tempel_tokoh(frame, im, ax, ay, x, y, putar=0.0, skala=1.0, alpha=1.0):
+    """Tempel gambar tokoh supaya telapak kakinya di (x, y) layar."""
+    if skala != 1.0:
+        im = im.resize((max(1, int(im.width * skala)), max(1, int(im.height * skala))), Image.BILINEAR)
+        ax, ay = ax * skala, ay * skala
+    if abs(putar) > 0.5:
+        sisi = int(2 * max(im.width, im.height))
+        kanvas = Image.new("RGBA", (sisi, sisi), (0, 0, 0, 0))
+        kanvas.paste(im, (int(sisi / 2 - ax), int(sisi / 2 - ay)))
+        im = kanvas.rotate(-putar, resample=Image.BICUBIC, center=(sisi / 2, sisi / 2))
+        ax = ay = sisi / 2
+    if alpha < 0.999:
+        im = im.copy()
+        im.putalpha(im.getchannel("A").point(lambda v: int(v * alpha)))
+    frame.paste(im, (int(x - ax), int(y - ay)), im)
+# ukuran karakter per jenis shot: (tinggi karakter, posisi kaki, posisi subtitle) relatif tinggi layar
+SHOT = {
+    "lebar":  (0.40, 0.84, 0.72),   # seluruh badan, latar terlihat luas
+    "sedang": (0.62, 1.00, 0.76),   # dari lutut ke atas (seperti video contoh)
+    "dekat":  (0.92, 1.14, 0.77),   # close-up wajah
+}
+URUT_SHOT = ["lebar", "sedang", "dekat", "sedang"]
 
 
 # ================================================================ LATAR
@@ -82,16 +266,17 @@ def siapkan_latar(gambar, tema):
     tw, th = int(LW * 1.08), int(LH * 1.08)   # sedikit lebih besar untuk ruang geser kamera
     lebar = _perpanjang_vertikal(gambar.convert("RGB"), tw, th)
 
-    if tema != "lucu":  # suasana malam kebiruan
-        biru = Image.new("RGB", lebar.size, (20, 30, 70))
-        lebar = Image.blend(lebar, biru, 0.22)
+    if tema == "horor":  # sedikit lebih suram, warna asli tetap terlihat
+        lebar = Image.blend(lebar, Image.new("RGB", lebar.size, (15, 20, 40)), 0.10)
     lebar = _vignette(lebar)
 
-    z = 1.30
-    dekat = lebar.resize((int(tw * z), int(th * z)), Image.BILINEAR)
-    cx, cy = (dekat.width - tw) // 2, int((dekat.height - th) * 0.55)
-    dekat = dekat.crop((cx, cy, cx + tw, cy + th)).filter(ImageFilter.GaussianBlur(5))
-    return lebar.convert("RGBA"), dekat.convert("RGBA")
+    def zoom(z, blur, ty):
+        im = lebar.resize((int(tw * z), int(th * z)), Image.BILINEAR)
+        cx, cy = (im.width - tw) // 2, int((im.height - th) * ty)
+        im = im.crop((cx, cy, cx + tw, cy + th))
+        return (im.filter(ImageFilter.GaussianBlur(blur)) if blur else im).convert("RGBA")
+
+    return {"lebar": lebar.convert("RGBA"), "sedang": zoom(1.18, 1.5, 0.6), "dekat": zoom(1.35, 5, 0.55)}
 
 
 def _vignette(img):
@@ -136,6 +321,107 @@ def kabut_lapis():
     return Image.fromarray(rgba, "RGBA")
 
 
+# ================================================================ LANGIT HIDUP
+WARNA_AWAN = {
+    "malam": ((70, 80, 110), 150), "senja": ((255, 170, 150), 170), "siang": ((255, 255, 255), 200),
+    "mendung": ((120, 125, 135), 200), "subuh": ((190, 200, 225), 160),
+}
+_awan_cache = {}
+
+
+def gambar_awan(seed, langit, lebar):
+    kunci = (seed, langit, lebar)
+    if kunci not in _awan_cache:
+        r = random.Random(seed)
+        W_, H_ = int(lebar * 1.2), int(lebar * 0.62)
+        im = Image.new("RGBA", (W_, H_), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        warna, a = WARNA_AWAN.get(langit, WARNA_AWAN["malam"])
+        gelap = tuple(int(c * 0.82) for c in warna)
+        dasar_y = H_ * 0.62
+        # lapisan bawah (lebih gelap) lalu gumpalan atas (lebih terang)
+        for lapis, w_ in ((gelap, 0), (warna, -H_ * 0.06)):
+            for _ in range(r.randint(4, 6)):
+                w = r.uniform(0.22, 0.38) * lebar
+                h = w * r.uniform(0.6, 0.85)
+                cx = W_ * r.uniform(0.25, 0.75)
+                cy = dasar_y - h * r.uniform(0.2, 0.5) + w_
+                d.ellipse([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], fill=lapis + (a,))
+            d.rounded_rectangle([W_ * 0.18, dasar_y - H_ * 0.12 + w_, W_ * 0.82, dasar_y + w_ * 0.2],
+                                radius=int(H_ * 0.1), fill=lapis + (a,))
+        _awan_cache[kunci] = im.filter(ImageFilter.GaussianBlur(lebar / 45))
+    return _awan_cache[kunci]
+
+
+class Langit:
+    """Awan bergerak, bintang berkelip, bulan, burung, dan petir untuk tempat luar ruangan."""
+
+    def __init__(self, langit, seed):
+        self.langit = langit if langit in WARNA_AWAN else "malam"
+        r = random.Random(seed)
+        self.awan = []
+        for i in range(r.randint(4, 6)):
+            lebar = int(LW * r.uniform(0.35, 0.75))
+            self.awan.append({"im": gambar_awan(seed * 10 + i, self.langit, lebar),
+                              "x": r.uniform(-0.3, 1.0) * LW, "y": LH * r.uniform(-0.02, 0.20),
+                              "v": r.uniform(4, 16) * (1 + lebar / LW)})
+        self.bintang = [(r.uniform(0, LW), r.uniform(0, LH * 0.25), r.uniform(0, 6.28), r.choice((1, 2)))
+                        for _ in range(45)] if self.langit in ("malam", "subuh") else []
+        self.bulan = (r.uniform(0.18, 0.82) * LW, LH * r.uniform(0.07, 0.14)) if self.langit == "malam" else None
+        self.burung = [(r.uniform(0, 1), LH * r.uniform(0.08, 0.22), r.uniform(25, 45))
+                       for _ in range(r.randint(2, 4))] if self.langit in ("siang", "senja") else []
+        self._bulan_img = None
+
+    def gambar(self, frame, t):
+        d = ImageDraw.Draw(frame)
+        for x, y, fase, uk in self.bintang:
+            nyala = 0.5 + 0.5 * math.sin(t * 3 + fase)
+            if nyala > 0.25:
+                c = int(150 + 105 * nyala)
+                d.ellipse([x - uk, y - uk, x + uk, y + uk], fill=(c, c, 255, int(255 * nyala)))
+        if self.bulan:
+            if self._bulan_img is None:
+                im = Image.new("RGBA", (240, 240), (0, 0, 0, 0))
+                ImageDraw.Draw(im).ellipse([40, 40, 200, 200], fill=(255, 245, 200, 90))
+                im = im.filter(ImageFilter.GaussianBlur(28))
+                ImageDraw.Draw(im).ellipse([82, 82, 158, 158], fill=(250, 245, 220, 255))
+                ImageDraw.Draw(im).ellipse([96, 92, 112, 108], fill=(225, 220, 195, 255))
+                ImageDraw.Draw(im).ellipse([124, 118, 138, 132], fill=(225, 220, 195, 255))
+                self._bulan_img = im
+            bx, by = self.bulan
+            frame.alpha_composite(self._bulan_img, (int(bx - 120), int(by - 120)))
+        for b in self.burung:
+            x0, y, v = b
+            x = (x0 * (LW + 200) + t * v) % (LW + 200) - 100
+            kepak = math.sin(t * 10 + x0 * 9) * 6
+            d.line([(x - 12, y - kepak), (x, y), (x + 12, y - kepak)], fill=(30, 30, 40, 220), width=3)
+        for a in self.awan:
+            x = (a["x"] + t * a["v"]) % (LW + a["im"].width) - a["im"].width
+            frame.alpha_composite(a["im"], (int(x), int(a["y"])))
+
+
+def gambar_petir(seed):
+    """Petir bercabang (RGBA seukuran layar)."""
+    r = random.Random(seed)
+    im = Image.new("RGBA", (LW, LH), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+
+    def cabang(x, y, panjang, tebal, kedalaman):
+        titik = [(x, y)]
+        for _ in range(int(panjang / 28)):
+            x += r.uniform(-26, 26)
+            y += r.uniform(18, 34)
+            titik.append((x, y))
+            if kedalaman < 2 and r.random() < 0.18:
+                cabang(x, y, panjang * 0.45, max(1, tebal - 2), kedalaman + 1)
+        d.line(titik, fill=(200, 210, 255, 255), width=tebal + 8)
+        d.line(titik, fill=(255, 255, 255, 255), width=tebal)
+
+    cabang(r.uniform(0.2, 0.8) * LW, -10, LH * r.uniform(0.35, 0.5), 5, 0)
+    glow = im.filter(ImageFilter.GaussianBlur(14))
+    return Image.alpha_composite(glow, im)
+
+
 # ================================================================ SUBTITLE & KARTU
 _font_cache = {}
 
@@ -146,7 +432,7 @@ def font(ukuran):
     return _font_cache[ukuran]
 
 
-def gambar_teks(kata_warna, ukuran=44):
+def gambar_teks(kata_warna, ukuran=52):
     """kata_warna: [(kata, warna)] -> gambar RGBA satu baris (atau 2 baris kalau panjang)."""
     f = font(ukuran)
     baris, skr, lebar_skr = [], [], 0
@@ -217,6 +503,38 @@ def level_mulut(path_audio, n_frame):
 
 
 # ================================================================ RENDER ADEGAN
+_kartu_besar = {}
+
+
+def gambar_kartu_besar(teks, warna):
+    kunci = (teks, warna)
+    if kunci not in _kartu_besar:
+        f = font(44)
+        baris = []
+        for bagian in teks.split("\n"):
+            skr = ""
+            for k in bagian.split():
+                uji = (skr + " " + k).strip()
+                if f.getlength(uji) > LW * 0.78 and skr:
+                    baris.append(skr)
+                    skr = k
+                else:
+                    skr = uji
+            baris.append(skr)
+        baris = baris[:3]
+        lebar = int(max(f.getlength(b) for b in baris) + 70)
+        tinggi = 40 + 62 * len(baris)
+        im = Image.new("RGBA", (lebar + 10, tinggi + 10), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle([8, 10, lebar + 8, tinggi + 8], 28, fill=(0, 0, 0, 110))
+        d.rounded_rectangle([0, 0, lebar, tinggi], 28, fill=(20, 22, 30, 235), outline=warna, width=4)
+        for i, b in enumerate(baris):
+            w = f.getlength(b)
+            d.text(((lebar - w) / 2, 22 + i * 62), b, font=f, fill=warna, stroke_width=2, stroke_fill=(0, 0, 0))
+        _kartu_besar[kunci] = im
+    return _kartu_besar[kunci]
+
+
 class Perender:
     def __init__(self, tema):
         self.tema = tema
@@ -224,13 +542,34 @@ class Perender:
         self.kabut = None
         self.f_global = 0
 
-    def adegan(self, a, latar, n_frame, mulut, kata_waktu, tulis):
-        """a: dict adegan; latar: (lebar, dekat); kata_waktu: [(kata, warna, mulai, selesai)] detik."""
-        dekat = a.get("shot") == "dekat"
-        bg = latar[1] if dekat else latar[0]
+    def _tempel_kartu_besar(self, frame, teks, t, lama, y, warna):
+        im = gambar_kartu_besar(teks, warna)
+        if t < 0.25:  # pop masuk
+            z = 0.6 + 0.4 * _mulus(t / 0.25) + 0.08 * math.sin(t / 0.25 * math.pi)
+        elif t > lama - 0.25:  # mengecil keluar
+            z = max(0.05, (lama - t) / 0.25)
+        else:
+            z = 1.0
+        if z != 1.0:
+            im = im.resize((max(1, int(im.width * z)), max(1, int(im.height * z))), Image.BILINEAR)
+        frame.paste(im, (int((LW - im.width) / 2), int(y - im.height / 2 + 60)), im)
+
+    def adegan(self, a, latar, n_frame, mulut, kata_waktu, tulis, no=0, judul=None, outro=False,
+               fade_in=False, fade_out=False):
+        """a: dict adegan; latar: dict lebar/sedang/dekat; kata_waktu: [(kata, warna, mulai, selesai)]."""
+        shot = a.get("shot")
+        shot = {"close": "dekat", "medium": "sedang", "wide": "lebar"}.get(shot, shot)
+        if shot not in SHOT:
+            shot = URUT_SHOT[no % len(URUT_SHOT)]
+        dekat = shot == "dekat"
+        bg = latar[shot]
+        t_skala, t_kaki, t_sub = SHOT[shot]
         efek = set(a.get("efek") or [])
-        tokoh = [t for t in (a.get("tokoh") or []) if karakter.cari(t.get("nama"))][:3]
+        tokoh = [t for t in (a.get("tokoh") or [])
+                 if karakter.cari(t.get("nama")) and not karakter.cari(t.get("nama")).get("narator")][:3]
         bicara = karakter.cari(a.get("bicara"))
+        if shot == "sedang" and len(tokoh) > 2:
+            tokoh = tokoh[:2]
         if dekat and tokoh:  # close-up: fokus ke yang bicara (atau tokoh pertama)
             utama = next((t for t in tokoh if bicara and karakter.cari(t["nama"]) is bicara), tokoh[0])
             tokoh = [dict(utama, posisi="tengah")]
@@ -246,7 +585,19 @@ class Perender:
             potong.append((grup[0][2], grup[-1][3], [(k, w) for k, w, _, _ in grup]))
 
         arah = random.choice((-1, 1))
-        kilat_frame = set(random.sample(range(n_frame), k=min(2, n_frame))) if "kilat" in efek else set()
+        gerak = random.choice(("masuk", "masuk", "keluar", "diam")) if not dekat else "masuk"
+        if "goyang" in efek or "kilat" in efek:
+            gerak = "masuk"
+        petir = "kilat" in efek or "petir" in efek
+        kilat_frame = {int(0.5 * FPS), int(0.5 * FPS) + 4} if petir else set()  # sama dgn suara petir
+        meta = latar.get("meta", {})
+        langit = None
+        if meta.get("luar") and not dekat:
+            jenis = meta.get("langit") or ("malam" if self.tema != "lucu" else "siang")
+            if petir or "hujan" in efek:
+                jenis = "mendung" if jenis != "malam" else "malam"
+            langit = Langit(jenis, hash((a.get("latar"), no)) & 0xFFFF)
+        petir_img = gambar_petir(no * 31 + 7) if petir else None
         mx, my = bg.width - LW, bg.height - LH
 
         for f in range(n_frame):
@@ -260,44 +611,45 @@ class Perender:
                 ox += random.randint(-10, 10)
                 oy += random.randint(-8, 8)
             frame = bg.crop((ox, oy, ox + LW, oy + LH))
+            if langit:
+                langit.gambar(frame, t + no * 3)
+            if petir_img is not None and (f in kilat_frame or f - 1 in kilat_frame or f - 5 in kilat_frame):
+                frame.alpha_composite(petir_img)
 
             # --- karakter
             for t_i, tk in enumerate(tokoh):
                 k = karakter.cari(tk["nama"])
                 rupa = k["rupa"]
-                aksi = tk.get("aksi") or ("melayang" if rupa.get("hantu") == "melayang" else "diam")
-                if rupa.get("hantu") == "lompat" and aksi == "jalan":
+                aksi = tk.get("aksi") if tk.get("aksi") in AKSI else (
+                    "melayang" if rupa.get("hantu") == "melayang" else "diam")
+                if rupa.get("hantu") == "lompat" and aksi in ("jalan", "lari"):
                     aksi = "lompat"
+                if rupa.get("hantu") == "melayang" and aksi in ("jalan", "lari"):
+                    aksi = "melayang"
+                if dekat and aksi in ("jalan", "lari", "masuk", "keluar", "jatuh"):
+                    aksi = "kaget" if aksi == "jatuh" else "diam"
                 ek = tk.get("ekspresi") if tk.get("ekspresi") in boneka.EKSPRESI else "normal"
                 bicara_ini = bicara is k
                 buka = mulut[f] if bicara_ini and f < len(mulut) else 0
                 kedip = ((g + t_i * 37) % 86) < 3
-                langkah = 1
-                if dekat:
-                    tinggi = int(LH * 0.95)
-                    kaki_y = int(LH * 1.22)
-                else:
-                    tinggi = int(LH * 0.44 * (0.78 if rupa.get("kecil") else 1.0))
-                    kaki_y = int(LH * 0.86)
-                x = LW * POSISI.get(tk.get("posisi"), 0.5)
-                y = kaki_y + math.sin((g + t_i * 20) / 9) * 3  # napas
-                if aksi == "jalan":
-                    x += (p - 1) * LW * 0.25 * (1 if tk.get("posisi") != "kanan" else -1)
-                    langkah = (0, 1, 2, 1)[(f // 4) % 4]
-                    y -= abs(math.sin(f / 4 * math.pi / 2)) * 6
-                elif aksi == "lompat":
-                    y -= abs(math.sin(f / 7)) * (LH * 0.06)
-                elif aksi == "melayang":
-                    y -= LH * 0.04 + math.sin(g / 12) * 14
-                elif aksi == "gemetar":
-                    x += random.randint(-4, 4)
-                if ek == "kaget" and f < 6:  # loncat kaget
-                    y -= (6 - f) * 6
-                if rupa.get("hantu") and aksi == "melayang":
-                    sp = boneka.sprite_transparan(k["nama"], ek, buka, kedip, langkah, tinggi)
-                else:
-                    sp = boneka.sprite(k["nama"], ek, buka, kedip, langkah, tinggi)
-                frame.paste(sp, (int(x - sp.width / 2), int(y - sp.height * (690 / 720))), sp)
+                gk = gerak_tokoh(tk, rupa, aksi, t, p, bicara_ini, g, t_i)
+                if gk["alpha"] <= 0.01:
+                    continue
+                kecil = 0.8 if rupa.get("kecil") and not dekat else 1.0
+                if rupa.get("besar") and not dekat:
+                    kecil = 1.3
+                tinggi = int(LH * t_skala * kecil)
+                x = LW * gk["x"]
+                if shot == "sedang" and len(tokoh) == 2 and aksi in ("diam", "lambai", "tunjuk", "kaget",
+                                                                       "gemetar", "joget"):
+                    x = LW * (0.30 if t_i == 0 else 0.70)
+                y = LH * t_kaki + gk["dy"] * tinggi
+                if gk["bayangan"] and not dekat:
+                    bw = tinggi * 0.42 * gk["skala"]
+                    bs = bayangan(bw)
+                    frame.paste(bs, (int(x - bs.width / 2), int(LH * t_kaki - bs.height / 2)), bs)
+                im, ax, ay = boneka.tokoh(k["nama"], gk["ekspresi"] or ek, buka, kedip, tinggi, gk["pose"])
+                tempel_tokoh(frame, im, ax, ay, x, y, gk["putar"], gk["skala"], gk["alpha"])
 
             # --- efek
             if "hujan" in efek:
@@ -313,6 +665,13 @@ class Perender:
             if kartu:
                 frame.paste(kartu, ((LW - kartu.width) // 2, int(LH * 0.13)), kartu)
 
+            # --- zoom kamera halus (seperti kamera mendekat / menjauh)
+            if gerak != "diam":
+                z = 1 + 0.07 * (p if gerak == "masuk" else 1 - p)
+                cw, ch = int(LW / z), int(LH / z)
+                cx, cy = (LW - cw) // 2, int((LH - ch) * 0.45)
+                frame = frame.crop((cx, cy, cx + cw, cy + ch)).resize((LW, LH), Image.BILINEAR)
+
             # --- subtitle
             for i, (m, s, isi) in enumerate(potong):
                 berikut = potong[i + 1][0] if i + 1 < len(potong) else 1e9
@@ -320,8 +679,30 @@ class Perender:
                     if i not in sub_img:
                         sub_img[i] = gambar_teks(isi)
                     si = sub_img[i]
-                    frame.paste(si, (0, int(LH * 0.66)), si)
+                    umur = t - m
+                    if umur < 0.12:  # muncul dengan efek "pop"
+                        z = 1.18 - 0.18 * (umur / 0.12)
+                        sz = si.resize((int(si.width * z), int(si.height * z)), Image.BILINEAR)
+                        frame.paste(sz, (int((LW - sz.width) / 2), int(LH * t_sub - (sz.height - si.height) / 2)), sz)
+                    else:
+                        frame.paste(si, (0, int(LH * t_sub)), si)
                     break
+
+            # --- judul pembuka & ajakan follow
+            if judul and t < 2.6:
+                self._tempel_kartu_besar(frame, judul, t, 2.6, int(LH * 0.16), KUNING)
+            if outro and t > (n_frame / FPS) - 2.8:
+                self._tempel_kartu_besar(frame, "FOLLOW buat cerita\nseru lainnya!", t - (n_frame / FPS - 2.8),
+                                         2.8, int(LH * 0.16), (255, 255, 255))
+
+            # --- transisi antar tempat (fade hitam)
+            gelap = 0.0
+            if fade_in and f < 8:
+                gelap = 1 - f / 8
+            if fade_out and f >= n_frame - 6:
+                gelap = max(gelap, (f - (n_frame - 6) + 1) / 6)
+            if gelap > 0:
+                frame.alpha_composite(Image.new("RGBA", (LW, LH), (0, 0, 0, int(255 * min(1, gelap)))))
 
             tulis(frame.convert("RGB").tobytes())
             self.f_global += 1
@@ -333,11 +714,11 @@ def mulai_ffmpeg(audio, musik, out):
            "-i", str(audio)]
     if musik:
         cmd += ["-stream_loop", "-1", "-i", str(musik), "-filter_complex",
-                "[0:v]scale=1080:1920:flags=lanczos[v];[2:a]volume=0.10[m];"
+                "[0:v]scale=1080:1920:flags=lanczos,setsar=1[v];[2:a]volume=0.10[m];"
                 "[1:a][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]",
                 "-map", "[v]", "-map", "[a]"]
     else:
-        cmd += ["-vf", "scale=1080:1920:flags=lanczos", "-map", "0:v", "-map", "1:a"]
-    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+        cmd += ["-vf", "scale=1080:1920:flags=lanczos,setsar=1", "-map", "0:v", "-map", "1:a"]
+    cmd += ["-aspect", "9:16", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-shortest", str(out)]
     return subprocess.Popen(cmd, stdin=subprocess.PIPE)

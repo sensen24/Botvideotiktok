@@ -12,6 +12,7 @@ import requests
 import config
 import karakter
 import pipeline
+import story
 import tiktok
 
 TG = f"https://api.telegram.org/bot{config.TELEGRAM_TOKEN}"
@@ -19,7 +20,8 @@ SETELAN = config.DATA_DIR / "pengaturan.json"
 kunci_buat = threading.Lock()
 kunci_upload = threading.Lock()
 
-TEMA_NAMA = {"horor": "👻 Horor", "lucu": "😂 Lucu", "horor-lucu": "🤡 Horor Lucu"}
+TEMA_NAMA = {"horor": "👻 Horor", "lucu": "😂 Lucu", "horor-lucu": "🤡 Horor Lucu",
+             "legenda": "📜 Legenda"}
 PRIVASI_NAMA = {"SELF_ONLY": "🔒 Privat (hanya saya)", "PUBLIC_TO_EVERYONE": "🌍 Publik",
                 "MUTUAL_FOLLOW_FRIENDS": "👥 Teman", "FOLLOWER_OF_CREATOR": "👤 Follower"}
 
@@ -77,14 +79,35 @@ def lapor(teks):
 
 
 def kirim_video(path, caption, tombol):
+    """Kirim video tegak 9:16 penuh (ukuran & thumbnail dikirim supaya Telegram tidak salah tampil)."""
     if path.stat().st_size > 49 * 1024 * 1024:
         kirim("⚠️ Video lebih dari 50MB, tidak bisa dikirim lewat Telegram.", tombol)
         return
-    with open(path, "rb") as f:
-        requests.post(f"{TG}/sendVideo", timeout=300, files={"video": (path.name, f, "video/mp4")},
-                      data={"chat_id": config.ADMIN_CHAT_ID, "caption": caption[:1000],
-                            "supports_streaming": "true",
-                            "reply_markup": json.dumps({"inline_keyboard": tombol})})
+    import subprocess
+    thumb = path.with_suffix(".jpg")
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "1.5", "-i", str(path), "-frames:v", "1",
+                    "-vf", "scale=320:568", str(thumb)])
+    try:
+        lama = int(float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                         "-of", "default=nw=1:nk=1", str(path)],
+                                        capture_output=True, text=True).stdout.strip() or 0))
+    except ValueError:
+        lama = 0
+    files = {"video": (path.name, open(path, "rb"), "video/mp4")}
+    if thumb.exists():
+        files["thumbnail"] = (thumb.name, open(thumb, "rb"), "image/jpeg")
+    try:
+        r = requests.post(f"{TG}/sendVideo", timeout=300, files=files,
+                          data={"chat_id": config.ADMIN_CHAT_ID, "caption": caption[:1000],
+                                "width": 1080, "height": 1920, "duration": lama,
+                                "supports_streaming": "true",
+                                "reply_markup": json.dumps({"inline_keyboard": tombol})})
+        if not r.json().get("ok"):
+            kirim(f"⚠️ Gagal kirim video: {html.escape(r.text[:300])}", tombol)
+    finally:
+        for f in files.values():
+            f[1].close()
+        thumb.unlink(missing_ok=True)
 
 
 # ================================================================ MENU
@@ -92,6 +115,7 @@ MENU_BAWAH = {
     "keyboard": [
         [{"text": "🎬 Buat Video"}],
         [{"text": "👻 Horor"}, {"text": "😂 Lucu"}, {"text": "🤡 Horor Lucu"}],
+        [{"text": "📜 Legenda Indonesia"}],
         [{"text": "🎭 Karakter"}, {"text": "⏰ Jadwal"}],
         [{"text": "📤 TikTok"}, {"text": "📊 Status"}, {"text": "❓ Bantuan"}],
     ],
@@ -106,6 +130,7 @@ PERINTAH = [
     ("horor", "👻 Video horor"),
     ("lucu", "😂 Video lucu"),
     ("hororlucu", "🤡 Video horor lucu"),
+    ("legenda", "📜 Legenda Indonesia"),
     ("karakter", "🎭 Daftar karakter"),
     ("jadwal", "⏰ Atur jadwal otomatis"),
     ("tiktok", "📤 Akun & upload TikTok"),
@@ -138,7 +163,19 @@ def tombol_tema():
            [[{"text": "🎲 Tema acak", "callback_data": "t:acak"}]]
 
 
+def tombol_legenda():
+    baris = []
+    for i, ide in enumerate(story.IDE["legenda"]):
+        nama = ide.split(" - ")[0].split(" (")[0]
+        baris.append([{"text": f"📜 {nama}", "callback_data": f"k:legenda:{i}"}])
+    baris.append([{"text": "🎲 Legenda acak", "callback_data": "k:legenda:acak"}])
+    baris.append([{"text": "⬅️ Kembali", "callback_data": "menu:buat"}])
+    return baris
+
+
 def tombol_karakter(tema):
+    if tema == "legenda":
+        return tombol_legenda()
     baris, isi = [], []
     for k in karakter.KARAKTER:
         isi.append({"text": k["nama"], "callback_data": f"k:{tema}:{k['nama']}"[:64]})
@@ -341,6 +378,9 @@ def tangani_teks(teks):
         kirim("👻 Pilih tokoh utama:", tombol_karakter("horor"))
     elif cmd == "/lucu" or low == "😂 lucu":
         kirim("😂 Pilih tokoh utama:", tombol_karakter("lucu"))
+    elif cmd == "/legenda" or low == "📜 legenda indonesia":
+        kirim("📜 <b>Legenda Indonesia</b>\nPilih cerita (tokohnya dibuat khusus sesuai legenda):",
+              tombol_legenda())
     elif cmd == "/hororlucu" or low == "🤡 horor lucu":
         kirim("🤡 Pilih tokoh utama:", tombol_karakter("horor-lucu"))
     elif cmd == "/karakter" or low == "🎭 karakter":
@@ -378,11 +418,14 @@ def tangani_tombol(cq):
         edit(pid, "🎬 <b>Buat video baru</b>\nPilih tema:", tombol_tema())
     elif data.startswith("t:"):
         tema = data[2:]
-        edit(pid, f"{TEMA_NAMA.get(tema, '🎲 Tema acak')}\nPilih tokoh utama:", tombol_karakter(tema))
+        edit(pid, f"{TEMA_NAMA.get(tema, '🎲 Tema acak')}\n"
+                  f"{'Pilih legenda:' if tema == 'legenda' else 'Pilih tokoh utama:'}", tombol_karakter(tema))
     elif data.startswith("k:"):
         _, tema, tokoh = data.split(":", 2)
         tema = None if tema == "acak" else tema
         tokoh = None if tokoh == "acak" else tokoh
+        if tema == "legenda" and tokoh and tokoh.isdigit():
+            tokoh = story.IDE["legenda"][int(tokoh) % len(story.IDE["legenda"])]
         edit(pid, f"✅ Siap! {TEMA_NAMA.get(tema, '🎲 Tema acak')} · "
                   f"tokoh: <b>{html.escape(tokoh or 'giliran')}</b>")
         jalankan(tema, tokoh)
@@ -418,9 +461,11 @@ def tangani_tombol(cq):
 # ================================================================ UTAMA
 def main():
     print("Bot jalan...")
+    api("deleteWebhook")
     pasang_menu()
-    kirim("✅ <b>Bot video kartun aktif.</b>", keyboard_bawah=True)
+    kirim("✅ <b>Bot video kartun aktif (v2 animasi).</b>\nTekan tombol di bawah 👇", keyboard_bawah=True)
     offset = None
+    konflik_dilapor = [False]
     while True:
         try:
             cek_jadwal()
@@ -429,16 +474,27 @@ def main():
                 "allowed_updates": json.dumps(["message", "callback_query"])}).json()
             for u in r.get("result", []):
                 offset = u["update_id"] + 1
-                if "callback_query" in u:
-                    cq = u["callback_query"]
-                    if str(cq["from"]["id"]) == str(config.ADMIN_CHAT_ID):
-                        tangani_tombol(cq)
-                    continue
-                msg = u.get("message") or {}
-                if str(msg.get("chat", {}).get("id")) != str(config.ADMIN_CHAT_ID):
-                    continue  # abaikan orang lain
-                if msg.get("text"):
-                    tangani_teks(msg["text"])
+                try:
+                    if "callback_query" in u:
+                        cq = u["callback_query"]
+                        if str(cq["from"]["id"]) == str(config.ADMIN_CHAT_ID):
+                            tangani_tombol(cq)
+                        continue
+                    msg = u.get("message") or {}
+                    if str(msg.get("chat", {}).get("id")) != str(config.ADMIN_CHAT_ID):
+                        continue  # abaikan orang lain
+                    if msg.get("text"):
+                        tangani_teks(msg["text"])
+                except Exception as e:
+                    traceback.print_exc()
+                    kirim(f"❌ Error: {html.escape(repr(e)[:600])}")
+            if not r.get("ok", True):
+                print("getUpdates:", r, flush=True)
+                if r.get("error_code") == 409 and not konflik_dilapor[0]:
+                    konflik_dilapor[0] = True
+                    kirim("⚠️ Ada 2 bot berjalan dengan token yang sama. Tunggu 1-2 menit "
+                          "(Railway sedang mematikan versi lama), atau hapus deployment/service lama.")
+                time.sleep(3)
         except Exception:
             traceback.print_exc()
             time.sleep(5)

@@ -12,6 +12,7 @@ import animasi
 import config
 import karakter
 import media
+import sfx
 import story
 import video
 
@@ -51,13 +52,49 @@ def _waktu_kata(kata_warna, batas, lama_bicara):
     return out
 
 
+def _kejadian_sfx(cerita, data):
+    """Tentukan kapan efek suara diputar, berdasarkan isi tiap adegan."""
+    ev, mulai = [], 0.0
+    horor = cerita["tema"] != "lucu"
+    for i, (a, d) in enumerate(zip(cerita["adegan"], data)):
+        lama = d["lama"]
+        if i > 0 and a.get("latar") != cerita["adegan"][i - 1].get("latar"):
+            ev.append((mulai - 0.25, "whoosh"))
+        aksi = {t.get("aksi") for t in a.get("tokoh", [])}
+        ekspresi = {t.get("ekspresi") for t in a.get("tokoh", [])}
+        efek = set(a.get("efek") or [])
+        if "jatuh" in aksi:
+            ev.append((mulai + lama * 0.40, "gedebuk"))
+        if "masuk" in aksi:
+            ev.append((mulai + lama * 0.85, "pintu"))
+        if "keluar" in aksi:
+            ev.append((mulai + 0.05, "pintu"))
+        if "kaget" in aksi or "kaget" in ekspresi:
+            ev.append((mulai + 0.02, "kaget" if horor else "boing"))
+        if "lompat" in aksi and not horor:
+            ev.append((mulai + 0.1, "boing"))
+        if "kilat" in efek or "petir" in efek:
+            ev.append((mulai + 0.5, "petir"))
+        if "hujan" in efek:
+            ev.append((mulai, "hujan", lama))
+        mulai += lama
+    return ev
+
+
 def _buat_latar(cerita, kerja, lapor):
     latar = {}
-    for kode, desk in cerita["latar"].items():
+    for kode, info in cerita["latar"].items():
+        if isinstance(info, str):
+            info = {"gambar": info, "luar": False, "langit": ""}
+        desk = info["gambar"]
         path = kerja / f"latar_{len(latar)}.jpg"
-        prompt = (f"{cerita['gaya_gambar']}, {desk}. Empty scene, no people, no characters, "
-                  "no animals, no text, simple clean shapes, eye-level view, floor visible at the bottom, "
-                  "vertical composition")
+        langit = {"malam": "night sky with stars", "senja": "orange purple dusk sky",
+                  "siang": "bright blue daytime sky", "mendung": "dark stormy cloudy sky",
+                  "subuh": "pale misty dawn sky"}.get(info.get("langit"), "")
+        prompt = (f"{cerita['gaya_gambar']}, Indonesian setting, {desk}"
+                  f"{', ' + langit if info.get('luar') and langit else ''}. Empty scene, no people, "
+                  "no characters, no animals, no text, simple clean shapes, eye-level view, ground visible "
+                  "at the bottom, vertical composition")
         try:
             media.buat_gambar(prompt, media.seed_acak(), path)
             img = Image.open(path)
@@ -65,6 +102,7 @@ def _buat_latar(cerita, kerja, lapor):
             lapor(f"⚠️ Latar '{kode}' gagal dibuat AI, pakai latar sederhana. ({str(e)[:120]})")
             img = animasi.latar_cadangan(kode, cerita["tema"])
         latar[kode] = animasi.siapkan_latar(img, cerita["tema"])
+        latar[kode]["meta"] = {"luar": info.get("luar"), "langit": info.get("langit")}
     if not latar:
         latar["_"] = animasi.siapkan_latar(animasi.latar_cadangan("_", cerita["tema"]), cerita["tema"])
     return latar
@@ -73,14 +111,15 @@ def _buat_latar(cerita, kerja, lapor):
 def buat_video(tema=None, lapor=print, nama_tokoh=None):
     kerja = config.DATA_DIR / f"kerja_{int(time.time())}"
     kerja.mkdir(parents=True, exist_ok=True)
-    utama = karakter.pilih_utama(nama_tokoh)
+    utama = karakter.KARAKTER[0] if tema == "legenda" else karakter.pilih_utama(nama_tokoh)
     media._gemini_tts_mati = False
 
     # 1) Naskah + suara per adegan, ulangi kalau total durasi kurang dari MIN_DETIK
     cerita, data = None, []
     for coba in range(3):
-        cerita = story.buat_cerita(tema, jumlah_adegan=16 + coba * 2, utama=utama, lapor=lapor)
-        lapor(f"📝 Naskah: {cerita['judul']} ({cerita['tema']}, tokoh utama {utama['nama']}, "
+        cerita = story.buat_cerita(tema, jumlah_adegan=16 + coba * 2, utama=utama, lapor=lapor,
+                                   legenda=nama_tokoh if tema == "legenda" else None)
+        lapor(f"📝 Naskah: {cerita['judul']} ({cerita['tema']}, tokoh utama {cerita['utama']}, "
               f"{len(cerita['adegan'])} adegan)")
         data = []
         for i, a in enumerate(cerita["adegan"]):
@@ -112,6 +151,12 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(daftar),
                     "-c", "copy", str(suara_full)], check=True)
 
+    # 2b) Efek suara (whoosh pindah tempat, gedebuk jatuh, kaget, petir, hujan, pintu)
+    try:
+        sfx.campur(suara_full, _kejadian_sfx(cerita, data))
+    except Exception as e:
+        print("SFX gagal:", e, flush=True)
+
     # 3) Latar tiap tempat
     lapor(f"🏞️ Membuat {len(cerita['latar']) or 1} latar tempat...")
     latar = _buat_latar(cerita, kerja, lapor)
@@ -129,7 +174,13 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
         for i, (a, d) in enumerate(zip(cerita["adegan"], data)):
             n = round(d["lama"] * animasi.FPS)
             mulut = animasi.level_mulut(d["mp3"], n)
-            perender.adegan(a, latar.get(a.get("latar"), cadangan), n, mulut, d["kata"], ff.stdin.write)
+            sebelum = cerita["adegan"][i - 1].get("latar") if i > 0 else None
+            sesudah = cerita["adegan"][i + 1].get("latar") if i + 1 < len(cerita["adegan"]) else None
+            perender.adegan(a, latar.get(a.get("latar"), cadangan), n, mulut, d["kata"], ff.stdin.write, i,
+                            judul=cerita["judul"] if i == 0 else None,
+                            outro=(i == len(cerita["adegan"]) - 1),
+                            fade_in=(i > 0 and a.get("latar") != sebelum),
+                            fade_out=(sesudah is not None and a.get("latar") != sesudah))
             if (i + 1) % 5 == 0:
                 lapor(f"🎬 Adegan {i + 1}/{len(cerita['adegan'])} selesai")
     finally:
