@@ -23,6 +23,32 @@ except Exception as _e:  # noqa
     pipeline = story = None
     GAGAL_MUAT = "".join(_tb.format_exception_only(type(_e), _e)).strip()
 
+import sys
+from collections import deque
+
+LOG = deque(maxlen=120)  # catatan terakhir (bisa dilihat lewat /log di Telegram)
+
+
+class _Catat:
+    """Semua print & error juga disimpan ke memori supaya bisa dikirim lewat /log."""
+
+    def __init__(self, asli):
+        self.asli = asli
+
+    def write(self, teks):
+        self.asli.write(teks)
+        for baris in teks.splitlines():
+            if baris.strip():
+                LOG.append(f"{time.strftime('%H:%M:%S')} {baris[:300]}")
+
+    def flush(self):
+        self.asli.flush()
+
+
+sys.stdout = _Catat(sys.stdout)
+sys.stderr = _Catat(sys.stderr)
+threading.excepthook = lambda a: traceback.print_exception(a.exc_type, a.exc_value, a.exc_traceback)
+
 TG = f"https://api.telegram.org/bot{config.TELEGRAM_TOKEN}"
 SETELAN = config.DATA_DIR / "pengaturan.json"
 kunci_buat = threading.Lock()
@@ -83,6 +109,7 @@ def edit(pesan_id, teks, tombol=None):
 
 
 def lapor(teks):
+    print("LAPOR:", teks, flush=True)
     kirim(html.escape(teks))
 
 
@@ -145,6 +172,7 @@ PERINTAH = [
     ("tiktok", "📤 Akun & upload TikTok"),
     ("status", "📊 Status bot"),
     ("bantuan", "❓ Cara pakai"),
+    ("log", "🧾 Lihat catatan error"),
 ]
 
 
@@ -423,6 +451,9 @@ def tangani_teks(teks):
         tangani_teks(arg)
     elif cmd == "/status" or low == "📊 status":
         menu_status()
+    elif cmd == "/log":
+        isi = "\n".join(list(LOG)[-40:]) or "(belum ada catatan)"
+        kirim("🧾 <b>Log terakhir</b> (jam server UTC):\n<pre>" + html.escape(isi[-3600:]) + "</pre>")
     elif cmd in ("/bantuan", "/help") or low == "❓ bantuan":
         kirim(BANTUAN)
     else:
@@ -495,6 +526,7 @@ def main():
               f"<code>{html.escape(GAGAL_MUAT[:500])}</code>")
     offset = None
     konflik_dilapor = [False]
+    konflik_mulai = [0]
     while True:
         try:
             cek_jadwal()
@@ -519,11 +551,19 @@ def main():
                     kirim(f"❌ Error: {html.escape(repr(e)[:600])}")
             if not r.get("ok", True):
                 print("getUpdates:", r, flush=True)
-                if r.get("error_code") == 409 and not konflik_dilapor[0]:
-                    konflik_dilapor[0] = True
-                    kirim("⚠️ Ada 2 bot berjalan dengan token yang sama. Tunggu 1-2 menit "
-                          "(Railway sedang mematikan versi lama), atau hapus deployment/service lama.")
+                if r.get("error_code") == 409:
+                    if not konflik_mulai[0]:
+                        konflik_mulai[0] = time.time()
+                    elif time.time() - konflik_mulai[0] > 180 and not konflik_dilapor[0]:
+                        konflik_dilapor[0] = True
+                        kirim("🚨 <b>Ada bot lain yang TERUS berjalan dengan token ini</b> (sudah >3 menit).\n"
+                              "Pesanmu bisa diambil bot yang lain, jadi video tidak jadi.\n\n"
+                              "Cek di Railway: apakah ada <b>2 service/project</b> yang memakai "
+                              "TELEGRAM_TOKEN yang sama? Hapus/stop salah satunya. "
+                              "Atau buat token baru di @BotFather (/revoke) lalu pasang di Railway.")
                 time.sleep(3)
+            else:
+                konflik_mulai[0] = 0
         except Exception:
             traceback.print_exc()
             time.sleep(5)
