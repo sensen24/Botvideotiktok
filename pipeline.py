@@ -12,9 +12,16 @@ import animasi
 import config
 import karakter
 import media
-import musik_latar
-import sfx
 import story
+
+try:   # modul tambahan: kalau filenya belum di-upload, video tetap jadi (tanpa musik/efek suara)
+    import musik_latar
+except Exception:
+    musik_latar = None
+try:
+    import sfx
+except Exception:
+    sfx = None
 import video
 
 # Pengaman: kalau config.py di server masih versi lama, isi pengaturan baru dengan nilai bawaan
@@ -189,7 +196,8 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
 
     # 2b) Efek suara (whoosh pindah tempat, gedebuk jatuh, kaget, petir, hujan, pintu)
     try:
-        sfx.campur(suara_full, _kejadian_sfx(cerita, data))
+        if sfx:
+            sfx.campur(suara_full, _kejadian_sfx(cerita, data))
     except Exception as e:
         print("SFX gagal:", e, flush=True)
 
@@ -204,7 +212,7 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
     nama = f"{time.strftime('%Y%m%d_%H%M')}_{cerita['tema']}.mp4"
     out = hasil_dir / nama
     lagu = video._pilih_musik(cerita["tema"])   # musik milikmu di folder musik/ (kalau ada)
-    if not lagu and config.MUSIK_OTOMATIS:
+    if not lagu and config.MUSIK_OTOMATIS and musik_latar:
         try:
             lagu = musik_latar.buat(kerja / "musik.wav", sum(d["lama"] for d in data), cerita["tema"],
                               seed=int(time.time()))
