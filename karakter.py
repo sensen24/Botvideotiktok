@@ -105,12 +105,13 @@ KARAKTER = [
     {"nama": "Vampir China", "sifat": "mayat hidup (jiangshi) gendut berperut buncit, jubah pejabat Qing, jimat kuning di dahi, melompat dengan tangan lurus ke depan",
      "gemini": ("Iapetus", "mayat hidup, suara serak tercekik, menggeram pelan dan berat"),
      "suara": ("id-ID-ArdiNeural", "-22Hz", "-18%"), "bisa_utama": False,
-     "rupa": {"wajah": {"bentuk": "lebar", "mata": "kecil_merah", "alis": "tebal", "hidung": "bulat",
-                        "bibir": "#8A5A50", "mulut": 1.0,
-                        "ciri": ("tembem", "dagu_ganda", "kumis_tipis", "bibir_tebal", "retak")},
+     "rupa": {"wajah": {"bentuk": "bulat_besar", "mata": "realis_merah", "alis": "realis", "hidung": "realis",
+                        "realis": True, "mulut_realis": True,
+                        "ciri": ("dagu_ganda", "tahi_lalat_dagu")},
+              "besar": True, "lebar_badan": 124, "perut_lebar": 1.14, "lengan_tebal": 1.6, "jam_tangan": True,
               "kacamata": "kotak", "poni": True,
-              "kulit": "#CFB49C", "rambut": "topi_qing", "warna_rambut": "#141414", "hantu": "lompat",
-              "gendut": True, "perut": True, "lencana": True, "jimat": True, "tangan_lurus": True,
+              "kulit": "#D3A27F", "rambut": "topi_qing", "warna_rambut": "#141414", "hantu": "lompat",
+              "gendut": True, "perut": True, "lencana": True, "jimat": "samping", "tangan_lurus": True,
               "gaun": True, "taring": True, "baju": "#1F3B4D", "celana": "#1F3B4D", "sepatu": "#111111"}},
 ]
 
