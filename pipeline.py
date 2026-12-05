@@ -128,11 +128,13 @@ def _buat_latar(cerita, kerja, lapor):
         try:
             media.buat_gambar(prompt, media.seed_acak(), path)
             img = Image.open(path)
+            dari_ai = True
         except Exception as e:
             lapor(f"⚠️ Latar '{kode}' gagal dibuat AI, pakai latar sederhana. ({str(e)[:120]})")
             img = animasi.latar_cadangan(kode, cerita["tema"])
+            dari_ai = False
         latar[kode] = animasi.siapkan_latar(img, cerita["tema"])
-        latar[kode]["meta"] = {"luar": info.get("luar"), "langit": info.get("langit")}
+        latar[kode]["meta"] = {"luar": info.get("luar"), "langit": info.get("langit"), "ai": dari_ai}
     if not latar:
         latar["_"] = animasi.siapkan_latar(animasi.latar_cadangan("_", cerita["tema"]), cerita["tema"])
     return latar

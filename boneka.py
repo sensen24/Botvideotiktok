@@ -829,7 +829,7 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0):
             for sisi in (-1, 1):
                 p.elips(200 + sisi * (kx - 4), 286, 16, 22, kulit)
         if bentuk == "kotak":
-            p.kotak(200 - kx, 270 - ky, 200 + kx, 270 + ky, kulit, r=58)
+            p.kotak(200 - kx, 270 - ky, 200 + kx, 270 + ky, kulit, r=88)
         else:
             p.elips(200, 270, kx, ky, kulit)
     if r["rambut"] == "jilbab":
@@ -862,9 +862,24 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0):
         p.poli([(84, 262), (96, 196), (150, 160), (200, 152), (250, 160), (304, 196), (316, 262),
                 (280, 220), (200, 206), (120, 220)], rambut)
     elif gaya == "peci":
-        p.kotak(112, 140, 288, 200, rambut, r=10)
-    if r.get("helm"):
-        p.poli([(78, 250), (90, 180), (150, 140), (250, 140), (310, 180), (322, 250), (200, 226)], r["helm"])
+        # rambut tipis di pelipis supaya peci terlihat "dipakai", bukan kotak tempelan
+        p.poli([(86, 262), (90, 206), (118, 196), (112, 250)], "#1B1B1F", tebal=0)
+        p.poli([(314, 262), (310, 206), (282, 196), (288, 250)], "#1B1B1F", tebal=0)
+        peci = [(102, 214), (114, 150), (150, 138), (200, 134), (250, 138), (286, 150), (298, 214),
+                (250, 206), (200, 204), (150, 206)]
+        p.poli(peci, rambut, tebal=3)
+        _shade(img, p.k, "kotak", 102, 134, 298, 214, "silinder", 1.2)
+        p.garis([(130, 148), (200, 142), (270, 148)], "#3A3A40", 4)          # kilau beludru
+        p.garis([(108, 196), (200, 190), (292, 196)], "#2A2A30", 3)          # lipatan bawah
+    if r.get("helm"):  # helm ojol: kubah + garis + kaca depan
+        hw = r["helm"]
+        p.poli([(74, 258), (80, 196), (112, 150), (160, 124), (200, 120), (240, 124), (288, 150),
+                (320, 196), (326, 258), (300, 236), (200, 224), (100, 236)], hw)
+        _shade(img, p.k, "elips", 74, 110, 326, 330, "bola", 1.0)
+        p.garis([(200, 122), (200, 222)], "#F4F4F4", 9)
+        p.garis([(186, 124), (186, 222)], _gelap(hw, 0.7), 3)
+        p.poli([(96, 236), (200, 222), (304, 236), (300, 252), (200, 240), (100, 252)], "#1C2833", tebal=2)
+        p.garis([(120, 236), (190, 228)], "#5D6D7E", 3)                      # pantulan kaca
     if r.get("bando"):
         p.busur(96, 156, 304, 300, 200, 340, r["bando"], 12)
     if gaya == "topi_qing" and r.get("poni"):  # mirip foto: topi kecil di belakang, poni tebal menyamping
@@ -993,11 +1008,18 @@ def _lengan_dasar(nama, sisi, tinggi):
         else:
             p.garis([(c + 2, c + 110), (c + 8, c + 270)], "#6D4C41", 10)
     tb = r.get("lengan_tebal", 1.0)          # lengan lebih tebal untuk tokoh berbadan besar
-    lw, hr = 16 * tb, 17 * (1 + (tb - 1) * 0.6)
-    p.kotak(c - lw, c - 12, c + lw, c + 125, _gelap(baju, 0.85), r=lw)
-    _shade(img, kk, "kotak", c - lw, c - 12, c + lw, c + 125, "silinder")
-    p.elips(c, c + 132, hr, hr, r["kulit"])
-    _shade(img, kk, "elips", c - hr, c + 132 - hr, c + hr, c + 132 + hr, "bola", 0.8)
+    lw, hr = 22 * tb, 21 * (1 + (tb - 1) * 0.6)
+    # lengan bawah (kulit) lalu lengan baju yang sedikit melebar di ujung
+    p.kotak(c - lw * 0.74, c + 50, c + lw * 0.74, c + 124, r["kulit"], r=lw * 0.7)
+    _shade(img, kk, "kotak", c - lw * 0.74, c + 50, c + lw * 0.74, c + 124, "silinder")
+    p.poli([(c - lw, c - 14), (c + lw, c - 14), (c + lw * 1.12, c + 76), (c - lw * 1.12, c + 76)],
+           _gelap(baju, 0.9))
+    _shade(img, kk, "kotak", c - lw * 1.12, c - 14, c + lw * 1.12, c + 76, "silinder")
+    p.garis([(c - lw * 1.05, c + 70), (c + lw * 1.05, c + 70)], _gelap(baju, 0.65), 3)
+    # tangan: telapak + ibu jari
+    p.elips(c - hr * 0.62, c + 128, hr * 0.42, hr * 0.62, r["kulit"])
+    p.elips(c, c + 136, hr, hr * 1.1, r["kulit"])
+    _shade(img, kk, "elips", c - hr, c + 136 - hr * 1.1, c + hr, c + 136 + hr * 1.1, "bola", 0.8)
     if r.get("jam_tangan") and sisi == 1:     # jam tangan hitam di pergelangan
         p.kotak(c - lw - 1, c + 108, c + lw + 1, c + 122, "#151515", r=4, tebal=2)
         p.kotak(c - 7, c + 106, c + 7, c + 124, "#2A2A2A", r=3, garis="#555555", tebal=1.5)
@@ -1012,10 +1034,11 @@ def _kaki_dasar(nama, sisi, tinggi):
     U = 300
     img, p, kk = _kanvas_bagian(U, f)
     c = U / 2
-    p.kotak(c - 9, c - 6, c + 9, c + 116, _gelap(r["celana"], 0.6), r=8, tebal=0)
-    _shade(img, kk, "kotak", c - 9, c - 6, c + 9, c + 116, "silinder")
-    p.elips(c + sisi * 6, c + 120, 24, 12, r["sepatu"], tebal=3)
-    _shade(img, kk, "elips", c + sisi * 6 - 24, c + 108, c + sisi * 6 + 24, c + 132, "bola", 0.7)
+    p.kotak(c - 15, c - 6, c + 15, c + 112, _gelap(r["celana"], 0.8), r=12, tebal=2.5)
+    _shade(img, kk, "kotak", c - 15, c - 6, c + 15, c + 112, "silinder")
+    p.kotak(c - 16 + sisi * 6, c + 104, c + 20 + sisi * 12, c + 132, r["sepatu"], r=13, tebal=3)
+    p.garis([(c - 12 + sisi * 6, c + 126), (c + 16 + sisi * 12, c + 126)], "#F2F2F2", 3)  # sol
+    _shade(img, kk, "kotak", c - 16 + sisi * 6, c + 104, c + 20 + sisi * 12, c + 132, "bola", 0.7)
     return img.resize((max(1, round(U * f)), max(1, round(U * f))), Image.LANCZOS)
 
 
