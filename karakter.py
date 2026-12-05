@@ -52,15 +52,69 @@ KARAKTER = [
 
 _STATE = config.DATA_DIR / "giliran_karakter.json"
 
+# Pendongeng untuk cerita legenda (hanya suara, tidak tampil di layar)
+NARATOR = {"nama": "Narator", "sifat": "pendongeng", "narator": True,
+           "gemini": ("Charon", "pendongeng Indonesia yang hangat, dramatis, dan penuh penghayatan"),
+           "suara": ("id-ID-ArdiNeural", "-4Hz", "-6%"), "rupa": {}}
 
-def cari(nama):
+SEMENTARA = []   # tokoh khusus cerita legenda (dibuat AI, berlaku untuk 1 video)
+
+SUARA_GEMINI = {
+    "pria": ["Puck", "Charon", "Fenrir", "Orus", "Algenib", "Iapetus", "Umbriel", "Alnilam", "Schedar"],
+    "wanita": ["Kore", "Leda", "Aoede", "Zephyr", "Achernar", "Gacrux", "Sulafat", "Despina", "Laomedeia"],
+}
+RAMBUT = ("jabrik", "pendek", "panjang", "mangkok", "sanggul", "peci", "jilbab", "botak", "blangkon", "kunti")
+
+
+def daftarkan_sementara(daftar):
+    """Daftarkan tokoh buatan AI (untuk legenda). Nilai yang aneh diganti nilai aman."""
+    import boneka
+    import re as _re
+    SEMENTARA.clear()
+    warna = lambda v, d: v if isinstance(v, str) and _re.fullmatch(r"#[0-9a-fA-F]{6}", v.strip()) else d
+    for i, t in enumerate(daftar or []):
+        nama = str(t.get("nama") or "").strip()[:30]
+        if not nama or cari(nama, tanpa_sementara=True):
+            continue
+        r = t.get("rupa") or {}
+        jk = "wanita" if str(t.get("jenis_kelamin", "")).lower().startswith(("w", "p", "f")) and \
+             not str(t.get("jenis_kelamin", "")).lower().startswith("pria") else "pria"
+        voice = t.get("suara") if t.get("suara") in sum(SUARA_GEMINI.values(), []) else \
+            SUARA_GEMINI[jk][i % len(SUARA_GEMINI[jk])]
+        rupa = {
+            "kulit": warna(r.get("kulit"), KULIT),
+            "rambut": r.get("rambut") if r.get("rambut") in RAMBUT else ("panjang" if jk == "wanita" else "pendek"),
+            "warna_rambut": warna(r.get("warna_rambut"), "#1B1B1F"),
+            "baju": warna(r.get("baju"), "#8E5B3A"),
+            "celana": warna(r.get("celana"), "#5D4037"),
+            "sepatu": warna(r.get("sepatu"), "#3E2723"),
+        }
+        for flag in ("mahkota", "kumis", "gendut", "kecil", "besar", "tanduk", "taring", "tongkat", "gaun"):
+            if r.get(flag):
+                rupa[flag] = True
+        SEMENTARA.append({
+            "nama": nama, "sifat": str(t.get("sifat", ""))[:80],
+            "gemini": (voice, str(t.get("watak_suara") or t.get("sifat") or "tokoh legenda")[:120]),
+            "suara": ("id-ID-GadisNeural" if jk == "wanita" else "id-ID-ArdiNeural",
+                      "-15Hz" if rupa.get("besar") else "+0Hz", "+0%"),
+            "rupa": rupa,
+        })
+    # gambar tokoh lama di cache harus dibuang (nama bisa sama, rupa beda)
+    for fn in (boneka.badan, boneka._lengan_dasar, boneka._kaki_dasar, boneka._putar):
+        fn.cache_clear()
+
+
+def cari(nama, tanpa_sementara=False):
     nama = str(nama or "").lower().strip()
     if not nama:
         return None
-    for k in KARAKTER:
+    if nama in ("narator", "narrator", "pendongeng"):
+        return NARATOR
+    semua = KARAKTER + ([] if tanpa_sementara else SEMENTARA)
+    for k in semua:
         if nama == k["nama"].lower():
             return k
-    for k in KARAKTER:
+    for k in semua:
         if nama in k["nama"].lower() or k["nama"].lower().split()[-1] in nama:
             return k
     return None

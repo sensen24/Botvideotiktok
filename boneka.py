@@ -51,6 +51,10 @@ def _mata(p, ekspresi, kedip, kacamata):
     if kedip and ekspresi not in ("kaget",):
         for x in (kiri, kanan):
             p.garis([(x - 13, y), (x + 13, y)], tebal=5)
+    elif ekspresi == "pusing":
+        for x in (kiri, kanan):
+            p.garis([(x - 12, y - 12), (x + 12, y + 12)], tebal=5)
+            p.garis([(x - 12, y + 12), (x + 12, y - 12)], tebal=5)
     elif ekspresi == "senang":
         for x in (kiri, kanan):
             p.busur(x - 15, y - 10, x + 15, y + 14, 200, 340, tebal=5)
@@ -122,11 +126,6 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi):
         p.poli([(70, 330), (330, 330), (300, 500), (100, 500)], rambut)
     if r.get("tas"):
         p.kotak(200 - lebar - 16, 430, 200 + lebar + 16, 560, r["tas"], r=24)
-    if r.get("sapu"):
-        p.garis([(300, 360), (330, 690)], "#8D6E63", 9)
-        p.poli([(312, 640), (352, 640), (370, 700), (295, 700)], "#E6B85C")
-    if r.get("tongkat"):
-        p.garis([(306, 470), (318, 690)], "#6D4C41", 10)
 
     # --- kaki
     if pocong:
@@ -135,15 +134,13 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi):
         p.garis([(130, 480), (270, 480)], "#BDBDBD", 5)
     elif gaun:
         p.poli([(140, 410), (260, 410), (300, 660), (100, 660)], r["baju"])
-        for i, x in enumerate(range(104, 300, 28)):
-            p.poli([(x, 655), (x + 28, 655), (x + 14, 690 - (i % 2) * 14)], r["baju"], tebal=0)
+        if r.get("hantu"):  # ujung gaun compang-camping khusus hantu
+            for i, x in enumerate(range(104, 300, 28)):
+                p.poli([(x, 655), (x + 28, 655), (x + 14, 690 - (i % 2) * 14)], r["baju"], tebal=0)
+        else:
+            p.kotak(100, 640, 300, 668, _gelap(r["baju"], 0.85), r=10)
     else:
-        geser = (-14, 0, 14)[langkah]
-        for sisi, gs in ((-1, geser), (1, -geser)):
-            x = 200 + sisi * 26 + gs
-            p.kotak(x - 9, 560, x + 9, 676, _gelap(r["celana"], 0.6), r=8, tebal=0)
-            p.elips(x + sisi * 6, 680, 24, 12, r["sepatu"], tebal=3)
-        # celana pendek / rok
+        # celana pendek / rok (kaki digambar terpisah)
         p.kotak(200 - lebar + 10, 540, 200 + lebar - 10, 595, r["celana"], r=14)
 
     # --- badan
@@ -152,11 +149,6 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi):
                 r["baju"] if r["rambut"] != "botak" else kulit, r=46)
         if r["rambut"] != "botak" and not gaun:
             p.busur(200 - 46, 372, 200 + 46, 430, 0, 180, _gelap(r["baju"]), 6)  # kerah hoodie
-        # tangan
-        for sisi in (-1, 1):
-            x = 200 + sisi * (lebar + 4)
-            p.kotak(x - 16, 420, x + 16, 545, _gelap(r["baju"] if r["rambut"] != "botak" else kulit, 0.85), r=16)
-            p.elips(x, 552, 17, 17, kulit)
 
     # --- kepala
     kr = 118
@@ -198,11 +190,28 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi):
         p.poli([(78, 250), (90, 180), (150, 140), (250, 140), (310, 180), (322, 250), (200, 226)], r["helm"])
     if r.get("bando"):
         p.busur(96, 156, 304, 300, 200, 340, r["bando"], 12)
+    if gaya == "blangkon":  # penutup kepala Jawa
+        p.poli([(84, 250), (92, 190), (140, 150), (200, 140), (260, 150), (308, 190), (316, 250),
+                (200, 232)], rambut)
+        p.garis([(110, 200), (290, 200)], "#C9A227", 5)
+        p.garis([(130, 172), (270, 172)], "#C9A227", 4)
+        p.elips(296, 236, 22, 18, rambut)
+    if r.get("tanduk"):
+        for sisi in (-1, 1):
+            p.poli([(200 + sisi * 70, 170), (200 + sisi * 112, 70), (200 + sisi * 104, 178)], "#F2E6C9")
+    if r.get("mahkota"):
+        p.poli([(120, 166), (120, 96), (150, 128), (175, 82), (200, 120), (225, 82), (250, 128),
+                (280, 96), (280, 166)], "#F4C430")
+        for x in (150, 200, 250):
+            p.elips(x, 148, 9, 9, "#D63031", tebal=2)
 
     _mata(p, ekspresi, kedip, r.get("kacamata"))
     if r.get("kumis"):
         p.poli([(160, 318), (200, 308), (240, 318), (230, 332), (200, 322), (170, 332)], GARIS, tebal=0)
     _mulut(p, ekspresi, buka)
+    if r.get("taring"):
+        for x in (178, 222):
+            p.poli([(x - 9, 344), (x + 9, 344), (x, 372)], "#FFFFFF", tebal=2)
     if ekspresi == "takut":  # keringat
         p.poli([(300, 220), (290, 248), (300, 258), (310, 248)], "#7FD3FF", tebal=2)
     if gaya != "jilbab" and not pocong and ekspresi in ("senang", "malu"):
@@ -212,17 +221,103 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi):
     return img.resize((max(1, round(W * f)), int(tinggi)), Image.LANCZOS)
 
 
-@lru_cache(maxsize=70)
-def sprite(nama, ekspresi="normal", buka=0, kedip=False, langkah=1, tinggi=H):
-    """Sprite RGBA karakter, digambar langsung di ukuran 'tinggi' piksel (tetap tajam)."""
-    return _gambar(nama, ekspresi, buka, kedip, langkah, int(tinggi))
+# ================================================================ BAGIAN TUBUH BERGERAK
+def _info(nama):
+    k = karakter.cari(nama) or karakter.KARAKTER[0]
+    r = k["rupa"]
+    lebar = 92 if r.get("gendut") else 72
+    return k, r, lebar
 
 
-@lru_cache(maxsize=30)
-def sprite_transparan(nama, ekspresi, buka, kedip, langkah, tinggi):
-    sp = sprite(nama, ekspresi, buka, kedip, langkah, tinggi).copy()
-    sp.putalpha(sp.getchannel("A").point(lambda v: int(v * 0.88)))
-    return sp
+def punya_kaki(nama):
+    r = _info(nama)[1]
+    return not (r.get("pocong") or r.get("gaun"))
 
 
-EKSPRESI = ("normal", "senang", "takut", "kaget", "marah", "sedih")
+def punya_lengan(nama):
+    return not _info(nama)[1].get("pocong")
+
+
+@lru_cache(maxsize=60)
+def badan(nama, ekspresi, buka, kedip, tinggi):
+    """Kepala + badan (tanpa lengan & kaki)."""
+    return _gambar(nama, ekspresi, buka, kedip, 1, int(tinggi))
+
+
+def _kanvas_bagian(ukuran_unit, f):
+    kk = f * (S if f <= 1 else 2)
+    img = Image.new("RGBA", (int(ukuran_unit * kk), int(ukuran_unit * kk)), (0, 0, 0, 0))
+    return img, Pena(ImageDraw.Draw(img), kk), kk
+
+
+@lru_cache(maxsize=40)
+def _lengan_dasar(nama, sisi, tinggi):
+    """Lengan menggantung ke bawah, titik putar (bahu) di tengah gambar."""
+    k, r, lebar = _info(nama)
+    f = tinggi / H
+    U = 620                        # kanvas persegi (unit), bahu di (310, 310)
+    img, p, kk = _kanvas_bagian(U, f)
+    c = U / 2
+    baju = r["baju"] if r["rambut"] != "botak" else r["kulit"]
+    if sisi == 1 and (r.get("sapu") or r.get("tongkat")):   # benda dipegang tangan kanan
+        if r.get("sapu"):
+            p.garis([(c + 4, c + 70), (c + 10, c + 280)], "#8D6E63", 9)
+            p.poli([(c - 18, c + 262), (c + 34, c + 262), (c + 52, c + 300), (c - 34, c + 300)], "#E6B85C")
+        else:
+            p.garis([(c + 2, c + 110), (c + 8, c + 270)], "#6D4C41", 10)
+    p.kotak(c - 16, c - 12, c + 16, c + 125, _gelap(baju, 0.85), r=16)
+    p.elips(c, c + 132, 17, 17, r["kulit"])
+    return img.resize((max(1, round(U * f)), max(1, round(U * f))), Image.LANCZOS)
+
+
+@lru_cache(maxsize=40)
+def _kaki_dasar(nama, sisi, tinggi):
+    """Kaki lurus ke bawah, titik putar (pinggul) di tengah gambar."""
+    k, r, lebar = _info(nama)
+    f = tinggi / H
+    U = 300
+    img, p, kk = _kanvas_bagian(U, f)
+    c = U / 2
+    p.kotak(c - 9, c - 6, c + 9, c + 116, _gelap(r["celana"], 0.6), r=8, tebal=0)
+    p.elips(c + sisi * 6, c + 120, 24, 12, r["sepatu"], tebal=3)
+    return img.resize((max(1, round(U * f)), max(1, round(U * f))), Image.LANCZOS)
+
+
+@lru_cache(maxsize=400)
+def _putar(jenis, nama, sisi, tinggi, sudut):
+    dasar = (_lengan_dasar if jenis == "lengan" else _kaki_dasar)(nama, sisi, tinggi)
+    if sudut == 0:
+        return dasar
+    return dasar.rotate(sudut, resample=Image.BICUBIC)
+
+
+def tokoh(nama, ekspresi="normal", buka=0, kedip=False, tinggi=H, pose=None):
+    """Gambar tokoh lengkap dengan pose.
+    pose: dict sudut derajat {'lk','lr','kk','kr'} (lengan kiri/kanan, kaki kiri/kanan).
+    Lengan: 0 = menggantung, 90 = lurus ke samping, 160 = ke atas.
+    Kaki: positif = ayun ke kanan layar.
+    Hasil: (gambar RGBA, x_kaki, y_kaki) - posisi telapak kaki di dalam gambar."""
+    pose = pose or {}
+    tinggi = int(tinggi)
+    f = tinggi / H
+    _, r, lebar = _info(nama)
+    pad = int(260 * f)                      # ruang tambahan kiri/kanan/atas untuk lengan terangkat
+    b = badan(nama, ekspresi, buka, kedip, tinggi)
+    img = Image.new("RGBA", (b.width + 2 * pad, b.height + pad), (0, 0, 0, 0))
+
+    def tempel(sp, ux, uy):           # tempel sprite yang titik putarnya di tengah ke titik (unit)
+        img.alpha_composite(sp, (int(pad + ux * f - sp.width / 2), int(pad + uy * f - sp.height / 2)))
+
+    q = lambda v: int(round(v / 3.0) * 3)  # bulatkan sudut supaya cache efektif
+    if punya_kaki(nama):
+        tempel(_putar("kaki", nama, -1, tinggi, q(pose.get("kk", 0))), 200 - 26, 560)
+        tempel(_putar("kaki", nama, 1, tinggi, q(pose.get("kr", 0))), 200 + 26, 560)
+    img.alpha_composite(b, (pad, pad))
+    if punya_lengan(nama):
+        bahu = lebar + 4
+        tempel(_putar("lengan", nama, -1, tinggi, -q(pose.get("lk", 0))), 200 - bahu, 420)
+        tempel(_putar("lengan", nama, 1, tinggi, q(pose.get("lr", 0))), 200 + bahu, 420)
+    return img, pad + int(200 * f), pad + int(690 * f)
+
+
+EKSPRESI = ("normal", "senang", "takut", "kaget", "marah", "sedih", "pusing")

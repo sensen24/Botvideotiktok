@@ -11,9 +11,17 @@ import requests
 
 import config
 import karakter
-import pipeline
-import story
 import tiktok
+
+# Modul berat dimuat dengan aman: kalau ada file hilang/rusak, menu tetap jalan & error dilaporkan
+try:
+    import pipeline
+    import story
+    GAGAL_MUAT = None
+except Exception as _e:  # noqa
+    import traceback as _tb
+    pipeline = story = None
+    GAGAL_MUAT = "".join(_tb.format_exception_only(type(_e), _e)).strip()
 
 TG = f"https://api.telegram.org/bot{config.TELEGRAM_TOKEN}"
 SETELAN = config.DATA_DIR / "pengaturan.json"
@@ -165,7 +173,7 @@ def tombol_tema():
 
 def tombol_legenda():
     baris = []
-    for i, ide in enumerate(story.IDE["legenda"]):
+    for i, ide in enumerate(story.IDE["legenda"] if story else []):
         nama = ide.split(" - ")[0].split(" (")[0]
         baris.append([{"text": f"📜 {nama}", "callback_data": f"k:legenda:{i}"}])
     baris.append([{"text": "🎲 Legenda acak", "callback_data": "k:legenda:acak"}])
@@ -269,6 +277,10 @@ BANTUAN = ("❓ <b>Cara pakai</b>\n\n"
 
 # ================================================================ PROSES
 def proses(tema=None, tokoh=None, dari_jadwal=False):
+    if GAGAL_MUAT:
+        kirim("❌ Bot belum bisa bikin video karena ada file yang hilang/rusak di GitHub:\n"
+              f"<code>{html.escape(GAGAL_MUAT[:500])}</code>\n\nUpload ulang semua file terbaru.")
+        return
     if not kunci_buat.acquire(blocking=False):
         kirim("⏳ Masih ada video yang sedang dibuat, tunggu selesai dulu ya.")
         return
@@ -424,7 +436,7 @@ def tangani_tombol(cq):
         _, tema, tokoh = data.split(":", 2)
         tema = None if tema == "acak" else tema
         tokoh = None if tokoh == "acak" else tokoh
-        if tema == "legenda" and tokoh and tokoh.isdigit():
+        if tema == "legenda" and tokoh and tokoh.isdigit() and story:
             tokoh = story.IDE["legenda"][int(tokoh) % len(story.IDE["legenda"])]
         edit(pid, f"✅ Siap! {TEMA_NAMA.get(tema, '🎲 Tema acak')} · "
                   f"tokoh: <b>{html.escape(tokoh or 'giliran')}</b>")
@@ -463,7 +475,10 @@ def main():
     print("Bot jalan...")
     api("deleteWebhook")
     pasang_menu()
-    kirim("✅ <b>Bot video kartun aktif (v2 animasi).</b>\nTekan tombol di bawah 👇", keyboard_bawah=True)
+    kirim("✅ <b>Bot video kartun aktif (v3 legenda).</b>\nTekan tombol di bawah 👇", keyboard_bawah=True)
+    if GAGAL_MUAT:
+        kirim("⚠️ Ada file yang hilang/rusak, bot belum bisa bikin video:\n"
+              f"<code>{html.escape(GAGAL_MUAT[:500])}</code>")
     offset = None
     konflik_dilapor = [False]
     while True:
