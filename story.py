@@ -326,37 +326,51 @@ def _daftar_model():
 
 
 def _tanya_gemini(prompt, lapor=print):
-    """Coba model pilihan dulu. Kalau sibuk (503/429/500) atau tidak ada (404),
-    tunggu sebentar lalu pindah ke model Gemini lain."""
+    """Coba model pilihan dulu. Kalau sibuk (503/429/500), kelamaan (timeout) atau tidak ada (404),
+    pindah ke model Gemini lain. Selalu melapor supaya tidak terlihat 'diam'."""
     global _model_aktif
-    body = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"responseMimeType": "application/json", "temperature": 1.0},
-    }
+    dasar = {"responseMimeType": "application/json", "temperature": 1.0}
     antrian = [m for m in (_model_aktif, config.GEMINI_MODEL) if m]
-    sudah_cari, terakhir = False, ""
+    sudah_cari, terakhir, mulai = False, "", time.time()
     while antrian:
         model = antrian.pop(0)
+        hemat_pikir = True   # minta AI "berpikir sebentar" saja supaya cepat (kalau modelnya mendukung)
         for coba in range(3):
-            r = requests.post(f"{BASE}/models/{model}:generateContent", json=body, timeout=120,
-                              headers={"x-goog-api-key": config.GEMINI_API_KEY})
+            cfg = dict(dasar)
+            if hemat_pikir:
+                cfg["thinkingConfig"] = {"thinkingLevel": "low"}
+            body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": cfg}
+            try:
+                r = requests.post(f"{BASE}/models/{model}:generateContent", json=body, timeout=200,
+                                  headers={"x-goog-api-key": config.GEMINI_API_KEY})
+            except requests.exceptions.RequestException as e:
+                terakhir = f"{model}: {type(e).__name__}"
+                lapor(f"⏳ Gemini ({model}) terlalu lama menjawab, mencoba lagi... ({coba + 1}/3)")
+                continue
+            if r.status_code == 400 and hemat_pikir and "think" in r.text.lower():
+                hemat_pikir = False      # model ini tidak kenal pengaturan itu -> ulang tanpa
+                continue
             if r.status_code == 200:
                 _model_aktif = model
                 bagian = r.json()["candidates"][0]["content"]["parts"]
+                print(f"Naskah selesai dalam {time.time() - mulai:.0f} detik ({model})", flush=True)
                 return "".join(p.get("text", "") for p in bagian if not p.get("thought"))
             terakhir = f"{model}: {r.status_code} {r.text[:200]}"
             print("Gemini gagal ->", terakhir, flush=True)
             if r.status_code in (429, 500, 503):
                 lapor(f"⏳ Gemini ({model}) sibuk, mencoba lagi... ({coba + 1}/3)")
-            if r.status_code in (429, 500, 503) and coba < 2:
-                time.sleep(10 * (coba + 1))  # server sibuk, tunggu lalu coba lagi
-                continue
+                if coba < 2:
+                    time.sleep(10 * (coba + 1))
+                    continue
             break
-        if r.status_code in (400, 401, 403):
+        if terakhir and any(f": {c} " in terakhir for c in ("401", "403")):
             raise RuntimeError(f"API key Gemini bermasalah: {terakhir}")
         if not sudah_cari:
             sudah_cari = True
-            antrian += [m for m in _daftar_model() if m != model and m not in antrian][:5]
+            try:
+                antrian += [m for m in _daftar_model() if m != model and m not in antrian][:5]
+            except Exception:
+                pass
     raise RuntimeError(f"Semua model Gemini sedang sibuk, coba lagi nanti. ({terakhir})")
 
 

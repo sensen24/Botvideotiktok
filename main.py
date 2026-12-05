@@ -257,7 +257,8 @@ def menu_tiktok(pesan_id=None):
 
 def menu_status():
     s = setelan()
-    sibuk = "⏳ sedang membuat video" if kunci_buat.locked() else "✅ siap"
+    sibuk = (f"⏳ sedang membuat video (mulai {s.get('sedang_proses') or '?'})"
+             if kunci_buat.locked() else "✅ siap")
     kirim("📊 <b>Status</b>\n\n"
           f"Bot: <b>{sibuk}</b>\n"
           f"Jadwal: {', '.join(s['jadwal'])} ({'aktif' if s['jadwal_aktif'] else 'mati'})\n"
@@ -287,6 +288,7 @@ def proses(tema=None, tokoh=None, dari_jadwal=False):
         kirim("⏳ Masih ada video yang sedang dibuat, tunggu selesai dulu ya.")
         return
     try:
+        simpan(sedang_proses=datetime.now(ZoneInfo(config.ZONA_WAKTU)).strftime("%H:%M"))
         label = TEMA_NAMA.get(tema, "🎲 tema acak")
         kirim(f"🎬 Mulai bikin video <b>{label}</b>"
               f"{' · ' + html.escape(tokoh) if tokoh else ''}"
@@ -304,6 +306,7 @@ def proses(tema=None, tokoh=None, dari_jadwal=False):
         traceback.print_exc()
         kirim(f"❌ Gagal: {html.escape(str(e)[:800])}")
     finally:
+        simpan(sedang_proses="")
         kunci_buat.release()
 
 
@@ -482,6 +485,11 @@ def main():
     api("deleteWebhook")
     pasang_menu()
     kirim("✅ <b>Bot video kartun aktif (v3 legenda).</b>\nTekan tombol di bawah 👇", keyboard_bawah=True)
+    terhenti = setelan().get("sedang_proses")
+    if terhenti:
+        simpan(sedang_proses="")
+        kirim(f"⚠️ Video yang mulai dibuat jam {terhenti} <b>terhenti</b> karena bot di-restart "
+              "(biasanya karena ada file baru di-upload ke GitHub). Silakan buat ulang 👇")
     if GAGAL_MUAT:
         kirim("⚠️ Ada file yang hilang/rusak, bot belum bisa bikin video:\n"
               f"<code>{html.escape(GAGAL_MUAT[:500])}</code>")
