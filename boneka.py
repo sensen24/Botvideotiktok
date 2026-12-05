@@ -137,9 +137,10 @@ def _mata_normal(p, x, y, lx, gaya, sisi):
         p.elips(x + lx * 0.6, y + 3, 7, 7, nyala, tebal=0)
         p.elips(x + lx * 0.6, y + 3, 3, 3, "#FFFFFF", tebal=0)
     elif gaya in ("realis", "realis_merah"):  # mata sipit semi-realistis (iris tertutup kelopak)
-        iris = "#3E2418" if gaya == "realis" else "#4E1212"
+        wp = getattr(p, "w", None) or {}
+        iris = wp.get("iris", "#3E2418") if gaya == "realis" else "#4E1212"
         kulit_gelap = "#9C6B52"
-        rx, ry = 18, 4.6                                     # celah mata tipis = sipit
+        rx, ry = 18, getattr(p, "bukaan", None) or wp.get("bukaan", 4.6)   # 4.6 = sipit, 7 = besar
         cx, cy = x + lx * 0.6 - sisi * 1.5, y + 4
         # bagian putih + iris digambar di lapisan sendiri lalu dipotong bentuk mata (iris tertutup kelopak)
         k = p.k
@@ -181,7 +182,13 @@ def _mata_normal(p, x, y, lx, gaya, sisi):
         p.garis([(x + px, y + 4 + py) for px, py in pts[:25]], "#1C1210", 4.5)
         p.garis([(x + px, y + 4 + py) for px, py in pts[25:]], "#B07A60", 1.6)
         p.busur(x - 20, y - 12, x + 20, y + 4, 205, 335, kulit_gelap, 2.5)          # lipatan kelopak
-        p.busur(x - 17, y + 5, x + 17, y + 17, 30, 150, "#B07A60", 2)              # kantung mata
+        if ry < 6:
+            p.busur(x - 17, y + 5, x + 17, y + 17, 30, 150, "#B07A60", 2)          # kantung mata
+        if wp.get("bulu_mata"):                                                   # bulu mata lentik
+            for i in range(3):
+                ax = x + sisi * (8 + i * 5)
+                ay = y + 4 - ry * (0.9 - i * 0.25)
+                p.garis([(ax, ay), (ax + sisi * 6, ay - 6)], "#1C1210", 2.4)
     elif gaya in ("kecil", "kecil_merah"):  # mata sipit berkelopak tebal (mirip foto)
         pupil = "#8E1B1B" if gaya == "kecil_merah" else GARIS
         p.elips(x, y + 3, 15, 8, "#FFFFFF", tebal=2)
@@ -207,6 +214,13 @@ def _mata_normal(p, x, y, lx, gaya, sisi):
 
 
 def _alis(p, gaya, kiri, kanan, y):
+    if gaya == "realis_tipis":  # alis rapi tipis bertekstur halus
+        for x, sisi in ((kiri, -1), (kanan, 1)):
+            for i in range(13):
+                ux = x - sisi * 20 + sisi * i * 3.2
+                uy = y - 34 - math.sin(i / 12 * math.pi) * 5
+                p.garis([(ux, uy + 2), (ux + sisi * 4, uy - 2)], "#2A1C16", 2.2)
+        return
     if gaya == "realis":  # alis tebal bertekstur helai
         for x, sisi in ((kiri, -1), (kanan, 1)):
             for i in range(16):
@@ -232,9 +246,23 @@ def _alis(p, gaya, kiri, kanan, y):
 
 def _mata(p, ekspresi, kedip, kacamata, lirik=0, w=None):
     w = w or {}
+    p.w, p.bukaan = w, None
     kiri, kanan, y = 158, 242, 282
     lx = lirik * 6   # pupil bergeser ke arah yang dilihat
-    if kedip == 1 and ekspresi in ("normal", "marah", "sedih"):   # setengah kedip
+    realis = str(w.get("mata", "")).startswith("realis")
+    if realis and not (kedip == 2 or (kedip and ekspresi != "kaget")) and ekspresi != "pusing":
+        dasar = w.get("bukaan", 4.6)
+        kali = {"kaget": 1.9, "takut": 1.55, "senang": 0.6, "sedih": 0.85, "marah": 0.8}.get(ekspresi, 1.0)
+        if kedip == 1:
+            kali = 0.45
+        p.bukaan = max(1.6, min(10.5, dasar * kali))
+        for x, sisi in ((kiri, -1), (kanan, 1)):
+            _mata_normal(p, x, y, lx, w["mata"], sisi)
+        p.bukaan = None
+    elif realis and kedip and ekspresi != "kaget":   # mata terpejam realistis
+        for x in (kiri, kanan):
+            p.busur(x - 18, y - 2, x + 18, y + 12, 20, 160, "#1C1210", 3.5)
+    elif kedip == 1 and ekspresi in ("normal", "marah", "sedih"):   # setengah kedip
         for x in (kiri, kanan):
             p.elips(x + lx * 0.5, y + 3, 11, 5, GARIS, tebal=0)
     elif kedip and ekspresi not in ("kaget",):
@@ -360,7 +388,13 @@ def _hidung_ciri(p, w, kulit, ekspresi):
     """Hidung dan ciri wajah khas (keriput, tahi lalat, bintik, jenggot, kantung mata)."""
     gelap = _gelap(kulit, 0.78)
     h = w.get("hidung", "tidak")
-    if w.get("realis"):  # kontur wajah: bayangan rahang, lipatan pipi, sorot pipi
+    if w.get("realis") == "halus":  # wajah muda: bayangan lembut tanpa lipatan
+        _elips_tembus(p.img, p.k, 86, 310, 150, 400, (90, 50, 35, 45), blur=16 * p.k)
+        _elips_tembus(p.img, p.k, 250, 310, 314, 400, (90, 50, 35, 45), blur=16 * p.k)
+        _elips_tembus(p.img, p.k, 118, 284, 172, 316, (255, 232, 214, 80), blur=8 * p.k)
+        _elips_tembus(p.img, p.k, 228, 284, 282, 316, (255, 232, 214, 60), blur=8 * p.k)
+        _elips_tembus(p.img, p.k, 176, 360, 224, 384, (90, 50, 35, 40), blur=6 * p.k)   # bayangan dagu
+    elif w.get("realis"):  # kontur wajah: bayangan rahang, lipatan pipi, sorot pipi
         _elips_tembus(p.img, p.k, 84, 300, 150, 400, (90, 50, 35, 70), blur=14 * p.k)
         _elips_tembus(p.img, p.k, 250, 300, 316, 400, (90, 50, 35, 70), blur=14 * p.k)
         _elips_tembus(p.img, p.k, 120, 286, 170, 316, (255, 230, 210, 70), blur=8 * p.k)
@@ -439,6 +473,61 @@ def _hidung_ciri(p, w, kulit, ekspresi):
 
 
 # ---------------------------------------------------------------- tubuh
+def _tabung(p, titik, isi, tebal, garis="#4A0E10"):
+    """Organ berbentuk selang (usus, kerongkongan): garis tepi gelap + isi + kilau."""
+    p.garis(titik, garis, tebal + 5)
+    p.garis(titik, isi, tebal)
+    p.garis([(x - tebal * 0.18, y - tebal * 0.22) for x, y in titik], "#F3B3AE", max(2, tebal * 0.22))
+
+
+def _jeroan(img, p):
+    """Jantung, paru-paru, hati, dan usus yang menjuntai di bawah kepala kuyang (gaya kartun 2.5D)."""
+    k = p.k
+    cahaya = Image.new("RGBA", img.size, (0, 0, 0, 0))   # pendar merah samar di belakang organ
+    pc = Pena(ImageDraw.Draw(cahaya), k)
+    pc.elips(200, 520, 120, 190, (200, 20, 20, 120), tebal=0)
+    img.alpha_composite(cahaya.filter(ImageFilter.GaussianBlur(26 * k)))
+    # kerongkongan & tenggorokan
+    for x0 in (186, 214):
+        _tabung(p, [(x0, 372), (x0 - 2, 410), (x0 + 1, 448)], "#C25A60", 14)
+    for y in range(388, 446, 10):                         # cincin tulang rawan tenggorokan
+        p.garis([(178, y), (194, y + 1)], "#E9A3A0", 2.5)
+    # paru-paru kiri & kanan
+    for cx, sisi in ((160, -1), (240, 1)):
+        p.poli([(cx - 30 * sisi, 436), (cx + 6 * sisi, 430), (cx + 34 * sisi, 470), (cx + 30 * sisi, 520),
+                (cx - 4 * sisi, 540), (cx - 30 * sisi, 512)], "#D9727C", garis="#6E1C24", tebal=3)
+        _shade(img, k, "elips", cx - 34, 430, cx + 34, 540, "bola", 0.9)
+        for j in range(3):                                 # urat paru
+            p.garis([(cx - 10 * sisi, 446 + j * 4), (cx + 8 * sisi, 476 + j * 14)], "#A8404C", 2)
+    # jantung (merah tua, berurat)
+    p.garis([(204, 448), (210, 462)], "#7A1418", 14)       # pembuluh besar (aorta)
+    p.garis([(214, 446), (226, 432)], "#3D4E8C", 9)        # pembuluh vena kebiruan
+    p.poli([(178, 470), (200, 458), (226, 466), (234, 492), (214, 528), (200, 540), (184, 520), (174, 494)],
+           "#9E1B22", garis="#3E0609", tebal=3)
+    _shade(img, k, "elips", 172, 456, 236, 542, "bola", 1.2)
+    p.garis([(190, 476), (198, 500), (206, 522)], "#5E0D12", 3)
+    p.garis([(214, 474), (220, 496)], "#3D4E8C", 2.5)
+    p.elips(192, 478, 6, 4, "#E46A6E", tebal=0)            # kilau basah
+    # hati (cokelat kemerahan)
+    p.poli([(150, 540), (210, 534), (256, 546), (246, 574), (200, 584), (156, 570)], "#7A2526",
+           garis="#2E0A0B", tebal=3)
+    _shade(img, k, "elips", 150, 532, 256, 586, "bola", 1.0)
+    # usus melingkar-lingkar menjuntai
+    usus = []
+    for i in range(46):
+        t = i / 45
+        usus.append((200 + math.sin(t * math.pi * 5.2) * (34 - t * 12) + math.sin(t * 13) * 4,
+                     578 + t * 104))
+    _tabung(p, usus, "#E3938C", 15, "#5A1416")
+    _tabung(p, [(176, 580), (160, 612), (172, 646), (158, 676)], "#D88078", 11, "#5A1416")
+    _tabung(p, [(228, 580), (246, 616), (232, 650), (244, 670)], "#D88078", 11, "#5A1416")
+    # tetesan darah
+    for x, panjang in ((172, 30), (206, 44), (238, 24), (192, 18)):
+        y0 = 684 if x != 192 else 560
+        p.garis([(x, y0 - 10), (x, y0 + panjang * 0.5)], "#8E0C10", 4)
+        p.elips(x, y0 + panjang * 0.5 + 4, 4, 6, "#A50F14", tebal=0)
+
+
 def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0):
     k = karakter.cari(nama) or karakter.KARAKTER[0]
     r = k["rupa"]
@@ -452,14 +541,8 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0):
 
     terbang = r.get("kepala_terbang") or r.get("bola_api")
     # --- di belakang badan
-    if r.get("kepala_terbang"):  # ekor cahaya merah yang menjuntai (kuyang/leak) - tanpa gore
-        lap = Image.new("RGBA", img.size, (0, 0, 0, 0))
-        pl = Pena(ImageDraw.Draw(lap), p.k)
-        pl.poli([(140, 380), (260, 380), (232, 540), (200, 690), (168, 540)], (220, 30, 25, 210), tebal=0)
-        for dx in (-34, -12, 12, 34):
-            pl.garis([(200 + dx, 390), (200 + dx * 1.5, 500), (200 + dx * 0.5, 640)], (255, 110, 70, 230), 7)
-        lap = lap.filter(ImageFilter.GaussianBlur(10 * p.k))
-        img.alpha_composite(lap)
+    if r.get("kepala_terbang"):  # kuyang/leak: kepala terbang dengan jantung & jeroan menjuntai
+        _jeroan(img, p)
     if r.get("bola_api"):  # lidah api di sekeliling kepala
         lap = Image.new("RGBA", img.size, (0, 0, 0, 0))
         pl = Pena(ImageDraw.Draw(lap), p.k)

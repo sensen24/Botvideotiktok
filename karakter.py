@@ -175,6 +175,8 @@ def daftarkan_sementara(daftar):
                       "-15Hz" if rupa.get("besar") else "+0Hz", "+0%"),
             "rupa": rupa,
         })
+    for i, k in enumerate(SEMENTARA):
+        jadikan_realis(k, i)
     # gambar tokoh lama di cache harus dibuang (nama bisa sama, rupa beda)
     for fn in (boneka.badan, boneka._lengan_dasar, boneka._kaki_dasar, boneka._putar):
         fn.cache_clear()
@@ -189,6 +191,9 @@ def cari(nama, tanpa_sementara=False):
     semua = KARAKTER + ([] if tanpa_sementara else SEMENTARA)
     for k in semua:
         if nama == k["nama"].lower():
+            return k
+    for k in semua:   # nama lama tokoh yang sudah diganti pengguna tetap dikenali
+        if k.get("nama_asli") and nama == k["nama_asli"].lower():
             return k
     for k in semua:
         if nama in k["nama"].lower() or k["nama"].lower().split()[-1] in nama:
@@ -211,3 +216,39 @@ def pilih_utama(nama=None):
 
 def daftar_teks():
     return "\n".join(f"{n+1}. {k['nama']} — {k['sifat']}" for n, k in enumerate(KARAKTER))
+
+
+# ================================================================ GAYA REALISTIS
+BUKAAN = {"besar": 7.2, "bulu": 6.6, "sayu": 4.2, "tajam": 5.0, "sipit": 3.4, "titik": 5.6,
+          "nakal": 5.4, "kecil": 4.8, "kosong": 6.0}
+IRIS = ("#3E2418", "#4A2E1E", "#2E1C14", "#5A3A24", "#3A2A20")
+
+
+def jadikan_realis(k, i=0):
+    """Ubah wajah kartun tokoh manusia jadi semi-realistis (mata beriris, alis helai, hidung & bibir asli),
+    tapi tetap mempertahankan ciri khas masing-masing (bentuk muka, kacamata, tahi lalat, kumis, dll)."""
+    r = k["rupa"]
+    w = r.setdefault("wajah", {})
+    if r.get("hantu") or w.get("mulut_seram") or str(w.get("mata", "")).startswith(("seram", "realis", "melotot")):
+        return
+    mata = w.get("mata", "titik")
+    w["bukaan"] = BUKAAN.get(mata, 5.4)
+    w["bulu_mata"] = mata == "bulu" or w.get("bulu_mata", False)
+    w["iris"] = IRIS[i % len(IRIS)]
+    w["mata"] = "realis"
+    w["alis"] = "realis" if w.get("alis") in ("tebal", "menyatu") else "realis_tipis"
+    w["hidung"] = "realis"
+    w["mulut_realis"] = True
+    muda = r.get("kecil") or any(x in k.get("sifat", "") for x in ("remaja", "anak", "tahun"))
+    w["realis"] = "halus" if muda else True
+
+
+def terapkan_realis():
+    import config
+    if not getattr(config, "GAYA_REALIS", True):
+        return
+    for i, k in enumerate(KARAKTER):
+        jadikan_realis(k, i)
+
+
+terapkan_realis()

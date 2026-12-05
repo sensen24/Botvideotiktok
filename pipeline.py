@@ -11,6 +11,10 @@ from PIL import Image
 import animasi
 import config
 import karakter
+try:
+    import kreasi  # karakter buatan, nama baru, tema sendiri
+except Exception as _e:
+    print('kreasi tidak dimuat:', _e)
 import media
 import story
 

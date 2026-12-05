@@ -409,7 +409,7 @@ def _daftar_model():
     return utama + lite
 
 
-def _tanya_gemini(prompt, lapor=print):
+def _tanya_gemini(prompt, lapor=print, gambar=None):
     """Coba model pilihan dulu. Kalau sibuk (503/429/500), kelamaan (timeout) atau tidak ada (404),
     pindah ke model Gemini lain. Selalu melapor supaya tidak terlihat 'diam'."""
     global _model_aktif
@@ -423,7 +423,12 @@ def _tanya_gemini(prompt, lapor=print):
             cfg = dict(dasar)
             if hemat_pikir:
                 cfg["thinkingConfig"] = {"thinkingLevel": "low"}
-            body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": cfg}
+            bagian_isi = [{"text": prompt}]
+            if gambar:   # (bytes, mime) -> foto ikut dikirim untuk dianalisis
+                import base64
+                bagian_isi.insert(0, {"inline_data": {"mime_type": gambar[1],
+                                                      "data": base64.b64encode(gambar[0]).decode()}})
+            body = {"contents": [{"parts": bagian_isi}], "generationConfig": cfg}
             try:
                 r = requests.post(f"{BASE}/models/{model}:generateContent", json=body, timeout=200,
                                   headers={"x-goog-api-key": config.GEMINI_API_KEY})
@@ -474,6 +479,14 @@ Narasi dibacakan "Narator" (pendongeng, sudut pandang orang ketiga), dialog diba
 
 def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=None, lanjutan=None):
     tema = tema or random.choice(config.TEMA)
+    custom = None
+    if str(tema).startswith("c_"):   # tema buatan pengguna -> pakai nuansa dasar + deskripsi pengguna
+        try:
+            import kreasi
+            custom = kreasi.ambil_tema(tema)
+        except Exception:
+            custom = None
+        tema = custom["dasar"] if custom else "horor"
     if tema not in GAYA_TEMA:
         tema = "horor"
     hindari = ", ".join(_baca_riwayat()[-25:]) or "-"
@@ -486,6 +499,14 @@ def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=No
         cocok = [x for x in IDE[tema] if legenda.lower()[:25] in x.lower() or
                  x.split(" - ")[0].split(" | ")[0].split(" (")[0].lower() in legenda.lower()]
         ide = cocok[0] if cocok else legenda
+    if custom:
+        ide = f"{custom['nama']}: {custom['deskripsi']}"
+    try:   # nama tokoh yang sudah diganti pengguna ikut diganti di ide cerita
+        import kreasi
+        for asli, baru in kreasi._baca()["nama"].items():
+            ide = ide.replace(asli, baru)
+    except Exception:
+        pass
     suasana = random.choice(SUASANA)
     lanjutan_blok = ""
     if lanjutan:  # mode seri: lanjutkan cerita sebelumnya
@@ -518,8 +539,14 @@ def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=No
                     f"tokoh utama, kejadian penting, dan akhir ceritanya.")
     else:
         blok_ide = f"Ide awal (kembangkan dengan kreatif, boleh diubah asal tetap seru): {ide}"
+    gaya_tema = GAYA_TEMA[tema]
+    if custom:
+        gaya_tema = (f"cerita bertema KHUSUS \"{custom['nama']}\": {custom['deskripsi']}\n"
+                     f"Nuansa dasar: {GAYA_TEMA[tema]}")
+        blok_ide = (f"Tema buatan pemilik channel (WAJIB diikuti): {custom['nama']} - {custom['deskripsi']}. "
+                    f"Buat cerita baru yang berbeda setiap kali, tetap sesuai tema ini.")
     prompt = f"""Kamu penulis naskah video ANIMASI kartun 2D TikTok berbahasa Indonesia.
-Buat {GAYA_TEMA[tema]}
+Buat {gaya_tema}
 
 Daftar pemeran (HANYA boleh pakai tokoh dari daftar ini, tulis namanya PERSIS):
 {pemeran}
@@ -626,13 +653,19 @@ Balas HANYA JSON:
             raise ValueError("AI tidak membuat daftar pemeran legenda, coba lagi")
     pengisi = karakter.SEMENTARA[0]["nama"] if tema == "legenda" else utama["nama"]
     for a in adegan:
-        if not karakter.cari(a.get("bicara")):
+        kb = karakter.cari(a.get("bicara"))
+        if not kb:
             a["bicara"] = "Narator" if tema == "legenda" else utama["nama"]
+        elif not kb.get("narator"):
+            a["bicara"] = kb["nama"]          # pakai nama resmi terbaru (mis. sudah diganti pengguna)
         if not a.get("tokoh"):
             nama = a["bicara"] if a["bicara"] != "Narator" else pengisi
             a["tokoh"] = [{"nama": nama, "posisi": "tengah", "ekspresi": "normal", "aksi": "diam"}]
         a["tokoh"] = [t if isinstance(t, dict) else {"nama": t, "posisi": "tengah"} for t in a["tokoh"]]
         for t in a["tokoh"]:  # rapikan nilai posisi dari AI
+            kt = karakter.cari(t.get("nama"))
+            if kt and not kt.get("narator"):
+                t["nama"] = kt["nama"]
             for kunci in ("posisi", "dari", "ke"):
                 if isinstance(t.get(kunci), str):
                     t[kunci] = t[kunci].strip().lower().replace(" ", "-").replace("_", "-")
@@ -642,6 +675,8 @@ Balas HANYA JSON:
                         "langit": str(l.get("langit") or "").lower()}
         for l in cerita.get("latar", []) if l.get("kode")}
     cerita["tema"] = tema
+    if custom:
+        cerita["tema_custom"], cerita["tema_nama"] = custom["kode"], custom["nama"]
     cerita["utama"] = pengisi
     cerita["gaya_gambar"] = GAYA_GAMBAR[tema]
     try:

@@ -12,6 +12,11 @@ import requests
 import config
 import karakter
 import tiktok
+try:
+    import kreasi
+except Exception as _e:  # noqa
+    kreasi = None
+    print('kreasi gagal dimuat:', _e)
 
 # Modul berat dimuat dengan aman: kalau ada file hilang/rusak, menu tetap jalan & error dilaporkan
 try:
@@ -56,6 +61,20 @@ kunci_upload = threading.Lock()
 
 TEMA_NAMA = {"horor": "👻 Horor", "lucu": "😂 Lucu", "horor-lucu": "🤡 Horor Lucu",
              "legenda": "📜 Legenda", "wonogiri": "🏚️ Horor Wonogiri"}
+def nama_tema(kode, bawaan="🎲 Tema acak"):
+    if kode in TEMA_NAMA:
+        return TEMA_NAMA[kode]
+    if kreasi and str(kode).startswith("c_"):
+        t = kreasi.ambil_tema(kode)
+        if t:
+            return f"{t['emoji']} {t['nama']}"
+    return bawaan
+
+
+def tema_valid(kode):
+    return kode in TEMA_NAMA or bool(kreasi and str(kode).startswith("c_") and kreasi.ambil_tema(kode))
+
+
 PRIVASI_NAMA = {"SELF_ONLY": "🔒 Privat (hanya saya)", "PUBLIC_TO_EVERYONE": "🌍 Publik",
                 "MUTUAL_FOLLOW_FRIENDS": "👥 Teman", "FOLLOWER_OF_CREATOR": "👤 Follower"}
 
@@ -241,7 +260,7 @@ def tombol_video(path, cerita):
     if cerita.get("part", 1) < 3 and cerita.get("tema") != "legenda":  # legenda sudah cerita utuh
         tombol.append([{"text": f"📺 Lanjut Part {cerita.get('part', 1) + 1}",
                         "callback_data": f"seri:{path.name}"[:64]}])
-    tombol.append([{"text": "🔁 Buat cerita baru (tema sama)", "callback_data": f"t:{cerita.get('tema') or 'acak'}"}])
+    tombol.append([{"text": "🔁 Buat cerita baru (tema sama)", "callback_data": f"t:{cerita.get('tema_custom') or cerita.get('tema') or 'acak'}"[:64]}])
     return tombol
 
 
@@ -287,6 +306,15 @@ def url_app():
          "tiktok": int(tiktok.sudah_login()), "berikut": jadwal_berikut(s), "suara": suara,
          "privasi": s.get("privasi", ""), "antri": len(antrian), "t": int(time.time())}
     import base64
+    if kreasi:   # karakter buatan, nama baru, dan tema sendiri untuk layar app
+        x = {"ck": [{"n": k["nama"], "s": k["sifat"][:60], "w": k["rupa"].get("kulit", "#D9A066"),
+                     "b": k["rupa"].get("baju", "#3F6FB5"), "r": k["rupa"].get("warna_rambut", "#222")}
+                    for k in karakter.KARAKTER if k.get("buatan")],
+             "ct": [{"k": kode, "n": t["nama"], "e": t["emoji"], "d": t["deskripsi"][:80], "b": t["dasar"]}
+                    for kode, t in kreasi.daftar_tema().items()],
+             "rn": kreasi._baca()["nama"]}
+        q["x"] = base64.urlsafe_b64encode(json.dumps(x, ensure_ascii=False, separators=(",", ":"))
+                                          .encode()).decode().rstrip("=")
     vid = video_terbaru()
     if vid:
         q["v"] = base64.urlsafe_b64encode(json.dumps(vid, ensure_ascii=False, separators=(",", ":"))
@@ -309,7 +337,7 @@ def tangani_app(teks):
         kirim("⚠️ Data dari aplikasi tidak terbaca, coba lagi.")
         return
     if d.get("a") == "buat":
-        tema = d.get("tema") if d.get("tema") in TEMA_NAMA else None
+        tema = d.get("tema") if tema_valid(d.get("tema")) else None
         tokoh = None
         if tema in ("legenda", "wonogiri") and story:
             daftar = story.IDE[tema]
@@ -321,9 +349,29 @@ def tangani_app(teks):
                 tokoh = daftar[d["idx"] % len(daftar)].split(" | ")[0]
         elif d.get("tokoh"):
             tokoh = str(d["tokoh"])[:40]
-        kirim(f"📱 Dari aplikasi: {TEMA_NAMA.get(tema, '🎲 Tema acak')} · "
+        kirim(f"📱 Dari aplikasi: {nama_tema(tema)} · "
               f"<b>{html.escape(tokoh or 'giliran')}</b>")
         jalankan(tema, tokoh)
+    elif d.get("a") == "minta_foto":
+        minta_foto()
+    elif d.get("a") == "nama" and kreasi:
+        ok, pesan = kreasi.ganti_nama(str(d.get("lama") or ""), str(d.get("baru") or ""))
+        kirim(("✅ " if ok else "⚠️ ") + html.escape(pesan), keyboard_bawah=True)
+    elif d.get("a") == "tema_baru" and kreasi:
+        kode, pesan = kreasi.tambah_tema(d.get("nama"), d.get("deskripsi"), d.get("dasar"),
+                                         d.get("emoji") or _emoji_tema(str(d.get("nama") or "")))
+        if kode:
+            kirim(f"✅ {html.escape(pesan)}", [[{"text": "🎬 Buat video tema ini", "callback_data": f"t:{kode}"[:64]}]])
+            kirim("📱 Tema baru sudah muncul di app.", keyboard_bawah=True)
+            if d.get("langsung"):
+                jalankan(kode, None)
+        else:
+            kirim(f"⚠️ {html.escape(pesan)}")
+    elif d.get("a") == "hapus_tema" and kreasi:
+        kirim("🗑️ Tema dihapus." if kreasi.hapus_tema(str(d.get("k"))) else "⚠️ Tema tidak ditemukan.", keyboard_bawah=True)
+    elif d.get("a") == "hapus_karakter" and kreasi:
+        kirim("🗑️ Karakter dihapus." if kreasi.hapus_karakter(str(d.get("n"))) else "⚠️ Karakter tidak ditemukan.",
+              keyboard_bawah=True)
     elif d.get("a") in ("kirim", "upload", "seri"):
         path = _file_hasil(d.get("f"))
         if not path:
@@ -371,6 +419,10 @@ PERINTAH = [
     ("legenda", "📜 Legenda Indonesia"),
     ("wonogiri", "🏚️ Horor Wonogiri (mitos asli)"),
     ("karakter", "🎭 Daftar karakter"),
+    ("fototokoh", "📸 Buat karakter dari foto"),
+    ("gantinama", "✏️ Ganti nama tokoh"),
+    ("tema", "🎨 Buat tema sendiri"),
+    ("kreasi", "🗂️ Kelola kreasi saya"),
     ("jadwal", "⏰ Atur jadwal otomatis"),
     ("tiktok", "📤 Akun & upload TikTok"),
     ("status", "📊 Status bot"),
@@ -437,8 +489,12 @@ def menu_utama():
 
 
 def tombol_tema():
-    return [[{"text": n, "callback_data": f"t:{k}"}] for k, n in TEMA_NAMA.items()] + \
-           [[{"text": "🎲 Tema acak", "callback_data": "t:acak"}]]
+    baris = [[{"text": n, "callback_data": f"t:{k}"}] for k, n in TEMA_NAMA.items()]
+    if kreasi:
+        for kode, t in kreasi.daftar_tema().items():
+            baris.append([{"text": f"{t['emoji']} {t['nama']} ✨", "callback_data": f"t:{kode}"[:64]}])
+    return baris + [[{"text": "🎲 Tema acak", "callback_data": "t:acak"}],
+                    [{"text": "🎨 Buat tema sendiri", "callback_data": "kr:tema"}]]
 
 
 def tombol_legenda(tema="legenda"):
@@ -469,10 +525,164 @@ def tombol_karakter(tema):
 
 
 def menu_karakter():
-    teks = "🎭 <b>10 Karakter</b>\n\n" + "\n".join(
-        f"• <b>{k['nama']}</b> — {html.escape(k['sifat'])}" for k in karakter.KARAKTER)
-    teks += "\n\nPilih karakter untuk jadi <b>tokoh utama</b> video berikutnya:"
-    kirim(teks, tombol_karakter("acak")[:-1])
+    buatan = [k for k in karakter.KARAKTER if k.get("buatan")]
+    teks = f"🎭 <b>{len(karakter.KARAKTER)} Karakter</b>\n\n" + "\n".join(
+        f"• <b>{html.escape(k['nama'])}</b>{' ✨' if k.get('buatan') else ''} — {html.escape(k['sifat'])}"
+        for k in karakter.KARAKTER)
+    teks += "\n\nPilih karakter untuk jadi <b>tokoh utama</b> video berikutnya, atau buat karakter sendiri:"
+    kirim(teks[:4000], tombol_karakter("acak")[:-1] + tombol_kreasi())
+
+
+def tombol_kreasi():
+    return [[{"text": "📸 Buat karakter dari foto", "callback_data": "kr:foto"}],
+            [{"text": "✏️ Ganti nama tokoh", "callback_data": "kr:nama"},
+             {"text": "🎨 Tema sendiri", "callback_data": "kr:tema"}],
+            [{"text": "🗂️ Kelola kreasi saya", "callback_data": "kr:kelola"}]]
+
+
+MENUNGGU = {}   # langkah percakapan yang sedang ditunggu (foto / nama baru / tema)
+
+
+def minta_foto():
+    MENUNGGU.clear()
+    MENUNGGU["aksi"] = "foto"
+    kirim("📸 <b>Buat karakter dari foto</b>\n\n"
+          "Kirim <b>1 foto wajah</b> yang jelas (menghadap depan, terang). "
+          "Kalau mau, tulis nama tokohnya di keterangan foto.\n\n"
+          "AI akan meniru warna kulit, rambut, bentuk wajah, kacamata, kumis, dll. "
+          "Foto hanya dipakai untuk dianalisis dan tidak disimpan.\n"
+          "<i>Pakai foto sendiri atau orang yang sudah setuju ya.</i>",
+          [[{"text": "✖️ Batal", "callback_data": "kr:batal"}]])
+
+
+def kartu_tokoh(k):
+    """Gambar perkenalan tokoh (untuk dikirim setelah karakter dibuat)."""
+    import io
+    from PIL import Image, ImageDraw
+    import boneka
+    img, _, _ = boneka.tokoh(k["nama"], "senang", 1, False, 620)
+    img = img.crop(img.getbbox())
+    kanvas = Image.new("RGB", (720, 900), (16, 14, 36))
+    d = ImageDraw.Draw(kanvas)
+    for y in range(900):  # latar gradasi ungu
+        t = y / 900
+        d.line([(0, y), (720, y)], fill=(int(40 - 22 * t), int(26 - 12 * t), int(90 - 50 * t)))
+    d.ellipse([110, 140, 610, 640], fill=(255, 201, 60))
+    img.thumbnail((560, 700))
+    kanvas.paste(img, ((720 - img.width) // 2, 860 - img.height), img)
+    b = io.BytesIO()
+    kanvas.save(b, "JPEG", quality=90)
+    return b.getvalue()
+
+
+def proses_foto(file_id, caption):
+    if not kreasi:
+        kirim("⚠️ Fitur kreasi belum aktif. Upload file kreasi.py terbaru ke GitHub.")
+        return
+    try:
+        info = api("getFile", file_id=file_id).get("result") or {}
+        url = f"https://api.telegram.org/file/bot{config.TELEGRAM_TOKEN}/{info.get('file_path')}"
+        foto = requests.get(url, timeout=60).content
+        if len(foto) < 1000:
+            raise ValueError("foto tidak terbaca")
+        mime = "image/png" if info.get("file_path", "").lower().endswith(".png") else "image/jpeg"
+        k = kreasi.buat_dari_foto(foto, mime, caption, lapor=lambda t: kirim(html.escape(t)))
+        nama = k["nama"]
+        tombol = [[{"text": f"🎬 Buat video dengan {nama}"[:40], "callback_data": f"k:acak:{nama}"[:64]}],
+                  [{"text": "✏️ Ganti nama", "callback_data": f"kn:{nama}"[:64]},
+                   {"text": "🔄 Foto lain", "callback_data": "kr:foto"}],
+                  [{"text": "🗑️ Hapus karakter ini", "callback_data": f"kh:{nama}"[:64]}]]
+        files = {"photo": ("tokoh.jpg", kartu_tokoh(k), "image/jpeg")}
+        requests.post(f"{TG}/sendPhoto", timeout=120, files=files,
+                      data={"chat_id": config.ADMIN_CHAT_ID, "parse_mode": "HTML",
+                            "caption": f"✨ <b>Karakter baru: {html.escape(nama)}</b>\n{html.escape(k['sifat'])}\n\n"
+                                       f"Sekarang {html.escape(nama)} bisa jadi tokoh utama di semua tema.",
+                            "reply_markup": json.dumps({"inline_keyboard": tombol})})
+        kirim("📱 Karakter baru juga sudah muncul di app.", keyboard_bawah=True)
+    except Exception as e:
+        traceback.print_exc()
+        kirim(f"❌ Karakter gagal dibuat: {html.escape(jelaskan_error(e))}\n<code>{html.escape(str(e)[:200])}</code>",
+              [[{"text": "🔄 Coba foto lain", "callback_data": "kr:foto"}]])
+
+
+def _emoji_tema(nama):
+    n = nama.lower()
+    for kata, e in (("ojol", "🛵"), ("sekolah", "🏫"), ("kos", "🏠"), ("hutan", "🌲"), ("laut", "🌊"),
+                    ("pantai", "🏖️"), ("rumah sakit", "🏥"), ("kantor", "🏢"), ("pasar", "🛒"), ("kuburan", "🪦"),
+                    ("makam", "🪦"), ("cinta", "💘"), ("masak", "🍳"), ("kucing", "🐱"), ("desa", "🌾"),
+                    ("kereta", "🚆"), ("lucu", "😆"), ("hantu", "👻"), ("misteri", "🕵️")):
+        if kata in n:
+            return e
+    return "✨"
+
+
+def tombol_ganti_nama():
+    baris, isi = [], []
+    for k in karakter.KARAKTER:
+        isi.append({"text": k["nama"], "callback_data": f"kn:{k['nama']}"[:64]})
+        if len(isi) == 3:
+            baris.append(isi)
+            isi = []
+    if isi:
+        baris.append(isi)
+    return baris + [[{"text": "✖️ Batal", "callback_data": "kr:batal"}]]
+
+
+def menu_kelola():
+    buatan = [k for k in karakter.KARAKTER if k.get("buatan")]
+    tema = kreasi.daftar_tema() if kreasi else {}
+    teks = "🗂️ <b>Kreasi saya</b>\n\n<b>Karakter buatan</b>\n" + (
+        "\n".join(f"• {html.escape(k['nama'])} — {html.escape(k['sifat'][:60])}" for k in buatan) or "• belum ada") + \
+        "\n\n<b>Tema sendiri</b>\n" + ("\n".join(
+            f"• {t['emoji']} {html.escape(t['nama'])} ({kreasi.DASAR_TEMA.get(t['dasar'], t['dasar'])}) — "
+            f"{html.escape(t['deskripsi'][:70])}" for t in tema.values()) or "• belum ada")
+    tombol = [[{"text": f"🗑️ {k['nama']}", "callback_data": f"kh:{k['nama']}"[:64]}] for k in buatan]
+    for kode, t in tema.items():
+        tombol.append([{"text": f"▶️ {t['emoji']} {t['nama']}"[:40], "callback_data": f"t:{kode}"[:64]},
+                       {"text": "🗑️ Hapus", "callback_data": f"th:{kode}"[:64]}])
+    tombol.append([{"text": "📸 Karakter dari foto", "callback_data": "kr:foto"},
+                   {"text": "🎨 Tema baru", "callback_data": "kr:tema"}])
+    kirim(teks[:4000], tombol)
+
+
+def tangani_menunggu(t):
+    """Jawaban teks untuk langkah percakapan (nama baru, nama/cerita tema). True kalau sudah ditangani."""
+    aksi = MENUNGGU.get("aksi")
+    if not aksi or t.startswith("/"):
+        return False
+    if aksi == "foto":
+        kirim("📸 Kirim <b>foto</b>-nya ya (bukan teks). Atau tekan Batal.",
+              [[{"text": "✖️ Batal", "callback_data": "kr:batal"}]])
+        return True
+    if aksi == "nama":
+        ok, pesan = kreasi.ganti_nama(MENUNGGU.get("tokoh"), t)
+        if ok:
+            MENUNGGU.clear()
+            kirim(f"✅ {html.escape(pesan)}\nNama baru langsung dipakai di cerita berikutnya.", keyboard_bawah=True)
+        else:
+            kirim(f"⚠️ {html.escape(pesan)}\nKirim nama lain, atau tekan Batal.",
+                  [[{"text": "✖️ Batal", "callback_data": "kr:batal"}]])
+        return True
+    if aksi == "tema_nama":
+        if len(t.strip()) < 2:
+            kirim("⚠️ Nama tema minimal 2 huruf. Coba lagi.")
+            return True
+        MENUNGGU.update(aksi="tema_isi", nama=t.strip()[:24])
+        kirim(f"📝 Tema <b>{html.escape(MENUNGGU['nama'])}</b>\n\nSekarang ceritakan temanya dalam 1–3 kalimat.\n"
+              "Contoh: <i>kisah driver ojol yang dapat orderan tengah malam dari alamat kuburan, "
+              "penumpangnya selalu minta lewat jalan sepi</i>",
+              [[{"text": "✖️ Batal", "callback_data": "kr:batal"}]])
+        return True
+    if aksi == "tema_isi":
+        if len(t.strip()) < 10:
+            kirim("⚠️ Ceritakan sedikit lebih panjang (minimal 10 huruf).")
+            return True
+        MENUNGGU.update(aksi="tema_dasar", deskripsi=t.strip()[:300])
+        kirim("🎚️ Pilih <b>nuansa</b> tema ini (menentukan musik, warna, dan gaya cerita):",
+              [[{"text": n, "callback_data": f"tb:{k}"}] for k, n in kreasi.DASAR_TEMA.items()] +
+              [[{"text": "✖️ Batal", "callback_data": "kr:batal"}]])
+        return True
+    return False
 
 
 def menu_jadwal(pesan_id=None):
@@ -567,13 +777,18 @@ BANTUAN = ("❓ <b>PANDUAN DRAGON STUDIO</b>\n" + GARIS + "\n\n"
            "Perintah cepat:\n<code>/buat horor Sari</code> — tema + tokoh utama\n"
            "<code>/jadwal 08:00,19:00</code> — ubah jam jadwal\n"
            "<code>/status</code> — cek kondisi bot · <code>/log</code> — catatan error\n\n"
-           "📺 <b>Seri</b>: tekan <b>Lanjut Part 2</b> di bawah video untuk cerita bersambung.")
+           "📺 <b>Seri</b>: tekan <b>Lanjut Part 2</b> di bawah video untuk cerita bersambung.\n\n"
+           "✨ <b>Kreasi</b>\n"
+           "📸 Kirim foto wajah ke bot → otomatis jadi karakter kartun\n"
+           "<code>/gantinama Raka ke Joko</code> — ganti nama tokoh\n"
+           "<code>/tema</code> — buat tema cerita sendiri · <code>/kreasi</code> — kelola")
 
 
 # ================================================================ PROSES
 def meta_seri(cerita, path):
     return {"judul_seri": cerita.get("judul_seri") or cerita.get("judul"), "ringkasan": cerita.get("ringkasan", ""),
-            "part": cerita.get("part", 1), "tema": cerita.get("tema"), "utama": cerita.get("utama"),
+            "part": cerita.get("part", 1), "tema": cerita.get("tema_custom") or cerita.get("tema"),
+            "utama": cerita.get("utama"),
             "file": path.name}
 
 
@@ -598,7 +813,7 @@ def proses(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None, ulang=0):
     lanjut_ulang, panel = False, None
     try:
         simpan(sedang_proses=datetime.now(ZoneInfo(config.ZONA_WAKTU)).strftime("%H:%M"))
-        label = TEMA_NAMA.get(tema, "🎲 tema acak")
+        label = nama_tema(tema, "🎲 tema acak")
         if lanjutan:
             label = f"📺 {lanjutan.get('judul_seri')} - Part {int(lanjutan.get('part', 1)) + 1}"
             tokoh = None
@@ -710,6 +925,9 @@ def tangani_teks(teks):
             kirim(f"❌ {html.escape(str(e)[:500])}")
         return
 
+    if kreasi and MENUNGGU and t not in [b["text"] for row in MENU_BAWAH["keyboard"] for b in row] \
+            and tangani_menunggu(t):
+        return
     bagian = t.split(maxsplit=1)
     cmd = bagian[0].split("@")[0].lower()
     arg = bagian[1].strip() if len(bagian) > 1 else ""
@@ -719,7 +937,7 @@ def tangani_teks(teks):
     elif cmd == "/buat" and arg:
         tema, tokoh = None, []
         for kata in arg.split():
-            if kata.lower() in TEMA_NAMA:
+            if tema_valid(kata.lower()):
                 tema = kata.lower()
             else:
                 tokoh.append(kata)
@@ -740,6 +958,22 @@ def tangani_teks(teks):
         kirim("🤡 Pilih tokoh utama:", tombol_karakter("horor-lucu"))
     elif cmd == "/karakter" or low == "🎭 karakter":
         menu_karakter()
+    elif cmd == "/fototokoh":
+        minta_foto()
+    elif cmd == "/gantinama" and kreasi:
+        if " ke " in arg:
+            lama, baru = arg.split(" ke ", 1)
+            ok, pesan = kreasi.ganti_nama(lama.strip(), baru.strip())
+            kirim(("✅ " if ok else "⚠️ ") + html.escape(pesan))
+        else:
+            kirim("✏️ Pilih tokoh yang mau diganti namanya:", tombol_ganti_nama())
+    elif cmd == "/tema" and kreasi:
+        MENUNGGU.clear()
+        MENUNGGU["aksi"] = "tema_nama"
+        kirim("🎨 <b>Buat tema sendiri</b>\n\nKirim <b>nama tema</b>-nya. Contoh: <i>Ojol Horor</i>, "
+              "<i>Kos-kosan Kocak</i>, <i>Sekolah Angker</i>", [[{"text": "✖️ Batal", "callback_data": "kr:batal"}]])
+    elif cmd == "/kreasi":
+        menu_kelola()
     elif cmd == "/jadwal" and arg:
         jam = [j.strip() for j in arg.replace(" ", ",").split(",") if j.strip()]
         try:
@@ -779,7 +1013,7 @@ def tangani_tombol(cq):
         edit(pid, "🎬 <b>Buat video baru</b>\nPilih tema:", tombol_tema())
     elif data.startswith("t:"):
         tema = data[2:]
-        edit(pid, f"{TEMA_NAMA.get(tema, '🎲 Tema acak')}\n"
+        edit(pid, f"{nama_tema(tema)}\n"
                   f"{'Pilih cerita:' if tema in ('legenda', 'wonogiri') else 'Pilih tokoh utama:'}", tombol_karakter(tema))
     elif data.startswith("k:") and data.count(":") >= 2:
         _, tema, tokoh = data.split(":", 2)
@@ -788,7 +1022,7 @@ def tangani_tombol(cq):
         if tema in ("legenda", "wonogiri") and tokoh and tokoh.isdigit() and story:
             pilih = story.IDE[tema][int(tokoh) % len(story.IDE[tema])]
             tokoh = pilih.split(" | ")[0]
-        edit(pid, f"✅ Siap! {TEMA_NAMA.get(tema, '🎲 Tema acak')} · "
+        edit(pid, f"✅ Siap! {nama_tema(tema)} · "
                   f"tokoh: <b>{html.escape(tokoh or 'giliran')}</b>")
         jalankan(tema, tokoh)
     elif data == "j:toggle":
@@ -797,6 +1031,47 @@ def tangani_tombol(cq):
     elif data in ("j:auto", "j:auto_tt"):
         simpan(auto_post=not setelan()["auto_post"])
         (menu_jadwal if data == "j:auto" else menu_tiktok)(pid)
+    elif data.startswith("kr:") and not kreasi:
+        kirim("⚠️ Fitur kreasi belum aktif. Upload file kreasi.py terbaru ke GitHub.")
+    elif data == "kr:foto":
+        minta_foto()
+    elif data == "kr:nama":
+        kirim("✏️ Pilih tokoh yang mau diganti namanya:", tombol_ganti_nama())
+    elif data == "kr:tema":
+        tangani_teks("/tema")
+    elif data == "kr:kelola":
+        menu_kelola()
+    elif data == "kr:batal":
+        MENUNGGU.clear()
+        edit(pid, "✖️ Dibatalkan.")
+    elif data.startswith("kn:") and kreasi:
+        k = karakter.cari(data[3:], tanpa_sementara=True)
+        if not k:
+            kirim("⚠️ Tokoh itu tidak ditemukan.")
+        else:
+            MENUNGGU.clear()
+            MENUNGGU.update(aksi="nama", tokoh=k["nama"])
+            kirim(f"✏️ Kirim <b>nama baru</b> untuk <b>{html.escape(k['nama'])}</b> (2–20 huruf):",
+                  [[{"text": "✖️ Batal", "callback_data": "kr:batal"}]])
+    elif data.startswith("kh:") and kreasi:
+        nama = data[3:]
+        kirim(f"🗑️ Karakter <b>{html.escape(nama)}</b> dihapus." if kreasi.hapus_karakter(nama)
+              else "⚠️ Hanya karakter buatan sendiri yang bisa dihapus.")
+    elif data.startswith("th:") and kreasi:
+        kirim("🗑️ Tema dihapus." if kreasi.hapus_tema(data[3:]) else "⚠️ Tema tidak ditemukan.")
+    elif data.startswith("tb:") and kreasi:
+        if MENUNGGU.get("aksi") != "tema_dasar":
+            kirim("⚠️ Langkah ini sudah kedaluwarsa. Mulai lagi dengan /tema")
+        else:
+            kode, pesan = kreasi.tambah_tema(MENUNGGU.get("nama"), MENUNGGU.get("deskripsi"), data[3:],
+                                             _emoji_tema(MENUNGGU.get("nama", "")))
+            MENUNGGU.clear()
+            if kode:
+                edit(pid, f"✅ {html.escape(pesan)}\nTema ini sekarang muncul di menu Buat Video dan di app.",
+                     [[{"text": "🎬 Buat video tema ini", "callback_data": f"t:{kode}"[:64]}],
+                      [{"text": "🗂️ Kelola kreasi", "callback_data": "kr:kelola"}]])
+            else:
+                edit(pid, f"⚠️ {html.escape(pesan)}")
     elif data == "j:buka":
         menu_jadwal()
     elif data == "st:buka":
@@ -885,7 +1160,16 @@ def main():
                     msg = u.get("message") or {}
                     if str(msg.get("chat", {}).get("id")) != str(config.ADMIN_CHAT_ID):
                         continue  # abaikan orang lain
-                    if msg.get("web_app_data"):
+                    foto_id = None
+                    if msg.get("photo"):
+                        foto_id = msg["photo"][-1]["file_id"]       # ukuran terbesar
+                    elif str((msg.get("document") or {}).get("mime_type", "")).startswith("image/"):
+                        foto_id = msg["document"]["file_id"]
+                    if foto_id:
+                        MENUNGGU.clear()
+                        kirim("📸 Foto diterima! Membuat karakter… (±30 detik)")
+                        threading.Thread(target=proses_foto, args=(foto_id, msg.get("caption")), daemon=True).start()
+                    elif msg.get("web_app_data"):
                         tangani_app(msg["web_app_data"].get("data", ""))
                     elif msg.get("text"):
                         tangani_teks(msg["text"])
