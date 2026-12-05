@@ -11,6 +11,19 @@ import requests
 import config
 
 
+# Pengaman: kalau config.py di server masih versi lama, isi pengaturan baru dengan nilai bawaan
+import os as _os
+for _nama, _bawaan in {"NAMA_CHANNEL": "", "MUSIK_OTOMATIS": True, "MESIN_SUARA": "gemini",
+                       "GEMINI_TTS_MODEL": "", "CF_ACCOUNT_ID": "", "CF_API_TOKEN": "", "CF_STEPS": 6}.items():
+    if not hasattr(config, _nama):
+        _isi = _os.getenv(_nama, "").strip()
+        if isinstance(_bawaan, bool):
+            _isi = (_isi or "1") == "1"
+        elif isinstance(_bawaan, int):
+            _isi = int(_isi or _bawaan)
+        setattr(config, _nama, _isi or _bawaan if not isinstance(_bawaan, bool) else _isi)
+
+
 # ---------------- SUARA ----------------
 def _tambah_rate(rate):
     """Gabungkan kecepatan karakter dengan KECEPATAN_SUARA global (mis. '+5%')."""
@@ -62,11 +75,18 @@ _tts_model = None
 _gemini_tts_mati = False
 
 
+_tts_daftar = []        # semua model TTS yang tersedia, dipakai bergiliran
+_tts_habis = set()      # model yang kuota hariannya sudah habis
+
+
 def _cari_model_tts():
-    global _tts_model
+    """Daftar model Gemini TTS (flash dulu, lalu lite). Masing-masing punya kuota harian sendiri."""
+    global _tts_daftar
+    if _tts_daftar:
+        return _tts_daftar
     if config.GEMINI_TTS_MODEL:
-        _tts_model = config.GEMINI_TTS_MODEL
-        return _tts_model
+        _tts_daftar = [config.GEMINI_TTS_MODEL]
+        return _tts_daftar
     r = requests.get(f"{GEMINI_BASE}/models", params={"pageSize": 200}, timeout=30,
                      headers={"x-goog-api-key": config.GEMINI_API_KEY})
     r.raise_for_status()
@@ -74,32 +94,42 @@ def _cari_model_tts():
             if "tts" in m["name"] and "generateContent" in m.get("supportedGenerationMethods", [])]
     if not nama:
         raise RuntimeError("Tidak ada model Gemini TTS")
-    # urutkan: flash (bukan lite/pro) dulu, versi terbaru dulu
-    nama.sort(key=lambda n: ("lite" in n, "pro" in n, [-int(x) for x in re.findall(r"\d+", n)[:2]]))
-    _tts_model = nama[0]
-    print("Model TTS:", _tts_model, flush=True)
-    return _tts_model
+    nama.sort(key=lambda n: ("pro" in n, "lite" in n, [-int(x) for x in re.findall(r"\d+", n)[:2]]))
+    _tts_daftar = nama
+    print("Model TTS:", nama, flush=True)
+    return _tts_daftar
 
 
-def _gemini_sekali(model, prompt, voice):
+class KuotaHabis(Exception):
+    pass
+
+
+def _gemini_sekali(prompt, voice, speaker_config=None):
+    """Kirim 1 permintaan TTS. Kalau kuota harian 1 model habis, pindah ke model TTS lain."""
     import base64
-    body = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
-        },
-    }
-    for coba in range(4):
-        r = requests.post(f"{GEMINI_BASE}/models/{model}:generateContent", json=body, timeout=120,
-                          headers={"x-goog-api-key": config.GEMINI_API_KEY})
-        if r.status_code == 200:
-            bagian = r.json()["candidates"][0]["content"]["parts"]
-            return base64.b64decode(next(p["inlineData"]["data"] for p in bagian if "inlineData" in p))
-        if r.status_code in (429, 500, 503) and coba < 3:
-            time.sleep(20 * (coba + 1))  # kuota per menit habis / server sibuk
+    speech = speaker_config or {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}
+    body = {"contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": speech}}
+    for model in _cari_model_tts():
+        if model in _tts_habis:
             continue
-        raise RuntimeError(f"Gemini TTS {r.status_code}: {r.text[:200]}")
+        for coba in range(3):
+            r = requests.post(f"{GEMINI_BASE}/models/{model}:generateContent", json=body, timeout=180,
+                              headers={"x-goog-api-key": config.GEMINI_API_KEY})
+            if r.status_code == 200:
+                bagian = r.json()["candidates"][0]["content"]["parts"]
+                return base64.b64decode(next(p["inlineData"]["data"] for p in bagian if "inlineData" in p))
+            teks = r.text
+            if r.status_code == 429 and ("per_day" in teks or "PerDay" in teks or "daily" in teks.lower()
+                                         or "RPD" in teks or coba == 2):
+                _tts_habis.add(model)       # kuota harian model ini habis -> model berikutnya
+                print("Kuota TTS habis:", model, flush=True)
+                break
+            if r.status_code in (429, 500, 503):
+                time.sleep(22 * (coba + 1))  # batas per menit / server sibuk
+                continue
+            raise RuntimeError(f"Gemini TTS {r.status_code}: {teks[:200]}")
+    raise KuotaHabis("Kuota suara Gemini hari ini habis di semua model")
 
 
 def _rapikan_audio(pcm_bytes, path, sr=24000):
@@ -117,16 +147,82 @@ def _rapikan_audio(pcm_bytes, path, sr=24000):
 def suara_gemini(teks, path, voice, watak, gaya):
     """Suara ekspresif Gemini. Simpan mp3. Kembalikan [] (tanpa waktu per kata).
     Dijaga supaya AI tidak ikut membacakan arahan gayanya."""
-    model = _tts_model or _cari_model_tts()
     n_kata = max(1, len(teks.split()))
     batas_wajar = n_kata / 1.6 + 1.8          # detik maksimal yang masuk akal untuk kalimat ini
     arahan = f"Ucapkan dengan {gaya or 'ekspresif dan natural'} ({watak})"
     for prompt in (f"{arahan}:\n\"{teks}\"", teks):   # kalau kepanjangan, ulangi tanpa arahan
-        _rapikan_audio(_gemini_sekali(model, prompt, voice), path)
+        _rapikan_audio(_gemini_sekali(prompt, voice), path)
         if durasi(path) <= batas_wajar:
             return []
         print(f"TTS terlalu panjang ({durasi(path):.1f}s > {batas_wajar:.1f}s), ulangi", flush=True)
     raise RuntimeError("Suara Gemini tidak sesuai teks")
+
+
+def _potong_di_jeda(pcm_bytes, n, sr=24000):
+    """Potong audio jadi n bagian di n-1 jeda hening terpanjang. None kalau tidak meyakinkan."""
+    import numpy as np
+    a = np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32)
+    hop = int(sr * 0.02)
+    m = len(a) // hop
+    if m < n * 10:
+        return None
+    rms = np.sqrt(np.mean(a[:m * hop].reshape(m, hop) ** 2, axis=1) + 1e-6)
+    sunyi = rms < max(np.percentile(rms, 95) * 0.06, 120)
+    jeda, i = [], 0
+    while i < m:  # kumpulkan rentang hening
+        if sunyi[i]:
+            j = i
+            while j < m and sunyi[j]:
+                j += 1
+            if i > 0 and j < m:
+                jeda.append((j - i, i, j))
+            i = j
+        else:
+            i += 1
+    if len(jeda) < n - 1:
+        return None
+    pilih = sorted(sorted(jeda, reverse=True)[:n - 1], key=lambda x: x[1])
+    if n > 1 and pilih[-1][0] * 0.02 < 0.35:  # jeda antar kalimat harus jelas (>0.35 detik)
+        return None
+    titik = [0] + [(x[1] + x[2]) // 2 * hop for x in pilih] + [len(a)]
+    return [a[titik[k]:titik[k + 1]].astype(np.int16).tobytes() for k in range(n)]
+
+
+def suara_tokoh_hemat(k, kalimat, paths, lapor=print):
+    """Buat suara SEMUA kalimat milik 1 tokoh dengan 1 permintaan Gemini (hemat kuota).
+    Hasil: daftar True/False per kalimat (False = harus dibuat ulang satu-satu)."""
+    global _gemini_tts_mati
+    hasil = [False] * len(kalimat)
+    if config.MESIN_SUARA != "gemini" or _gemini_tts_mati or not k.get("gemini") or not kalimat:
+        return hasil
+    voice, watak = k["gemini"]
+    for mulai in range(0, len(kalimat), 10):          # maks 10 kalimat per permintaan
+        grup = kalimat[mulai:mulai + 10]
+        teks = "\n\n".join(f"{x.strip()}" for x in grup)
+        prompt = (f"Kamu adalah {watak}. Bacakan baris-baris berikut dalam bahasa Indonesia dengan "
+                  f"ekspresif dan natural. Diam selama 1,5 detik di antara setiap baris. Jangan membaca "
+                  f"apa pun selain baris-baris ini:\n\n{teks}")
+        try:
+            pcm = _gemini_sekali(prompt, voice)
+        except KuotaHabis:
+            _gemini_tts_mati = True
+            lapor("⚠️ Kuota suara Gemini hari ini habis, sisa kalimat pakai suara cadangan.")
+            return hasil
+        except Exception as e:
+            print("TTS hemat gagal:", e, flush=True)
+            continue
+        potong = _potong_di_jeda(pcm, len(grup))
+        if not potong:
+            print("TTS hemat: jeda tidak jelas, dibuat per kalimat", flush=True)
+            continue
+        for j, bagian in enumerate(potong):
+            idx = mulai + j
+            _rapikan_audio(bagian, paths[idx])
+            n_kata = max(1, len(grup[j].split()))
+            d = durasi(paths[idx])
+            if n_kata / 6.0 <= d <= n_kata / 1.3 + 2.0:   # panjang suaranya masuk akal untuk teks ini
+                hasil[idx] = True
+    return hasil
 
 
 def suara_tokoh(k, teks, path, gaya="", lapor=print):
@@ -138,7 +234,7 @@ def suara_tokoh(k, teks, path, gaya="", lapor=print):
             return suara_gemini(teks, path, voice, watak, gaya)
         except Exception as e:
             print("Gemini TTS gagal ->", e, flush=True)
-            if "429" in str(e) or "quota" in str(e).lower():
+            if isinstance(e, KuotaHabis) or "429" in str(e) or "quota" in str(e).lower():
                 _gemini_tts_mati = True  # kuota harian habis, sisa video pakai edge-tts
                 lapor("⚠️ Kuota suara Gemini habis, sisa adegan pakai suara cadangan.")
     suara, pitch, rate = k["suara"]

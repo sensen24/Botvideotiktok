@@ -12,9 +12,23 @@ import animasi
 import config
 import karakter
 import media
+import musik_latar
 import sfx
 import story
 import video
+
+# Pengaman: kalau config.py di server masih versi lama, isi pengaturan baru dengan nilai bawaan
+import os as _os
+for _nama, _bawaan in {"NAMA_CHANNEL": "", "MUSIK_OTOMATIS": True, "MESIN_SUARA": "gemini",
+                       "GEMINI_TTS_MODEL": "", "CF_ACCOUNT_ID": "", "CF_API_TOKEN": "", "CF_STEPS": 6}.items():
+    if not hasattr(config, _nama):
+        _isi = _os.getenv(_nama, "").strip()
+        if isinstance(_bawaan, bool):
+            _isi = (_isi or "1") == "1"
+        elif isinstance(_bawaan, int):
+            _isi = int(_isi or _bawaan)
+        setattr(config, _nama, _isi or _bawaan if not isinstance(_bawaan, bool) else _isi)
+
 
 JEDA = 0.30  # jeda antar adegan (detik)
 
@@ -127,11 +141,26 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
         lapor(f"📝 Naskah: {cerita['judul']} ({cerita['tema']}, tokoh utama {cerita['utama']}, "
               f"{len(cerita['adegan'])} adegan)")
         data = []
+        siap = []  # (teks, kata_warna, tokoh, path)
         for i, a in enumerate(cerita["adegan"]):
             teks, kata_warna = _kata_berwarna(a["narasi"])
             k = karakter.cari(a["bicara"]) or utama
-            mp3 = kerja / f"suara_{i:02d}.mp3"
-            batas = media.suara_tokoh(k, teks, mp3, a.get("gaya", ""), lapor)
+            siap.append((teks, kata_warna, k, kerja / f"suara_{i:02d}.mp3"))
+
+        # Hemat kuota: semua kalimat milik 1 tokoh dibuat dengan 1 permintaan suara
+        sudah = [False] * len(siap)
+        per_tokoh = {}
+        for i, (_, _, k, _) in enumerate(siap):
+            per_tokoh.setdefault(k["nama"], []).append(i)
+        for nama, idx in per_tokoh.items():
+            k = siap[idx[0]][2]
+            ok = media.suara_tokoh_hemat(k, [siap[i][0] for i in idx], [siap[i][3] for i in idx], lapor)
+            for i, v in zip(idx, ok):
+                sudah[i] = v
+
+        for i, a in enumerate(cerita["adegan"]):
+            teks, kata_warna, k, mp3 = siap[i]
+            batas = [] if sudah[i] else media.suara_tokoh(k, teks, mp3, a.get("gaya", ""), lapor)
             lama = media.durasi(mp3)
             if not batas:  # suara Gemini tidak memberi waktu per kata -> hitung dari suaranya
                 batas = media.waktu_kata_dari_audio(mp3, [kw for kw, _ in kata_warna])
@@ -174,7 +203,14 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None):
     hasil_dir.mkdir(exist_ok=True)
     nama = f"{time.strftime('%Y%m%d_%H%M')}_{cerita['tema']}.mp4"
     out = hasil_dir / nama
-    ff = animasi.mulai_ffmpeg(suara_full, video._pilih_musik(cerita["tema"]), out)
+    lagu = video._pilih_musik(cerita["tema"])   # musik milikmu di folder musik/ (kalau ada)
+    if not lagu and config.MUSIK_OTOMATIS:
+        try:
+            lagu = musik_latar.buat(kerja / "musik.wav", sum(d["lama"] for d in data), cerita["tema"],
+                              seed=int(time.time()))
+        except Exception as e:
+            print("Musik gagal:", e, flush=True)
+    ff = animasi.mulai_ffmpeg(suara_full, lagu, out)
     perender = animasi.Perender(cerita["tema"])
     cadangan = next(iter(latar.values()))
     try:

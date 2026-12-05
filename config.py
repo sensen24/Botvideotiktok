@@ -52,4 +52,6 @@ TIKTOK_AUTO_POST = env("TIKTOK_AUTO_POST", "0") == "1"
 DATA_DIR = Path(env("DATA_DIR", "./data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 MUSIK_DIR = Path(env("MUSIK_DIR", "./musik"))
+MUSIK_OTOMATIS = env("MUSIK_OTOMATIS", "1") == "1"   # musik latar buatan bot kalau folder musik kosong
+NAMA_CHANNEL = env("NAMA_CHANNEL")                   # contoh: @dragonkartun (watermark di video)
 FONT_DIR = env("FONT_DIR", "/usr/share/fonts/truetype/dejavu")

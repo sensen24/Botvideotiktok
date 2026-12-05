@@ -11,6 +11,19 @@ import boneka
 import config
 import karakter
 
+# Pengaman: kalau config.py di server masih versi lama, isi pengaturan baru dengan nilai bawaan
+import os as _os
+for _nama, _bawaan in {"NAMA_CHANNEL": "", "MUSIK_OTOMATIS": True, "MESIN_SUARA": "gemini",
+                       "GEMINI_TTS_MODEL": "", "CF_ACCOUNT_ID": "", "CF_API_TOKEN": "", "CF_STEPS": 6}.items():
+    if not hasattr(config, _nama):
+        _isi = _os.getenv(_nama, "").strip()
+        if isinstance(_bawaan, bool):
+            _isi = (_isi or "1") == "1"
+        elif isinstance(_bawaan, int):
+            _isi = int(_isi or _bawaan)
+        setattr(config, _nama, _isi or _bawaan if not isinstance(_bawaan, bool) else _isi)
+
+
 LW, LH = 720, 1280          # resolusi kerja (ffmpeg memperbesar ke 1080x1920)
 FPS = 24
 FONT = f"{config.FONT_DIR}/DejaVuSans-Bold.ttf"
