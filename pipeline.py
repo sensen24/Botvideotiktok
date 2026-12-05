@@ -134,6 +134,29 @@ def _buat_latar(cerita, kerja, lapor):
     return latar
 
 
+def _durasi_aman(mp3):
+    try:
+        if not mp3.exists() or mp3.stat().st_size < 500:
+            return None
+        d = media.durasi(mp3)
+        return d if d > 0.2 else None
+    except Exception:
+        return None
+
+
+def _suara_aman(fungsi):
+    try:
+        return fungsi() or []
+    except Exception as e:
+        print("Suara gagal:", e, flush=True)
+        return []
+
+
+def _hening(mp3, lama):
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono",
+                    "-t", f"{lama:.2f}", "-b:a", "128k", str(mp3)], check=True)
+
+
 def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
     if lanjutan:  # mode seri: tema & tokoh utama sama dengan part sebelumnya
         tema = lanjutan.get("tema") or tema
@@ -146,7 +169,8 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
         utama = karakter.pilih_utama(None)   # nama_tokoh = pilihan tempat, bukan nama tokoh
     else:
         utama = karakter.pilih_utama(nama_tokoh)
-    media._gemini_tts_mati = False
+    media._gemini_tts_mati = False   # tiap video baru: coba lagi suara Gemini (kuota mungkin sudah kembali)
+    media._tts_habis.clear()
 
     # 1) Naskah + suara per adegan, ulangi kalau total durasi kurang dari MIN_DETIK
     cerita, data = None, []
@@ -176,8 +200,20 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
 
         for i, a in enumerate(cerita["adegan"]):
             teks, kata_warna, k, mp3 = siap[i]
-            batas = [] if sudah[i] else media.suara_tokoh(k, teks, mp3, a.get("gaya", ""), lapor)
-            lama = media.durasi(mp3)
+            batas = [] if sudah[i] else _suara_aman(lambda: media.suara_tokoh(k, teks, mp3, a.get("gaya", ""), lapor))
+            lama = _durasi_aman(mp3)
+            if lama is None:  # file suara rusak/kosong -> buat ulang pakai suara cadangan
+                print(f"Suara adegan {i} rusak, buat ulang dengan edge-tts", flush=True)
+                suara, pitch, rate = k["suara"]
+                batas = _suara_aman(lambda: media.buat_suara(teks or "...", mp3, suara, pitch, rate))
+                lama = _durasi_aman(mp3)
+            if lama is None:  # tetap gagal -> pakai suara cadangan default
+                batas = _suara_aman(lambda: media.buat_suara(teks or "Hmm...", mp3))
+                lama = _durasi_aman(mp3)
+            if lama is None:  # terakhir: hening sepanjang perkiraan waktu baca, video tetap jadi
+                lama = max(1.5, len(teks.split()) * 0.38)
+                _hening(mp3, lama)
+                batas = []
             if not batas:  # suara Gemini tidak memberi waktu per kata -> hitung dari suaranya
                 batas = media.waktu_kata_dari_audio(mp3, [kw for kw, _ in kata_warna])
             data.append({"mp3": mp3, "lama_bicara": lama, "lama": lama + JEDA,
