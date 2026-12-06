@@ -756,6 +756,124 @@ def _jeroan(img, p):
         p.elips(x, y0 + panjang * 0.5 + 4, 4, 6, "#A50F14", tebal=0)
 
 
+def _ubah(c, f):
+    """Terang/gelapkan warna dengan batas 0-255 (aman untuk faktor > 1)."""
+    r_, g_, b_ = _rgb(c)
+    if f > 1:   # campur ke putih supaya warna gelap tetap bisa diterangkan
+        t = min(1, f - 1)
+        r_, g_, b_ = [int(v + (255 - v) * t * 0.6) for v in (r_, g_, b_)]
+    else:
+        r_, g_, b_ = [int(v * f) for v in (r_, g_, b_)]
+    return "#%02X%02X%02X" % tuple(max(0, min(255, v)) for v in (r_, g_, b_))
+
+
+def _kilau_rambut(p, gaya, warna):
+    """Kilau cahaya & helai rambut supaya rambut tidak terlihat datar."""
+    terang = _ubah(warna, 2.6) if sum(_rgb(warna)) < 150 else _ubah(warna, 1.35)
+    sedang = _ubah(warna, 1.8) if sum(_rgb(warna)) < 150 else _ubah(warna, 1.15)
+    if gaya == "jabrik":
+        for x0, y0, x1, y1 in ((150, 160, 132, 206), (196, 150, 186, 200), (244, 148, 252, 196)):
+            p.garis([(x0, y0), ((x0 + x1) / 2 + 3, (y0 + y1) / 2), (x1, y1)], sedang, 3)
+        p.busur(118, 162, 222, 236, 200, 260, terang, 5)
+    else:
+        p.busur(112, 158, 236, 250, 196, 262, terang, 6)            # pita kilau melengkung
+        p.busur(122, 172, 226, 256, 205, 250, sedang, 3)
+        for i in range(7):                                       # helai halus
+            x = 120 + i * 26
+            p.garis([(x + 8, 166 + abs(i - 3) * 4), (x - 2, 204 + abs(i - 3) * 3)], sedang, 2)
+
+
+def _rgb(c):
+    c = c.lstrip("#")
+    return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _pakaian(img, p, r, lebar, bawah):
+    """Detail baju per tokoh: kerah, kancing, saku, motif, resleting, lipatan kain."""
+    gaya, baju = r["pakaian"], r["baju"]
+    gel, ter = _gelap(baju, 0.72), _ubah(baju, 1.18)
+    kiri, kanan = 200 - lebar, 200 + lebar
+    # lipatan kain halus (semua gaya)
+    for sx in (-1, 1):
+        p.busur(200 + sx * lebar * 0.55 - 30, 470, 200 + sx * lebar * 0.55 + 30, 560,
+                90 if sx < 0 else 0, 180 if sx < 0 else 90, gel, 2)
+    if gaya == "kaos":           # kaos oblong: kerah rib, jahitan bahu, logo naga kecil
+        p.busur(150, 380, 250, 440, 0, 180, gel, 6)
+        p.busur(154, 384, 246, 436, 10, 170, ter, 2)
+        lx, ly = 228, 460
+        p.elips(lx, ly, 18, 18, _gelap(baju, 0.55), tebal=0)
+        p.poli([(lx - 10, ly + 6), (lx - 2, ly - 12), (lx + 2, ly - 2), (lx + 11, ly - 10), (lx + 6, ly + 8)], "#FFF3C4", tebal=0)
+        p.garis([(kiri + 4, bawah - 14), (kanan - 4, bawah - 14)], gel, 3)            # kelim bawah
+    elif gaya == "seragam":      # kemeja seragam: kerah lancip, kancing, saku, papan nama
+        for sx in (-1, 1):
+            p.poli([(200, 412), (200 + sx * 46, 392), (200 + sx * 54, 430), (200 + sx * 14, 440)], "#FFFFFF", garis=_gelap(baju, 0.6), tebal=2.5)
+        p.garis([(200, 436), (200, bawah - 6)], _gelap(baju, 0.75), 2.5)
+        for i in range(4):
+            p.elips(208, 456 + i * 34, 4.5, 4.5, "#D8D8D8", garis="#9A9A9A", tebal=1.5)
+        p.kotak(kiri + 26, 452, kiri + 82, 506, baju, r=4, garis=_gelap(baju, 0.6), tebal=2)   # saku
+        p.kotak(kanan - 92, 452, kanan - 28, 470, "#1F2A44", r=3, tebal=1.5)               # papan nama
+        p.garis([(kanan - 84, 461), (kanan - 36, 461)], "#FFFFFF", 2)
+    elif gaya == "jaket_ojol":   # jaket ojol: resleting, strip reflektif, saku, logo
+        p.garis([(200, 404), (200, bawah - 8)], "#2B2B2B", 5)
+        for yy in range(412, int(bawah) - 12, 10):
+            p.garis([(196, yy), (204, yy)], "#9A9A9A", 2)
+        p.elips(200, 404, 6, 6, "#C0C0C0", garis="#707070", tebal=1.5)
+        for yy in (470, 500):
+            p.garis([(kiri + 8, yy), (192, yy)], "#D9F2E3", 6)
+            p.garis([(208, yy), (kanan - 8, yy)], "#D9F2E3", 6)
+        p.kotak(kiri + 20, 520, kiri + 74, 560, gel, r=6, tebal=1.5)
+        p.kotak(kanan - 74, 520, kanan - 20, 560, gel, r=6, tebal=1.5)
+        p.elips(kanan - 46, 434, 15, 15, "#FFFFFF", garis=gel, tebal=2)
+        p.poli([(kanan - 54, 438), (kanan - 46, 424), (kanan - 38, 438)], baju, tebal=0)
+        p.busur(150, 384, 250, 430, 0, 180, gel, 8)                                    # kerah tinggi
+    elif gaya == "batik":        # kemeja batik: motif kawung/parang + kerah + kancing
+        for row in range(6):
+            for col in range(6):
+                cx = kiri + 20 + col * (2 * lebar - 40) / 5
+                cy = 420 + row * (bawah - 440) / 5
+                for dx, dy in ((-7, 0), (7, 0), (0, -7), (0, 7)):
+                    p.elips(cx + dx, cy + dy, 5.5, 3.5 if dx else 5.5, "#E9C46A", garis=_gelap(baju, 0.5), tebal=1)
+                p.elips(cx, cy, 2, 2, _gelap(baju, 0.45), tebal=0)
+        for i in range(int((2 * lebar) / 22)):                                          # garis parang di bawah
+            x = kiri + 8 + i * 22
+            p.garis([(x, bawah - 6), (x + 16, bawah - 26)], "#3B2416", 4)
+        for sx in (-1, 1):
+            p.poli([(200, 412), (200 + sx * 42, 394), (200 + sx * 50, 428), (200 + sx * 12, 436)], baju, garis=_gelap(baju, 0.5), tebal=2.5)
+        p.garis([(200, 434), (200, bawah - 30)], _gelap(baju, 0.5), 2.5)
+        for i in range(3):
+            p.elips(206, 452 + i * 34, 4, 4, "#F1E3C0", garis="#6D4C41", tebal=1.5)
+    elif gaya == "gamis":        # gamis bermotif bunga kecil + renda
+        for row in range(5):
+            for col in range(5):
+                cx = kiri + 26 + col * (2 * lebar - 52) / 4 + (12 if row % 2 else 0)
+                cy = 430 + row * (bawah - 450) / 4
+                for a in range(5):
+                    ang = a * 1.2566
+                    p.elips(cx + math.cos(ang) * 5, cy + math.sin(ang) * 5, 3.5, 3.5, "#F6D6E8", tebal=0)
+                p.elips(cx, cy, 2.2, 2.2, "#F4C430", tebal=0)
+        for x in range(int(kiri) + 20, int(kanan) - 30, 14):                           # renda bawah
+            p.busur(x, bawah - 20, x + 14, bawah - 6, 0, 180, "#F4EAF8", 2.5)
+    elif gaya == "kaos_garis":   # kaos bergaris horizontal
+        for i, yy in enumerate(range(420, int(bawah) - 6, 22)):
+            if i % 2 == 0:
+                masuk = 3 if yy < bawah - 50 else 14   # jangan keluar dari sudut bawah yang membulat
+                p.kotak(kiri + masuk, yy, kanan - masuk, yy + 11, "#F4F4F4", r=2, tebal=0)
+        p.busur(152, 382, 248, 438, 0, 180, gel, 6)
+    elif gaya == "kebaya":       # kebaya: kerah V berenda, bros emas, motif kecil
+        p.poli([(200, 470), (160, 396), (176, 396), (200, 444), (224, 396), (240, 396)], ter, garis=gel, tebal=2)
+        for i in range(8):
+            yy = 400 + i * 9
+            p.elips(166 + i * 4.5, yy, 3, 3, "#F4EAD8", tebal=0)
+            p.elips(234 - i * 4.5, yy, 3, 3, "#F4EAD8", tebal=0)
+        p.elips(200, 476, 10, 10, "#E0B84A", garis="#9A7A20", tebal=2)                    # bros
+        p.elips(200, 476, 4, 4, "#C0392B", tebal=0)
+        for i in range(10):
+            p.elips(kiri + 20 + (i * 47) % (2 * lebar - 40), 500 + (i * 31) % max(1, int(bawah - 520)), 3, 3, ter, tebal=0)
+    # jahitan bahu (semua)
+    for sx in (-1, 1):
+        p.garis([(200 + sx * (lebar - 6), 410), (200 + sx * (lebar - 16), 470)], gel, 2)
+
+
 def _rambut_gimbal_kusut(img, p, warna, depan):
     """Rambut gimbal tak terurus: tali-tali dread tebal tak rata panjangnya, bersimpul,
     dengan helai keriting mencuat ke segala arah."""
@@ -938,6 +1056,8 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0):
                 bx = 200 - lebar + 14 + (i * 37) % (2 * lebar - 28)
                 by = 410 + (i * 53) % max(1, (bawah_badan - 430))
                 p.garis([(bx, by), (bx + 4, by + 12)], _gelap(r["baju"], 0.6), 3)
+        if r.get("pakaian") and not gaun:
+            _pakaian(img, p, r, lebar, bawah_badan)
         if r.get("robek"):
             _baju_robek(img, p, r, lebar, bawah_badan)
         if r.get("telanjang"):   # tanpa baju: perut buncit, pusar, tulang rusuk, cawat
@@ -1002,6 +1122,8 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0):
         elif not r.get("bola_api"):  # telinga kecil di samping (bola api tidak bertelinga)
             for sisi in (-1, 1):
                 p.elips(200 + sisi * (kx - 4), 286, 16, 22, kulit)
+                p.busur(200 + sisi * (kx - 4) - 8, 274, 200 + sisi * (kx - 4) + 8, 298,
+                        100 if sisi < 0 else 280, 260 if sisi < 0 else 80, _gelap(kulit, 0.7), 2.5)   # lekuk daun telinga
         if bentuk == "kotak":
             p.kotak(200 - kx, 270 - ky, 200 + kx, 270 + ky, kulit, r=88)
         else:
@@ -1045,6 +1167,8 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0):
         _shade(img, p.k, "kotak", 102, 134, 298, 214, "silinder", 1.2)
         p.garis([(130, 148), (200, 142), (270, 148)], "#3A3A40", 4)          # kilau beludru
         p.garis([(108, 196), (200, 190), (292, 196)], "#2A2A30", 3)          # lipatan bawah
+    if gaya in ("jabrik", "pendek", "panjang", "mangkok", "sanggul") and not r.get("helm"):
+        _kilau_rambut(p, gaya, rambut)
     if r.get("helm"):  # helm ojol: kubah + garis + kaca depan
         hw = r["helm"]
         p.poli([(74, 258), (80, 196), (112, 150), (160, 124), (200, 120), (240, 124), (288, 150),
