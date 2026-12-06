@@ -1661,10 +1661,12 @@ def mulai_ffmpeg(audio, musik, out):
                 "[0:v]scale=1080:1920:flags=lanczos,unsharp=5:5:0.8:3:3:0.0,setsar=1[v];"
                 "[1:a]asplit=2[s1][s2];[2:a]volume=0.30[m0];"
                 "[m0][s1]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=450[md];"
-                "[s2][md]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]",
+                "[s2][md]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+                "alimiter=limit=0.89:attack=5:release=60:level=false[a]",
                 "-map", "[v]", "-map", "[a]"]
     else:
-        cmd += ["-vf", "scale=1080:1920:flags=lanczos,unsharp=5:5:0.8:3:3:0.0,setsar=1", "-map", "0:v", "-map", "1:a"]
+        cmd += ["-vf", "scale=1080:1920:flags=lanczos,unsharp=5:5:0.8:3:3:0.0,setsar=1",
+                "-af", "alimiter=limit=0.89:attack=5:release=60:level=false", "-map", "0:v", "-map", "1:a"]
     cmd += ["-aspect", "9:16", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-shortest", str(out)]
     return subprocess.Popen(cmd, stdin=subprocess.PIPE)

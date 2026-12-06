@@ -83,7 +83,8 @@ PRIVASI_NAMA = {"SELF_ONLY": "🔒 Privat (hanya saya)", "PUBLIC_TO_EVERYONE": "
 
 # ================================================================ PENGATURAN
 def setelan():
-    dasar = {"auto_post": config.TIKTOK_AUTO_POST, "auto_fb": config.FB_AUTO_POST, "jadwal": config.JADWAL, "jadwal_aktif": True,
+    dasar = {"auto_post": config.TIKTOK_AUTO_POST, "auto_fb": config.FB_AUTO_POST, "auto_stok": True,
+             "target_stok": config.STOK_SUARA, "jadwal": config.JADWAL, "jadwal_aktif": True,
              "privasi": config.TIKTOK_PRIVACY, "terakhir_jadwal": "", "video_terakhir": ""}
     try:
         dasar.update(json.loads(SETELAN.read_text()))
@@ -211,12 +212,44 @@ def jelaskan_error(e):
     return "Terjadi kesalahan tak terduga."
 
 
+def _kecilkan_untuk_telegram(path, target_mb=45):
+    """Buat salinan video < 50MB (bitrate diatur dari durasi). Hasil: path salinan atau None."""
+    import subprocess
+    try:
+        dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                    "-of", "default=nw=1:nk=1", str(path)], capture_output=True,
+                                   text=True).stdout.strip() or 0)
+        if dur <= 0:
+            return None
+        kecil = path.with_name(path.stem + "_tg.mp4")
+        for faktor in (1.0, 0.8):
+            vb = int((target_mb * 8 * 1024 * 1024 * faktor) / dur - 128_000)
+            if vb < 600_000:
+                return None
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(path), "-c:v", "libx264", "-preset", "veryfast",
+                            "-b:v", str(vb), "-maxrate", str(int(vb * 1.3)), "-bufsize", str(vb * 2),
+                            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
+                            str(kecil)], check=True, timeout=1800)
+            if kecil.stat().st_size < 49 * 1024 * 1024:
+                return kecil
+        return None
+    except Exception as e:
+        print("Kecilkan video gagal:", e, flush=True)
+        return None
+
+
 def kirim_video(path, caption, tombol):
     """Kirim video tegak 9:16 penuh (ukuran & thumbnail dikirim supaya Telegram tidak salah tampil)."""
-    if path.stat().st_size > 49 * 1024 * 1024:
-        kirim("⚠️ Video lebih dari 50MB, tidak bisa dikirim lewat Telegram.", tombol)
-        return
     import subprocess
+    asli = path
+    if path.stat().st_size > 48 * 1024 * 1024:
+        # Telegram bot maks 50MB: kirim salinan yang dikecilkan, file asli (kualitas penuh) tetap
+        # dipakai untuk upload TikTok/Facebook
+        path = _kecilkan_untuk_telegram(path)
+        if path is None:
+            kirim("⚠️ Video lebih dari 50MB dan gagal dikecilkan, tidak bisa dikirim lewat Telegram. "
+                  "Tombol upload TikTok/Facebook tetap bisa dipakai.", tombol)
+            return
     thumb = path.with_suffix(".jpg")
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "1.5", "-i", str(path), "-frames:v", "1",
                     "-vf", "scale=320:568", str(thumb)])
@@ -241,6 +274,8 @@ def kirim_video(path, caption, tombol):
         for f in files.values():
             f[1].close()
         thumb.unlink(missing_ok=True)
+        if path != asli:
+            path.unlink(missing_ok=True)   # salinan kecil khusus Telegram dibuang
 
 
 # ================================================================ MENU
@@ -760,6 +795,14 @@ def teks_status_kuota():
         return f"{ikon} {nama}: 🔴 <b>habis</b> · siap lagi <b>{x['jam']} WIB</b> ({j} jam {m} mnt lagi)"
     su, la = k["suara"], k["latar"]
     t = baris("🎙️", "Suara Gemini", su, su["jam"]) + "\n" + baris("🖼️", "Latar Cloudflare", la, la["jam"])
+    try:
+        import stok_suara
+        n, per = stok_suara.jumlah(), stok_suara.ringkasan()
+        t += (f"\n📦 Stok suara: <b>{n}</b> naskah siap pakai"
+              + (" (" + ", ".join(f"{k_} {v}" for k_, v in per.items()) + ")" if per else "")
+              + (" → video tetap pakai suara Gemini walau kuota habis" if n else ""))
+    except Exception:
+        pass
     if su["siap"] and la["siap"]:
         t += "\n✅ <b>Sekarang waktu yang bagus untuk bikin video.</b>"
     else:
@@ -769,12 +812,43 @@ def teks_status_kuota():
     return t
 
 
+def isi_stok_otomatis(paksa=False):
+    """Rekam stok suara sampai target, selagi kuota suara Gemini ada (jalan di belakang)."""
+    import media
+    import stok_suara
+    import pipeline as _pl
+    s = setelan()
+    if not (s.get("auto_stok") or paksa) or media.habis("suara") or _pl._kunci_stok.locked():
+        return
+    kurang = int(s.get("target_stok") or config.STOK_SUARA) - stok_suara.jumlah()
+    if kurang <= 0 and not stok_suara.belum_lengkap():
+        return
+
+    def kerja():
+        while kunci_buat.locked():          # jangan rebutan dengan video yang sedang dibuat
+            time.sleep(30)
+        sebelum = stok_suara.jumlah()
+        _pl.isi_stok(max(0, kurang), None, lambda *_: None)
+        baru = stok_suara.jumlah() - sebelum
+        if baru > 0:
+            kirim(f"🎙️ Stok suara bertambah <b>{baru}</b> naskah (total {stok_suara.jumlah()}).\n"
+                  "Video berikutnya tetap pakai suara Gemini walau kuota sedang habis.")
+    threading.Thread(target=kerja, daemon=True).start()
+
+
 def pantau_kuota():
-    """Kirim notifikasi Telegram saat kuota suara/latar sudah siap lagi."""
+    """Kirim notifikasi Telegram saat kuota suara/latar sudah siap lagi + isi stok suara otomatis."""
     import media
     lalu = {j: media.habis(j) for j in ("suara", "latar")}
+    menit = 0
     while True:
         time.sleep(60)
+        menit += 1
+        try:
+            if menit % 30 == 5:           # tiap 30 menit: rekam stok suara kalau kuota masih ada
+                isi_stok_otomatis()
+        except Exception as e:
+            print("isi_stok_otomatis:", e, flush=True)
         try:
             for j, nama in (("suara", "🎙️ Suara Gemini"), ("latar", "🖼️ Latar Cloudflare")):
                 kini = media.habis(j)
@@ -820,7 +894,8 @@ BANTUAN = ("❓ <b>PANDUAN DRAGON STUDIO</b>\n" + GARIS + "\n\n"
            "<code>/status</code> — cek kondisi bot · <code>/log</code> — catatan error\n"
            "<code>/facebook</code> — atur & upload ke Facebook Reels\n"
            "<code>/kuota</code> — kapan suara & latar siap (waktu terbaik bikin video)\n"
-           "<code>/isibank 30</code> — buat 30 latar AI cadangan (pakai saat kuota AI gambar masih ada)\n\n"
+           "<code>/isibank 30</code> — buat 30 latar AI cadangan (pakai saat kuota AI gambar masih ada)\n"
+           "<code>/stoksuara 5</code> — rekam 5 naskah + suara Gemini untuk stok · <code>/stok</code> — lihat stok\n\n"
            "📺 <b>Seri</b>: tekan <b>Lanjut Part 2</b> di bawah video untuk cerita bersambung.\n\n"
            "✨ <b>Kreasi</b>\n"
            "📸 Kirim foto wajah ke bot → otomatis jadi karakter kartun\n"
@@ -1098,6 +1173,27 @@ def tangani_teks(teks):
         n = int(arg) if str(arg).strip().isdigit() else 20
         kirim(f"🖼️ Mulai membuat {n} latar AI untuk bank (sekarang {latar_bank.jumlah()} latar)...")
         threading.Thread(target=_pl.isi_bank, args=(n, kirim), daemon=True).start()
+    elif cmd in ("/stoksuara", "/rekamsuara"):   # rekam naskah + suara Gemini ke stok
+        import stok_suara
+        import pipeline as _pl
+        bagian = str(arg).split()
+        n = next((int(x) for x in bagian if x.isdigit()), 5)
+        tema_s = next((x.lower() for x in bagian if not x.isdigit()), None)
+        kirim(f"🎙️ Mulai merekam {n} naskah + suara Gemini{(' tema ' + tema_s) if tema_s else ''} "
+              f"(stok sekarang {stok_suara.jumlah()}). Berhenti sendiri kalau kuota suara habis.")
+        threading.Thread(target=_pl.isi_stok, args=(n, tema_s, kirim), daemon=True).start()
+    elif cmd == "/stok":
+        import stok_suara
+        s_ = setelan()
+        isi = "\n".join(f"• {html.escape(str(m.get('judul')))[:45]} — {m.get('tema')}, {m.get('utama')}"
+                        + (f" ({len(m['kurang'])} baris menunggu kuota)" if m.get("kurang") else "")
+                        for _, m in stok_suara._semua()[:15]) or "(kosong)"
+        kirim("📦 <b>STOK SUARA GEMINI</b>\n" + GARIS + f"\nJumlah: <b>{stok_suara.jumlah()}</b> · target otomatis "
+              f"<b>{s_.get('target_stok')}</b> · rekam otomatis <b>{'ON' if s_.get('auto_stok') else 'OFF'}</b>\n\n{isi}\n\n"
+              "Bot merekam stok sendiri tiap kuota suara siap. Video baru mengambil dari stok dulu.",
+              [[{"text": "🎙️ Rekam sekarang", "callback_data": "stok:rekam"},
+                {"text": "⛔ Otomatis OFF" if s_.get("auto_stok") else "✅ Otomatis ON", "callback_data": "stok:auto"}],
+               [{"text": "➖ Target", "callback_data": "stok:min"}, {"text": "➕ Target", "callback_data": "stok:plus"}]])
     elif cmd == "/log":
         isi = "\n".join(list(LOG)[-40:]) or "(belum ada catatan)"
         kirim("🧾 <b>Log terakhir</b> (jam server UTC):\n<pre>" + html.escape(isi[-3600:]) + "</pre>")
@@ -1221,6 +1317,16 @@ def tangani_tombol(cq):
             upload_bg(path)
         else:
             kirim("⚠️ Belum ada video. Buat dulu lewat 🎬 Buat Video.")
+    elif data.startswith("stok:"):
+        s_ = setelan()
+        if data == "stok:auto":
+            simpan(auto_stok=not s_.get("auto_stok"))
+        elif data in ("stok:min", "stok:plus"):
+            simpan(target_stok=max(0, min(40, int(s_.get("target_stok") or 6) + (1 if data == "stok:plus" else -1))))
+        elif data == "stok:rekam":
+            isi_stok_otomatis(paksa=True)
+            kirim("🎙️ Merekam stok suara di belakang. Nanti ada kabar kalau sudah bertambah.")
+        tangani_teks("/stok")
     elif data == "fb:auto":
         simpan(auto_fb=not setelan().get("auto_fb"))
         menu_facebook()
