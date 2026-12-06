@@ -244,9 +244,10 @@ def tempel_tokoh(frame, im, ax, ay, x, y, putar=0.0, skala=1.0, alpha=1.0, tint=
     frame.paste(im, (int(x - ax), int(y - ay)), im)
 # ukuran karakter per jenis shot: (tinggi karakter, posisi kaki, posisi subtitle) relatif tinggi layar
 SHOT = {   # proporsi badan realistis (kepala ±1/5 tinggi badan)
-    "lebar":  (0.50, 0.86, 0.79),   # seluruh badan, latar terlihat luas
-    "sedang": (0.80, 1.04, 0.80),   # dari lutut ke atas
-    "dekat":  (1.05, 1.20, 0.80),   # close-up kepala & badan atas
+    # (tinggi tokoh, posisi kaki, posisi subtitle) — subtitle di atas kepala supaya wajah & badan tidak tertutup
+    "lebar":  (0.34, 0.88, 0.32),   # seluruh badan kecil, suasana tempat terlihat jelas
+    "sedang": (0.48, 0.92, 0.32),   # seluruh badan lebih dekat, latar tetap terlihat
+    "dekat":  (0.70, 1.08, 0.32),   # dari dada ke atas, latar masih kelihatan di belakang
 }
 URUT_SHOT = ["lebar", "sedang", "dekat", "sedang"]
 
@@ -960,7 +961,7 @@ def siapkan_latar(gambar, tema):
     terang = max(1.0, rata.max())
     tint = tuple(float(np.clip(0.80 + 0.28 * (c / terang), 0.72, 1.06)) for c in rata)
     gelap = float(np.clip(0.62 + rata.mean() / 255 * 0.7, 0.78, 1.0))   # latar gelap -> karakter agak redup
-    return {"lebar": lebar.convert("RGBA"), "sedang": zoom(1.15, 0.8, 0.6), "dekat": zoom(1.28, 2.2, 0.55),
+    return {"lebar": lebar.convert("RGBA"), "sedang": zoom(1.06, 0.4, 0.62), "dekat": zoom(1.14, 1.2, 0.58),
             "tint": tuple(t * gelap for t in tint)}
 
 
@@ -1391,17 +1392,17 @@ class Perender:
                 if rupa.get("besar") and not dekat:
                     kecil = 1.35 if rupa.get("bulu") else 1.15   # genderuwo menjulang tinggi
                 if shot == "sedang" and len(tokoh) >= 2:
-                    kecil *= 0.78          # 2 tokoh berdampingan: sedikit mundur supaya tidak bertumpuk
+                    kecil *= 0.92          # 2 tokoh berdampingan: sedikit mundur supaya tidak bertumpuk
                 tinggi = int(LH * t_skala * kecil)
                 x = LW * gk["x"]
                 if shot == "sedang" and len(tokoh) == 2 and aksi in ("diam", "lambai", "tunjuk", "kaget",
                                                                        "gemetar", "joget"):
-                    x = LW * (0.28 if t_i == 0 else 0.72)
+                    x = LW * (0.30 if t_i == 0 else 0.70)
                 if aksi not in ("masuk", "keluar", "jalan", "lari", "jatuh") and (shot == "lebar" or len(tokoh) == 1):
                     batas = min(0.40, 0.165 * tinggi / LW + 0.03)   # setengah lebar badan + sedikit jarak
                     x = min(LW * (1 - batas), max(LW * batas, x))
                 kaki_y = LH * t_kaki
-                if rupa.get("skala") and shot != "lebar":
+                if rupa.get("skala") and shot == "dekat":
                     kaki_y = LH * 0.90   # tokoh mungil berdiri di tanah, seluruh badannya terlihat
                 y = kaki_y + gk["dy"] * tinggi
                 if gk["bayangan"] and (not dekat or rupa.get("skala")):
