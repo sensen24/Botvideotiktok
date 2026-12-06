@@ -15,7 +15,10 @@ MAKS = 600          # jumlah latar maksimal yang disimpan (yang paling lama tida
 
 _KATA_ABAI = {"the", "a", "an", "of", "with", "and", "at", "in", "on", "to", "for", "di", "dan", "yang", "dengan",
               "night", "day", "sky", "light", "old", "dark", "small", "big", "empty", "scene", "indonesian",
-              "visible", "top", "open", "tones", "warm", "cold", "soft", "dim"}
+              "visible", "top", "open", "tones", "warm", "cold", "soft", "dim", "indonesia", "java", "javanese",
+              "village", "house", "wooden", "tree", "trees", "lamp", "bulb", "yellow", "green", "blue", "red", "orange",
+              "purple", "wall", "walls", "floor", "ground", "background", "cartoon", "style", "mood", "eerie",
+              "haunted", "spooky", "midnight", "evening", "morning", "fog", "foggy", "misty", "moon", "moonlight"}
 
 
 def _kata(teks):
@@ -68,9 +71,11 @@ def cari(kode, desk, tema, luar, langit, hindari=()):
         if not (FOLDER / x["file"]).exists():
             continue
         kk, kd = _kata(x.get("kode")), _kata(x.get("desk"))
-        skor = 4.0 * len(kata_kode & (kk | kd)) + 1.0 * len(kata_desk & kd)
-        if skor <= 0:
+        sama_kode = len(kata_kode & (kk | kd))
+        sama_desk = len(kata_desk & kd)
+        if sama_kode == 0 and sama_desk < 4:    # harus benar-benar tempat yang sama jenisnya
             continue
+        skor = 4.0 * sama_kode + 1.0 * sama_desk
         if (x.get("langit") or "") == (langit or ""):
             skor += 2.5
         seram_a = tema in ("horor", "wonogiri")
@@ -78,7 +83,7 @@ def cari(kode, desk, tema, luar, langit, hindari=()):
         skor += 1.5 if seram_a == seram_b else -2.0
         if skor > skor_terbaik:
             terbaik, skor_terbaik = x, skor
-    if terbaik is None or skor_terbaik < 3.0:
+    if terbaik is None or skor_terbaik < 6.0:
         return None
     terbaik["pakai"] = time.time()
     _tulis(data)

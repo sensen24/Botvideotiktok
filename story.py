@@ -233,7 +233,7 @@ SUASANA = [
 
 RESEP_SERU = """Resep cerita yang SERU (wajib diikuti):
 1. HOOK 3 detik pertama: kalimat pembuka yang bikin penasaran/kaget
-   (contoh: "Jam dua belas malam, ada yang ngetok pintu kosku... padahal aku tinggal di lantai tiga.").
+   (contoh: "Jam dua belas malam, ada yang ngetok pintu kos Raka... padahal kamarnya di lantai tiga.").
 2. Perkenalan singkat situasi (maks 2 adegan), langsung masuk masalah.
 3. Konflik naik bertahap: tiap 2-3 adegan ada kejutan/kejadian baru yang lebih parah.
 4. BANYAK DIALOG: minimal 45% adegan berisi omongan langsung antar tokoh (bukan narasi),
@@ -242,14 +242,19 @@ RESEP_SERU = """Resep cerita yang SERU (wajib diikuti):
 6. Klimaks: momen paling tegang / paling kacau.
 7. Ending TWIST atau PUNCHLINE yang tak terduga, lalu 1 kalimat penutup yang bikin orang
    pengen komen (contoh: "Kalian pernah ngalamin juga nggak?").
+8. Bikin MENARIK: tokoh utama punya tujuan & taruhan yang jelas (apa yang dia kejar / takut kehilangan),
+   ada 1 lelucon/kebiasaan yang diulang lalu terbayar di ending (running gag), minimal 2 kejutan yang
+   tidak tertebak, dan gambaran yang hidup (suara, bau, benda khas) supaya penonton seolah ada di sana.
+9. Jangan klise: hindari ending "ternyata cuma mimpi" atau "ternyata cuma kucing".
 Kalimat pendek-pendek dan bertenaga. Hindari kalimat datar dan penjelasan bertele-tele.
 
 ALUR HARUS NYAMBUNG (sangat penting):
 - Tiap adegan adalah lanjutan langsung dari adegan sebelumnya (sebab-akibat jelas), jangan loncat.
-- Kalau pindah tempat, narasi menjelaskan perpindahannya (contoh: "Aku langsung lari ke rumah Pak RT.").
+- Kalau pindah tempat, narasi menjelaskan perpindahannya (contoh: "Raka langsung lari ke rumah Pak RT.").
 - Dialog menjawab/menanggapi kalimat sebelumnya. Tokoh yang bicara harus ada di adegan itu.
 - Tiap "narasi" berisi kalimat UTUH (jangan memotong satu kalimat jadi dua adegan).
-- Konsisten pakai kata "aku" (bukan gue/saya), nama tokoh tidak berubah-ubah.
+- NARATOR bercerita dengan sudut pandang orang ketiga (sebut nama tokoh, jangan "aku").
+  Tokoh hanya bicara lewat dialog langsung (boleh pakai "aku"). Nama tokoh tidak berubah-ubah.
 - Sebelum menjawab, baca ulang seluruh cerita dan perbaiki bagian yang tidak nyambung."""
 
 GAYA_GAMBAR = {  # gaya gambar LATAR saja; suasana/warna/waktu diambil dari deskripsi tiap tempat
@@ -391,6 +396,7 @@ Baca naskah dari awal sampai akhir seperti PENONTON. Periksa lalu PERBAIKI langs
 2. Tokoh yang "bicara" harus ada di "tokoh" adegan itu; dialog menanggapi kalimat sebelumnya.
    Tokoh baru harus diperkenalkan di narasi sebelum bicara.
 1b. Ikuti "alur" (kalau ada): setiap adegan harus jelas termasuk bagian alur yang mana, berurutan.
+2-. Kalimat narasi (menceritakan, orang ketiga) harus "bicara": "Narator", bukan nama tokoh.
 2a. Tokoh yang muncul harus masuk akal ada di tempat itu (jangan ada tokoh tiba-tiba muncul tanpa diceritakan).
 2b. Nama tempat di narasi harus sama dengan "latar" adegannya dan konsisten sepanjang cerita;
    perpindahan tempat harus diceritakan. "ekspresi" & "aksi" tokoh harus sesuai emosi kalimatnya.
@@ -431,6 +437,7 @@ Cari SEMUA bagian yang membuat cerita TIDAK NYAMBUNG, contohnya:
 - kalimat/adegan yang tidak ada hubungannya dengan adegan sebelumnya, atau loncat tanpa penjelasan
 - tempat di narasi beda dengan "latar" adegannya, atau latar berganti padahal tokoh tidak pindah
 - tokoh muncul/bicara tanpa diperkenalkan, atau tokoh yang bicara tidak ada di "tokoh" adegan itu
+- kalimat narasi (menceritakan) yang "bicara"-nya diisi nama tokoh, padahal harus "Narator"
 - kejadian yang bertentangan, lelucon yang lepas dari cerita, ending yang tidak menjawab awal cerita
 - "suasana"/"gaya"/"ekspresi" yang tidak cocok dengan isi kalimat (momen seram dibaca riang, dll)
 Balas HANYA JSON: {{"nyambung": true/false, "masalah": ["adegan 5: ...", "..."]}}"""
@@ -457,13 +464,8 @@ def _jadikan_legenda(prompt, utama):
     pem = PEMERAN_LEGENDA.format(suara=", ".join(sum(karakter.SUARA_GEMINI.values(), [])),
                                  rambut="|".join(karakter.RAMBUT))
     prompt = prompt[:awal] + pem + "\n\n" + prompt[akhir:]
-    prompt = prompt.replace(
-        f'- Bagian narasi dibacakan tokoh utama ("bicara": "{utama['nama']}").',
-        '- Bagian narasi dibacakan pendongeng ("bicara": "Narator"), sudut pandang orang ketiga.')
     prompt = prompt.replace("Bahasa santai, gaul.", "Bahasa bercerita yang hidup, dramatis, mudah dipahami.")
-    prompt = prompt.replace('- Konsisten pakai kata "aku" (bukan gue/saya), nama tokoh tidak berubah-ubah.',
-                            '- Narator memakai sudut pandang orang ketiga; nama tokoh tidak berubah-ubah.')
-    prompt = prompt.replace('(contoh: "Aku langsung lari ke rumah Pak RT.")', '(contoh: "Timun Mas pun berlari ke hutan.")')
+    prompt = prompt.replace('(contoh: "Raka langsung lari ke rumah Pak RT.")', '(contoh: "Timun Mas pun berlari ke hutan.")')
     prompt = prompt.replace("Total narasi 270-320 kata", "Total narasi 300-360 kata")
     prompt = prompt.replace("Wajib nuansa INDONESIA asli: rumah genteng merah, tembok cat kusam, tiang listrik "
                             "dengan kabel\n  kusut,", "Wajib nuansa INDONESIA ZAMAN DULU (tanpa listrik/kendaraan "
@@ -652,7 +654,8 @@ Buat {gaya_tema}
 Daftar pemeran (HANYA boleh pakai tokoh dari daftar ini, tulis namanya PERSIS):
 {pemeran}
 
-Tokoh utama: {utama['nama']}. Dia yang bercerita dengan sudut pandang "aku".
+Tokoh utama: {utama['nama']} (pusat cerita). Cerita dibawakan NARATOR (pendongeng, suara terpisah,
+TIDAK terlihat di layar) dengan sudut pandang orang ketiga.
 Tambahkan 1-3 tokoh lain dari daftar yang cocok.
 
 {RESEP_SERU}
@@ -678,9 +681,10 @@ Aturan naskah:
 - Total narasi 270-320 kata (sekitar 1 menit 45 detik). JANGAN kurang dari 260 kata.
 - Tepat {jumlah_adegan} adegan, tiap adegan 1-2 kalimat pendek.
 - Kalimat pertama langsung bikin penasaran (hook). Bahasa santai, gaul.
-- Bagian narasi dibacakan tokoh utama ("bicara": "{utama['nama']}").
-  Kalau tokoh lain ngomong, buat adegan sendiri dan isi "bicara" dengan nama tokoh itu
-  (tulis langsung omongannya, tanpa "kata dia").
+- Kalimat yang MENCERITAKAN kejadian (narasi) WAJIB "bicara": "Narator". Narator BUKAN tokoh,
+  jangan pernah isi "bicara" dengan nama tokoh untuk kalimat narasi.
+  Kalau tokoh ngomong, buat adegan sendiri, isi "bicara" dengan nama tokoh itu dan tulis langsung
+  omongannya (tanpa "kata dia"). Selang-seling narasi dan dialog supaya hidup.
 - "suasana": suasana adegan itu, pilih satu: seram | tegang | lucu | sedih | lega | heboh.
   Suasana harus sesuai isi kalimatnya (momen hantu muncul = seram/tegang, rencana gagal & panik kocak = lucu/heboh).
 - "gaya": cara mengucapkan kalimat itu, singkat (contoh: "berbisik ketakutan", "teriak panik",
@@ -783,7 +787,7 @@ Balas HANYA JSON:
     for a in adegan:
         kb = karakter.cari(a.get("bicara"))
         if not kb:
-            a["bicara"] = "Narator" if tema == "legenda" else utama["nama"]
+            a["bicara"] = "Narator"
         elif not kb.get("narator"):
             a["bicara"] = kb["nama"]          # pakai nama resmi terbaru (mis. sudah diganti pengguna)
         if not a.get("tokoh"):

@@ -153,10 +153,18 @@ def _buat_latar(cerita, kerja, lapor):
                       "the wall, plastic chairs, woven mat")
             if seram:
                 detail += ", haunted mood: single dim bulb, dark corners, dusty cobwebs, slightly open door"
+        cahaya = {"malam": "cinematic moonlit night, glowing warm lanterns against deep blue shadows, strong teal and orange contrast",
+                  "senja": "cinematic golden hour, glowing orange and purple light, long soft shadows",
+                  "siang": "bright cheerful sunlight, vivid saturated colors, crisp shadows",
+                  "mendung": "moody overcast light, dramatic clouds, muted colors with one warm light source",
+                  "subuh": "pale blue dawn light, soft mist, gentle glow on the horizon"}.get(
+            info.get("langit"), "dramatic cinematic lighting with a warm glowing light source and deep shadows")
         prompt = (f"{cerita['gaya_gambar']}, Indonesian setting, {desk}{detail}"
-                  f"{', ' + langit if info.get('luar') and langit else ''}. Empty scene, no people, "
-                  "no characters, no animals, no text, clean shapes, rich environment details, eye-level view, ground visible "
-                  "at the bottom, vertical composition")
+                  f"{', ' + langit if info.get('luar') and langit else ''}, {cahaya}. Beautiful animated film "
+                  "background art, strong depth with foreground, midground and background layers, atmospheric "
+                  "perspective, rich storytelling props, striking color palette, highly detailed. Empty scene, "
+                  "no people, no characters, no animals, no text, eye-level view, ground visible at the bottom, "
+                  "vertical composition")
         dari_ai = True
         try:
             media.buat_gambar(prompt, media.seed_acak(), path)

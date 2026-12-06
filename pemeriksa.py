@@ -39,6 +39,23 @@ def cek_naskah(cerita):
                 not any(w in str(a1.get("narasi", "")).lower() for w in pindah):
             catatan.append(f"adegan {i + 1}: latar loncat '{a1.get('latar')}' lalu balik → disamakan '{a0.get('latar')}'")
             a1["latar"] = a0["latar"]
+    # kalimat narasi (orang ketiga) yang salah diberi suara tokoh -> dibacakan Narator
+    try:
+        import re as _re
+        import karakter as _k
+        for i, a in enumerate(adegan):
+            kb = _k.cari(a.get("bicara"))
+            if not kb or kb.get("narator"):
+                continue
+            kata = _re.findall(r"[a-z]+", str(a.get("narasi", "")).lower())
+            nama = {w for w in _re.findall(r"[a-z]+", kb["nama"].lower()) if len(w) > 2 and w not in ("pak", "mak", "bang", "mas", "nek", "mbak")}
+            orang_pertama = any(w in ("aku", "ku", "kami", "kita", "gue", "saya", "gua") or
+                                (w.endswith("ku") and len(w) > 4) for w in kata)
+            if nama & set(kata) and not orang_pertama:
+                a["bicara"] = "Narator"
+                catatan.append(f"adegan {i + 1}: kalimat narasi tadinya dibaca {kb['nama']} → dibaca Narator")
+    except Exception as e:
+        catatan.append(f"cek narator dilewati: {e}")
     # tokoh yang bicara (selain pencerita) harus terlihat di adegannya
     try:
         import karakter

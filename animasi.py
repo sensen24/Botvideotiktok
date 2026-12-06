@@ -1095,6 +1095,92 @@ def gambar_awan(seed, langit, lebar):
     return _awan_cache[kunci]
 
 
+class Suasana:
+    """Gerak suasana otomatis di setiap latar supaya tidak terlihat seperti foto diam:
+    kunang-kunang (luar, malam, horor), debu melayang di cahaya (dalam ruangan),
+    daun berguguran (luar, siang/senja), kelip lampu (dalam ruangan seram)."""
+
+    def __init__(self, tema, meta, seed):
+        r = random.Random(seed)
+        luar, langit = bool(meta.get("luar")), (meta.get("langit") or "")
+        seram = tema != "lucu" and langit in ("malam", "subuh", "")
+        if luar and seram:
+            self.jenis = "kunang"
+        elif luar and langit in ("siang", "senja", "mendung"):
+            self.jenis = "daun"
+        elif luar:
+            self.jenis = "kunang" if tema != "lucu" else "daun"
+        else:
+            self.jenis = "debu"
+        self.kelip = (not luar) and seram
+        n = {"kunang": 16, "daun": 9, "debu": 26}[self.jenis]
+        self.p = [{"x": r.uniform(0, LW), "y": r.uniform(LH * 0.25, LH * 0.95), "fase": r.uniform(0, 6.3),
+                   "v": r.uniform(0.6, 1.4), "uk": r.uniform(0.6, 1.3), "w": r.choice((0, 1, 2))} for _ in range(n)]
+        self.sprite = {}
+        if self.jenis == "kunang":
+            for i, warna in enumerate(((210, 255, 120), (255, 240, 140), (170, 255, 200))):
+                self.sprite[i] = self._cahaya(16, warna)
+        elif self.jenis == "debu":
+            for i in range(3):
+                self.sprite[i] = self._cahaya(7, (255, 236, 200), lemah=True)
+        else:
+            for i, warna in enumerate(((120, 160, 60), (200, 140, 50), (170, 90, 40))):
+                self.sprite[i] = self._daun(warna)
+
+    def _redup(self, w, tingkat):   # 5 tingkat terang, disimpan supaya cepat
+        kunci = (w, tingkat)
+        if kunci not in self.sprite:
+            sp = self.sprite[w].copy()
+            k = (tingkat + 1) / 5
+            sp.putalpha(sp.getchannel("A").point(lambda v: int(v * k)))
+            self.sprite[kunci] = sp
+        return self.sprite[kunci]
+
+    @staticmethod
+    def _cahaya(rad, warna, lemah=False):
+        uk = rad * 4
+        im = Image.new("RGBA", (uk, uk), warna + (0,))
+        d = ImageDraw.Draw(im)
+        d.ellipse((uk / 2 - rad * 0.35, uk / 2 - rad * 0.35, uk / 2 + rad * 0.35, uk / 2 + rad * 0.35),
+                  fill=warna + (150 if lemah else 255,))
+        glow = im.filter(ImageFilter.GaussianBlur(rad * 0.7))
+        a = np.asarray(glow).copy()
+        a[..., 3] = np.clip(a[..., 3].astype(np.int32) * (2 if lemah else 4), 0, 120 if lemah else 255)
+        glow = Image.fromarray(a, "RGBA")
+        glow.alpha_composite(im.filter(ImageFilter.GaussianBlur(1)))
+        return glow
+
+    @staticmethod
+    def _daun(warna):
+        im = Image.new("RGBA", (26, 26), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.ellipse((5, 9, 21, 17), fill=warna + (230,), outline=tuple(int(c * 0.6) for c in warna) + (230,))
+        d.line((6, 13, 22, 13), fill=tuple(int(c * 0.6) for c in warna) + (200,), width=1)
+        return im
+
+    def gambar(self, frame, t, f_global):
+        for q in self.p:
+            if self.jenis == "kunang":     # terbang berkelok, menyala-redup
+                x = q["x"] + math.sin(t * 0.7 * q["v"] + q["fase"]) * 60 + t * 6 * q["v"]
+                y = q["y"] + math.sin(t * 1.1 * q["v"] + q["fase"] * 2) * 34
+                nyala = 0.5 + 0.5 * math.sin(t * 2.6 * q["v"] + q["fase"])
+                if nyala < 0.15:
+                    continue
+                sp = self._redup(q["w"], min(4, int(nyala * 5)))
+            elif self.jenis == "debu":     # melayang sangat pelan
+                x = q["x"] + math.sin(t * 0.3 * q["v"] + q["fase"]) * 30
+                y = (q["y"] - t * 9 * q["v"]) % (LH * 0.8) + LH * 0.15
+                sp = self.sprite[q["w"]]
+            else:                          # daun jatuh miring sambil berputar
+                y = (q["y"] - LH * 0.3 + t * 70 * q["v"]) % (LH * 1.1) - LH * 0.05
+                x = (q["x"] + t * 30 * q["v"] + math.sin(t * 1.6 + q["fase"]) * 40) % LW
+                sp = self.sprite[q["w"]].rotate((t * 120 * q["v"] + q["fase"] * 57) % 360)
+            x %= LW
+            frame.alpha_composite(sp, (int(x - sp.width / 2), int(y - sp.height / 2)))
+        if self.kelip and (f_global % 97) in (0, 2, 5):   # lampu sesekali berkedip
+            frame.alpha_composite(Image.new("RGBA", (LW, LH), (0, 0, 0, 70)))
+
+
 class Langit:
     """Awan bergerak, bintang berkelip, bulan, burung, dan petir untuk tempat luar ruangan."""
 
@@ -1351,6 +1437,12 @@ class Perender:
             if meta.get("ai"):
                 langit.bulan = None   # cegah 2 bulan dalam satu adegan
         petir_img = gambar_petir(no * 31 + 7) if petir else None
+        suasana = None
+        if not a.get("teaser") and "hujan" not in efek:
+            try:
+                suasana = Suasana(self.tema, meta, hash((a.get("latar"), no)) & 0xFFFF)
+            except Exception as e:
+                print("Suasana latar dilewati:", e, flush=True)
         ada_hantu = self.tema != "lucu" and any(
             (karakter.cari(o.get("nama")) or {}).get("rupa", {}).get("hantu") for o in tokoh)
         if ada_hantu and not hasattr(self, "_gelap_hantu"):
@@ -1384,6 +1476,8 @@ class Perender:
                 langit.gambar(frame, t + no * 3)
             if petir_img is not None and (f in kilat_frame or f - 1 in kilat_frame or f - 5 in kilat_frame):
                 frame.alpha_composite(petir_img)
+            if suasana is not None:
+                suasana.gambar(frame, t + no * 2.0, self.f_global)
 
             # --- karakter
             posisi_bicara = next((POSISI.get(o.get("posisi"), 0.5) for o in tokoh
