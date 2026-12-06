@@ -366,25 +366,12 @@ def _huggingface(prompt, seed, path):
 
 
 def _penyedia():
-    """Urutan penyedia gambar yang dicoba. IMAGE_PROVIDER=auto -> pakai yang kuncinya ada."""
-    semua = {
-        "cloudflare": (_cloudflare, bool(config.CF_ACCOUNT_ID and config.CF_API_TOKEN)
-                       and time.time() >= _cf_habis_sampai),
-        "replicate": (_replicate, bool(config.REPLICATE_API_TOKEN)),
-        "huggingface": (_huggingface, bool(getattr(config, "HF_TOKEN", ""))),
-        "pollinations": (_pollinations, True),   # cadangan terakhir, tetap jalan walau tanpa token
-    }
-    pilihan = config.IMAGE_PROVIDER
-    if pilihan in semua:
-        urutan = [pilihan] + [n for n in semua if n != pilihan]
-    else:
-        urutan = list(semua)
-    hasil = [(n, semua[n][0]) for n in urutan if semua[n][1]]
-    if not hasil:
-        raise RuntimeError("Belum ada kunci AI gambar. Isi CF_ACCOUNT_ID dan CF_API_TOKEN "
-                           "(Cloudflare, gratis) di Railway > Variables.")
-    return hasil
-
+    """Latar belakang HANYA dibuat oleh Cloudflare Workers AI."""
+    if not (config.CF_ACCOUNT_ID and config.CF_API_TOKEN):
+        raise RuntimeError("Belum ada kunci Cloudflare. Isi CF_ACCOUNT_ID dan CF_API_TOKEN di Railway > Variables.")
+    if time.time() < _cf_habis_sampai:
+        raise KuotaGambarHabis("Cloudflare: kuota gambar gratis hari ini habis (reset jam 07:00 WIB)")
+    return [("cloudflare", _cloudflare)]
 
 KATA_SENSITIF = ["blood", "bloody", "gore", "dead", "death", "die", "dying", "corpse", "body",
                  "kill", "murder", "knife", "weapon", "naked", "nude", "skull", "grave", "zombie",
@@ -423,7 +410,7 @@ def _coba_semua(prompt, seed, path, error):
                 if isinstance(e, KuotaGambarHabis) or any(k in teks for k in ("400", "401", "402", "403")):
                     break  # kuota habis / kunci salah / harus bayar -> langsung coba penyedia lain
                 time.sleep((15 if "429" in teks else 5) * (coba + 1))   # 429 = terlalu cepat, tunggu lebih lama
-    raise RuntimeError("Semua AI gambar gagal: " + " | ".join(error[-3:])[:600])
+    raise RuntimeError("Cloudflare gagal: " + " | ".join(error[-3:])[:600])
 
 
 def prompt_gambar(cerita, adegan):
