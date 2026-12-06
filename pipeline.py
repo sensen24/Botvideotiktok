@@ -10,7 +10,10 @@ from PIL import Image
 
 import animasi
 import latar_bank
-import stok_suara
+try:
+    import stok_suara
+except ImportError:   # file stok_suara.py belum di-upload -> bot tetap jalan tanpa stok suara
+    stok_suara = None
 import pemeriksa
 import sutradara
 import config
@@ -317,7 +320,7 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
 
     # 1) Naskah + suara. Ambil dulu dari STOK SUARA (naskah yang sudah direkam suara Gemini-nya)
     cerita, data = None, []
-    if not lanjutan:
+    if not lanjutan and stok_suara:
         try:
             cerita = stok_suara.ambil(tema, nama_tokoh, kerja)
         except Exception as e:
@@ -491,6 +494,8 @@ _kunci_stok = __import__("threading").Lock()
 def _lengkapi_stok(lapor):
     """Ganti baris yang masih suara cadangan di stok dengan suara Gemini (kalau kuota ada)."""
     import json as _j
+    if stok_suara is None:
+        return
     for d, meta in stok_suara.belum_lengkap():
         if media.habis("suara") or media._gemini_tts_mati:
             return
@@ -526,6 +531,9 @@ def _lengkapi_stok(lapor):
 def isi_stok(jumlah=5, tema=None, lapor=print):
     """Rekam naskah + suara Gemini sebanyak `jumlah` selagi kuota suara masih ada, simpan ke stok.
     Berhenti sendiri kalau kuota suara Gemini habis."""
+    if stok_suara is None:
+        lapor("⚠️ File stok_suara.py belum di-upload ke GitHub.")
+        return 0
     if not _kunci_stok.acquire(blocking=False):
         lapor("⏳ Perekaman stok suara sedang berjalan.")
         return 0
