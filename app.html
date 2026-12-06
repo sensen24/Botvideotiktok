@@ -988,10 +988,12 @@ function bukaSheetVideo(v, langsungSeri) {
       ${bisaSeri ? `<button id="aSeri"><div class="ico" style="background:rgba(78,168,255,.15)">📺</div><div>Lanjut Part ${v.p + 1}<small>Cerita berlanjut dengan tokoh yang sama</small></div></button>` : ""}
       <button id="aKirim"><div class="ico" style="background:rgba(255,201,60,.14)">${ikon("send")}</div><div>Kirim ulang ke chat<small>Video dikirim lagi ke Telegram</small></div></button>
       <button id="aUpload"><div class="ico" style="background:rgba(61,220,151,.13)">${ikon("upload")}</div><div>Upload ke TikTok<small>${S.tiktok ? "Akun TikTok terhubung" : "Login TikTok dulu di bot"}</small></div></button>
+      <button id="aFb"><div class="ico" style="background:rgba(78,168,255,.15)">📘</div><div>Upload ke Facebook<small>Terbit sebagai Reels di Halaman Facebook</small></div></button>
     </div>`);
   if (bisaSeri) $("aSeri").onclick = () => kirim({a: "seri", f: v.f}, "📺 Part berikutnya dibuat");
   $("aKirim").onclick = () => kirim({a: "kirim", f: v.f}, "📨 Video dikirim ke chat");
   $("aUpload").onclick = () => kirim({a: "upload", f: v.f}, "📤 Upload dimulai");
+  $("aFb").onclick = () => kirim({a: "upload_fb", f: v.f}, "📘 Upload Facebook dimulai");
   if (langsungSeri && !bisaSeri) toast("Cerita ini sudah tamat");
 }
 

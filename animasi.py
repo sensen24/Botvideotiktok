@@ -99,7 +99,7 @@ def gerak_tokoh(tk, rupa, aksi, t, p, bicara_ini, g, idx, varian=0, buka=0):
             ke = pos
         dari = pos if dari is None else dari
         ke = pos if ke is None else ke
-        pindah(dari, ke, 0.0, 0.7 if aksi == "jalan" else 0.45, jalan if aksi == "jalan" else lari)
+        pindah(dari, ke, 0.0, 0.42 if aksi == "jalan" else 0.3, jalan if aksi == "jalan" else lari)   # cepat sampai, sisanya akting
     elif aksi == "masuk":  # jalan ke pintu lalu masuk (mengecil & menghilang)
         a = pos if dari is None else dari
         b = POSISI["tengah"] if ke is None else ke
@@ -1453,7 +1453,7 @@ class Perender:
                 frame.alpha_composite(Image.new("RGBA", (LW, LH), (235, 240, 255, 170)))
 
             if kartu:
-                ky = int(LH * (0.26 if judul and t < 2.6 else 0.13))   # turun sedikit saat judul tampil
+                ky = int(LH * (0.26 if judul else 0.13))   # adegan berjudul: kartu tetap di bawah judul (tidak melompat)
                 frame.paste(kartu, ((LW - kartu.width) // 2, ky), kartu)
 
             # --- zoom kamera halus (seperti kamera mendekat / menjauh)

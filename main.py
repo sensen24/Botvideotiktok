@@ -381,7 +381,7 @@ def tangani_app(teks):
     elif d.get("a") == "hapus_karakter" and kreasi:
         kirim("🗑️ Karakter dihapus." if kreasi.hapus_karakter(str(d.get("n"))) else "⚠️ Karakter tidak ditemukan.",
               keyboard_bawah=True)
-    elif d.get("a") in ("kirim", "upload", "seri"):
+    elif d.get("a") in ("kirim", "upload", "upload_fb", "seri"):
         path = _file_hasil(d.get("f"))
         if not path:
             kirim("⚠️ Video itu sudah terhapus (bot menyimpan 10 video terakhir).")
@@ -396,6 +396,8 @@ def tangani_app(teks):
             kirim_video(path, f"🎬 {cerita.get('judul', '')}\n\n{caption}", tombol_video(path, cerita))
         elif d["a"] == "upload":
             upload_bg(path)
+        elif d["a"] == "upload_fb":
+            upload_fb_bg(path)
         else:
             seri = meta_seri(cerita, path)
             if int(seri.get("part") or 1) >= 3 or seri.get("tema") == "legenda":

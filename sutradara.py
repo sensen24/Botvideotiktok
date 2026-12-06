@@ -86,10 +86,13 @@ def arahkan(cerita, lapor=print):
             if utama and not any(t.get("aksi") in ("jalan", "lari", "masuk", "keluar") for t in tokoh):
                 utama.update(aksi="jalan", dari="luar-kiri", ke=utama.get("posisi", "kiri"))
                 catatan["tokoh masuk layar"] += 1
-        elif reaksi or i == puncak:
+        elif i == puncak or (reaksi and adegan[i - 1].get("shot") != "dekat"
+                             and sum(x.get("shot") == "dekat" for x in adegan[:i]) < 0.3 * (i + 1)):
             if a.get("shot") != "dekat":
                 catatan["close-up reaksi"] += 1
-            a["shot"] = "dekat"
+            a["shot"] = "dekat"          # close-up hemat: hanya reaksi penting & klimaks (maks ±30%)
+        elif a.get("shot") == "dekat" and adegan[i - 1].get("shot") == "dekat":
+            a["shot"] = "sedang"
         elif a.get("shot") not in ("lebar", "sedang", "dekat"):
             a["shot"] = "sedang"
         # jangan 3x ukuran sama berturut-turut (atau 2x lebar)
