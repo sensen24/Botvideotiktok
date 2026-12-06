@@ -67,6 +67,13 @@ KARAKTER = [
                         "ciri": ("brewok", "kantung_mata")},
               "kulit": "#9C6440", "rambut": "gimbal", "warna_rambut": "#3B2A1E", "robek": True, "kotor": True,
               "sandal_jepit": True, "baju": "#9C9A7A", "celana": "#6B5B45", "sepatu": "#3F7FBF"}},
+    {"nama": "Ustad Gopur", "gemini": ("Achird", "ustad gadungan sok berwibawa: suaranya dibuat-buat berat dan berwibawa ala penceramah, tapi langsung cempreng panik kalau setan muncul"),
+     "sifat": "ustad gadungan yang sok sakti, selalu mengaku bisa mengusir setan dengan jurus dan mantra karangannya sendiri, tapi selalu gagal total dan malah kabur paling duluan (jangan pakai ayat Al-Qur'an atau doa asli, pakai mantra karangan yang lucu)",
+     "suara": ("jv-ID-DimasNeural", "-6Hz", "-6%"),
+     "rupa": {"wajah": {"bentuk": "lonjong", "mata": "sayu", "alis": "tebal", "hidung": "mancung", "mulut": 1.0,
+                        "ciri": ("jenggot_lancip", "kumis_tipis", "tahi_lalat")},
+              "kulit": "#A86B45", "rambut": "peci", "warna_rambut": "#F4F1E8", "tasbih": True, "sorban": "#FFFFFF",
+              "pakaian": "koko", "baju": "#E6D8B8", "celana": "#2E4D3F", "sarung": "#2F6B4F", "sepatu": "#5D4037"}},
     {"nama": "Kuyang", "sifat": "hantu kepala terbang dari Kalimantan, rambut panjang, ekor cahaya merah, mengincar ibu hamil dan bayi",
      "gemini": ("Despina", "hantu perempuan berbisik serak, mendesis, lalu tertawa melengking panjang"),
      "efek_suara": "kuyang", "suara": ("ms-MY-YasminNeural", "+8Hz", "-15%"), "bisa_utama": False,
@@ -128,7 +135,7 @@ SEMENTARA = []   # tokoh khusus cerita legenda (dibuat AI, berlaku untuk 1 video
 
 SUARA_GEMINI = {   # untuk tokoh legenda: suara yang belum dipakai tokoh tetap didahulukan
     # hanya suara yang TIDAK dipakai tokoh tetap, jadi tokoh legenda tidak pernah sama suaranya
-    "pria": ["Charon", "Schedar", "Achird", "Zubenelgenubi", "Sadachbia"],
+    "pria": ["Charon", "Schedar", "Zubenelgenubi", "Sadachbia"],
     "wanita": ["Aoede", "Sulafat", "Callirrhoe", "Autonoe", "Erinome", "Pulcherrima"],
 }
 RAMBUT = ("jabrik", "pendek", "panjang", "mangkok", "sanggul", "peci", "jilbab", "botak", "blangkon", "kunti",
@@ -204,11 +211,22 @@ def cari(nama, tanpa_sementara=False):
     return None
 
 
+EFEK_SETAN = {"tuyul", "kunti", "pocong", "kuyang", "genderuwo", "wewe", "api", "babi", "leak", "vampir"}
+
+
+def adalah_setan(k):
+    """True untuk tokoh hantu/setan (kunti, pocong, tuyul, dll)."""
+    r = k.get("rupa") or {}
+    return bool(r.get("hantu") or k.get("efek_suara") in EFEK_SETAN or r.get("pocong") or r.get("kepala_terbang")
+                or r.get("bola_api"))
+
+
 def pilih_utama(nama=None):
     """Kalau nama tidak diisi, karakter utama digilir supaya semua kebagian."""
     if nama and cari(nama):
         return cari(nama)
-    calon = [k for k in KARAKTER if k.get("bisa_utama", True)]  # hantu baru tidak jadi pencerita
+    # pilihan acak/giliran: setan TIDAK PERNAH jadi tokoh utama (tetap bisa dipilih manual)
+    calon = [k for k in KARAKTER if k.get("bisa_utama", True) and not adalah_setan(k)]
     try:
         i = json.loads(_STATE.read_text())["i"]
     except Exception:
