@@ -10,6 +10,7 @@ from PIL import Image
 
 import animasi
 import latar_bank
+import stok_suara
 import pemeriksa
 import sutradara
 import config
@@ -199,24 +200,9 @@ def _hening(mp3, lama):
                     "-t", f"{lama:.2f}", "-b:a", "128k", str(mp3)], check=True)
 
 
-def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
-    if lanjutan:  # mode seri: tema & tokoh utama sama dengan part sebelumnya
-        tema = lanjutan.get("tema") or tema
-        nama_tokoh = lanjutan.get("utama") or nama_tokoh
-    kerja = config.DATA_DIR / f"kerja_{int(time.time())}"
-    kerja.mkdir(parents=True, exist_ok=True)
-    if lanjutan and karakter.cari(lanjutan.get("utama") or ""):
-        utama = karakter.cari(lanjutan["utama"])   # seri: tokoh utama tetap sama
-    elif tema == "legenda":
-        utama = karakter.KARAKTER[0]
-    elif tema == "wonogiri":
-        utama = karakter.pilih_utama(None)   # nama_tokoh = pilihan tempat, bukan nama tokoh
-    else:
-        utama = karakter.pilih_utama(nama_tokoh)
-    media._gemini_tts_mati = False   # tiap video baru: coba lagi suara Gemini (kuota mungkin sudah kembali)
-    media._tts_habis.clear()
-
-    # 1) Naskah + suara per adegan, ulangi kalau total durasi kurang dari MIN_DETIK
+def _naskah_dan_suara(tema, utama, nama_tokoh, lanjutan, kerja, lapor):
+    """Tulis naskah lalu rekam suara semua adegan. Hasil: (cerita, data, gemini_per_adegan).
+    Diulang (maks 3x) kalau total durasi kurang dari MIN_DETIK."""
     cerita, data = None, []
     for coba in range(3):
         cerita = story.buat_cerita(tema, jumlah_adegan=16 + coba * 2, utama=utama, lapor=lapor,
@@ -231,12 +217,18 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
         except Exception as e:
             print("Sutradara/pemeriksa naskah dilewati:", e, flush=True)
         data = []
+        gemini = []
         siap = []  # (teks, kata_warna, tokoh, path)
+        ekspresi = []  # ekspresi wajah tokoh yang bicara di tiap adegan (dipakai untuk emosi suara)
         for i, a in enumerate(cerita["adegan"]):
             teks, kata_warna = _kata_berwarna(a["narasi"])
             k = karakter.cari(a["bicara"]) or utama
             siap.append((teks, kata_warna, k, kerja / f"suara_{i:02d}.mp3"))
+            ekspresi.append(next((t.get("ekspresi", "") for t in a.get("tokoh") or []
+                                  if isinstance(t, dict) and karakter.cari(t.get("nama")) is k), ""))
 
+        media.konteks_cerita = _konteks(cerita)
+        media.tema_cerita = cerita.get("tema", "")
         # Hemat kuota: semua kalimat milik 1 tokoh dibuat dengan 1 permintaan suara
         sudah = [False] * len(siap)
         per_tokoh = {}
@@ -244,15 +236,21 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
             per_tokoh.setdefault(k["nama"], []).append(i)
         for nama, idx in per_tokoh.items():
             k = siap[idx[0]][2]
-            ok = media.suara_tokoh_hemat(k, [siap[i][0] for i in idx], [siap[i][3] for i in idx], lapor)
+            ok = media.suara_tokoh_hemat(k, [siap[i][0] for i in idx], [siap[i][3] for i in idx], lapor,
+                                         [media.arahan_bicara(cerita["adegan"][i].get("gaya", ""), ekspresi[i]) for i in idx])
             for i, v in zip(idx, ok):
                 sudah[i] = v
 
         for i, a in enumerate(cerita["adegan"]):
             teks, kata_warna, k, mp3 = siap[i]
-            batas = [] if sudah[i] else _suara_aman(lambda: media.suara_tokoh(k, teks, mp3, a.get("gaya", ""), lapor))
+            media.mesin_terakhir = "edge"
+            batas = [] if sudah[i] else _suara_aman(lambda: media.suara_tokoh(k, teks, mp3, a.get("gaya", ""), lapor, ekspresi[i]))
+            gemini.append(bool(sudah[i] or media.mesin_terakhir == "gemini"))
+            if _durasi_aman(mp3):
+                media.terapkan_efek(mp3, k, a.get("gaya", ""), ekspresi[i])   # suara khas tokoh + emosi
             lama = _durasi_aman(mp3)
             if lama is None:  # file suara rusak/kosong -> buat ulang pakai suara cadangan
+                gemini[-1] = False
                 print(f"Suara adegan {i} rusak, buat ulang dengan edge-tts", flush=True)
                 suara, pitch, rate = k["suara"]
                 batas = _suara_aman(lambda: media.buat_suara(teks or "...", mp3, suara, pitch, rate))
@@ -272,6 +270,68 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
         lapor(f"🎙️ Durasi suara: {total:.0f} detik")
         if total >= config.MIN_DETIK:
             break
+    return cerita, data, gemini
+
+
+def _konteks(cerita):
+    """Satu kalimat suasana cerita untuk pengisi suara (tema + judul + ringkasan singkat)."""
+    suasana = {"horor": "cerita horor yang mencekam", "lucu": "cerita komedi yang kocak",
+               "horor-lucu": "cerita horor-komedi: seram tapi lucu", "legenda": "dongeng legenda Indonesia",
+               "wonogiri": "cerita horor misteri dari Wonogiri"}
+    t = suasana.get(cerita.get("tema"), f"cerita {cerita.get('tema', '')}")
+    ringkas = str(cerita.get("ringkasan") or "")[:160]
+    return f"Ini {t} berjudul \"{str(cerita.get('judul', ''))[:60]}\". {ringkas} ".replace("  ", " ")
+
+
+def _data_dari_suara(cerita, kerja):
+    """Susun ulang data waktu (durasi & waktu kata) dari file suara yang sudah ada (stok suara)."""
+    data = []
+    for i, a in enumerate(cerita["adegan"]):
+        teks, kata_warna = _kata_berwarna(a["narasi"])
+        mp3 = kerja / f"suara_{i:02d}.mp3"
+        lama = _durasi_aman(mp3)
+        if lama is None:
+            return [None]
+        batas = media.waktu_kata_dari_audio(mp3, [kw for kw, _ in kata_warna])
+        data.append({"mp3": mp3, "lama_bicara": lama, "lama": lama + JEDA,
+                     "kata": _waktu_kata(kata_warna, batas, lama)})
+    return data
+
+
+def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
+    if lanjutan:  # mode seri: tema & tokoh utama sama dengan part sebelumnya
+        tema = lanjutan.get("tema") or tema
+        nama_tokoh = lanjutan.get("utama") or nama_tokoh
+    kerja = config.DATA_DIR / f"kerja_{int(time.time())}"
+    kerja.mkdir(parents=True, exist_ok=True)
+    if lanjutan and karakter.cari(lanjutan.get("utama") or ""):
+        utama = karakter.cari(lanjutan["utama"])   # seri: tokoh utama tetap sama
+    elif tema == "legenda":
+        utama = karakter.KARAKTER[0]
+    elif tema == "wonogiri":
+        utama = karakter.pilih_utama(None)   # nama_tokoh = pilihan tempat, bukan nama tokoh
+    else:
+        utama = karakter.pilih_utama(nama_tokoh)
+    media._gemini_tts_mati = False   # tiap video baru: coba lagi suara Gemini (kuota mungkin sudah kembali)
+    media._tts_habis.clear()
+
+    # 1) Naskah + suara. Ambil dulu dari STOK SUARA (naskah yang sudah direkam suara Gemini-nya)
+    cerita, data = None, []
+    if not lanjutan:
+        try:
+            cerita = stok_suara.ambil(tema, nama_tokoh, kerja)
+        except Exception as e:
+            print("Stok suara dilewati:", e, flush=True)
+            cerita = None
+    if cerita:
+        lapor(f"📦 Pakai stok suara: {cerita['judul']} ({cerita['tema']}, tokoh utama {cerita['utama']}) · "
+              f"sisa stok {stok_suara.jumlah()}")
+        data = _data_dari_suara(cerita, kerja)
+        if sum(d["lama"] for d in data) < config.MIN_DETIK * 0.6 or any(d is None for d in data):
+            lapor("⚠️ Stok suara tidak lengkap, bikin naskah baru.")
+            cerita, data = None, []
+    if not cerita:
+        cerita, data, _ = _naskah_dan_suara(tema, utama, nama_tokoh, lanjutan, kerja, lapor)
     kurang = config.MIN_DETIK - sum(d["lama"] for d in data)
     if kurang > 0:
         data[-1]["lama"] += kurang + 0.5
@@ -422,3 +482,92 @@ def isi_bank(jumlah=20, lapor=print):
                 break
     lapor(f"✅ Selesai: {dibuat} latar baru. Total bank: {latar_bank.jumlah()} latar.")
     return dibuat
+
+
+# ================================================================ STOK SUARA
+_kunci_stok = __import__("threading").Lock()
+
+
+def _lengkapi_stok(lapor):
+    """Ganti baris yang masih suara cadangan di stok dengan suara Gemini (kalau kuota ada)."""
+    import json as _j
+    for d, meta in stok_suara.belum_lengkap():
+        if media.habis("suara") or media._gemini_tts_mati:
+            return
+        try:
+            cerita = _j.loads((d / "cerita.json").read_text())
+        except Exception:
+            continue
+        kurang = [i for i in meta.get("kurang", []) if i < len(cerita["adegan"])]
+        media.konteks_cerita = _konteks(cerita)
+        media.tema_cerita = cerita.get("tema", "")
+        per_tokoh = {}
+        for i in kurang:
+            k = karakter.cari(cerita["adegan"][i].get("bicara")) or karakter.cari(cerita.get("utama")) or karakter.KARAKTER[0]
+            per_tokoh.setdefault(k["nama"], (k, []))[1].append(i)
+        sisa = set(kurang)
+        for nama, (k, idx) in per_tokoh.items():
+            baru = [d / f"baru_{i:02d}.mp3" for i in idx]
+            teks = [_kata_berwarna(cerita["adegan"][i]["narasi"])[0] for i in idx]
+            ek = [next((t.get("ekspresi", "") for t in cerita["adegan"][i].get("tokoh") or []
+                        if isinstance(t, dict) and karakter.cari(t.get("nama")) is k), "") for i in idx]
+            arah = [media.arahan_bicara(cerita["adegan"][i].get("gaya", ""), e) for i, e in zip(idx, ek)]
+            ok = media.suara_tokoh_hemat(k, teks, baru, lapor, arah)
+            for i, v, b, e in zip(idx, ok, baru, ek):
+                if v and _durasi_aman(b):
+                    media.terapkan_efek(b, k, cerita["adegan"][i].get("gaya", ""), e)
+                    b.replace(d / f"suara_{i:02d}.mp3")
+                    sisa.discard(i)
+                elif b.exists():
+                    b.unlink()
+        stok_suara.tandai(d, meta, sorted(sisa))
+
+
+def isi_stok(jumlah=5, tema=None, lapor=print):
+    """Rekam naskah + suara Gemini sebanyak `jumlah` selagi kuota suara masih ada, simpan ke stok.
+    Berhenti sendiri kalau kuota suara Gemini habis."""
+    if not _kunci_stok.acquire(blocking=False):
+        lapor("⏳ Perekaman stok suara sedang berjalan.")
+        return 0
+    try:
+        media._gemini_tts_mati = False
+        media._tts_habis.clear()
+        _lengkapi_stok(lambda *_: None)
+        dibuat = 0
+        tema_list = [tema] if tema else [None]
+        while dibuat < jumlah:
+            if media.habis("suara") or media._gemini_tts_mati:
+                lapor(f"⏸️ Kuota suara Gemini habis. Berhenti di {dibuat} naskah baru. "
+                      f"Total stok: {stok_suara.jumlah()}")
+                return dibuat
+            if stok_suara.jumlah() >= stok_suara.MAKS:
+                lapor(f"📦 Stok suara sudah penuh ({stok_suara.MAKS}).")
+                return dibuat
+            t = tema_list[dibuat % len(tema_list)]
+            kerja = config.DATA_DIR / f"stok_kerja_{int(time.time())}"
+            kerja.mkdir(parents=True, exist_ok=True)
+            try:
+                utama = karakter.KARAKTER[0] if t == "legenda" else karakter.pilih_utama(None)
+                cerita, data, gemini = _naskah_dan_suara(t, utama, None, None, kerja, lambda *_: None)
+                total = sum(d["lama"] for d in data)
+                kurang = [i for i, g in enumerate(gemini) if not g]
+                if total >= config.MIN_DETIK * 0.8 and len(kurang) < len(gemini):   # minimal ada suara Gemini
+                    stok_suara.simpan(cerita, kerja, len(cerita["adegan"]), tema_minta=t, kurang=kurang)
+                    dibuat += 1
+                    lapor(f"🎙️ Stok suara {dibuat}/{jumlah}: <b>{cerita['judul']}</b> ({cerita['tema']}, "
+                          f"{cerita['utama']}, {total:.0f} detik)" + (f" · {len(kurang)} baris menunggu kuota" if kurang else ""))
+                elif media._gemini_tts_mati:
+                    continue   # kuota habis di tengah jalan, dicek di awal putaran
+                else:
+                    lapor("⚠️ Naskah dilewati (suara terlalu pendek).")
+            except Exception as e:
+                print("isi_stok:", e, flush=True)
+                lapor(f"⚠️ Gagal merekam 1 naskah: {str(e)[:120]}")
+                if "kuota" in str(e).lower() or "quota" in str(e).lower():
+                    return dibuat
+            finally:
+                shutil.rmtree(kerja, ignore_errors=True)
+        lapor(f"✅ Selesai: {dibuat} naskah bersuara baru. Total stok suara: {stok_suara.jumlah()}")
+        return dibuat
+    finally:
+        _kunci_stok.release()

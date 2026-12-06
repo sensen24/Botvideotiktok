@@ -225,7 +225,7 @@ def suara_gemini(teks, path, voice, watak, gaya):
     Dijaga supaya AI tidak ikut membacakan arahan gayanya."""
     n_kata = max(1, len(teks.split()))
     batas_wajar = n_kata / 1.6 + 1.8          # detik maksimal yang masuk akal untuk kalimat ini
-    arahan = f"Ucapkan dengan {gaya or 'ekspresif dan natural'} ({watak})"
+    arahan = f"{konteks_cerita}Ucapkan dengan {gaya or 'ekspresif dan natural'} ({watak}). {JAGA_SUARA}"
     for prompt in (f"{arahan}:\n\"{teks}\"", teks):   # kalau kepanjangan, ulangi tanpa arahan
         _rapikan_audio(_gemini_sekali(prompt, voice), path)
         if durasi(path) <= batas_wajar:
@@ -269,7 +269,7 @@ def _geser_nada(f):   # ubah tinggi suara tanpa mengubah durasi
 
 
 EFEK_SUARA = {   # efek khas tiap tokoh (dipakai untuk Gemini maupun suara cadangan)
-    "anak": _geser_nada(1.10),
+    "anak": _geser_nada(1.06),          # Dodi: sedikit lebih imut, suara aslinya tetap terdengar
     "tuyul": _geser_nada(1.28) + ",chorus=0.6:0.9:25:0.4:0.25:2",
     "kunti": "highpass=f=180,aecho=0.8:0.75:70|140:0.35|0.22,lowpass=f=7000",
     "pocong": "vibrato=f=6:d=0.35,aecho=0.8:0.6:50:0.2",
@@ -287,11 +287,22 @@ EFEK_SUARA = {   # efek khas tiap tokoh (dipakai untuk Gemini maupun suara cadan
 def terapkan_efek(path, k, gaya="", ekspresi=""):
     """Tambahkan efek khas tokoh + nuansa emosi (gemetar, bisik, teriak) ke file suara."""
     saring = []
-    if k.get("suara_kunci"):     # suara asli tokoh ini dikunci: tidak diubah sama sekali
-        return
     if k.get("efek_suara") in EFEK_SUARA:
         saring.append(EFEK_SUARA[k["efek_suara"]])
     t = f"{gaya} {ekspresi}".lower()
+    # tinggi-rendah suara mengikuti emosi tokoh & suasana cerita (lebih tinggi saat panik/senang,
+    # lebih berat saat marah/sedih/seram), tanpa mengubah durasi
+    f = 1.0
+    for kata, kali in NADA_EMOSI:
+        if any(x in t for x in kata):
+            f = kali
+            break
+    if tema_cerita in ("horor", "wonogiri") and f <= 1.0:
+        f *= 0.98                     # suasana horor: sedikit lebih berat & gelap
+    elif tema_cerita == "lucu" and f >= 1.0:
+        f *= 1.02                     # suasana kocak: sedikit lebih ringan
+    if abs(f - 1) > 0.005:
+        saring.append(_geser_nada(round(f, 3)))
     if any(x in t for x in ("takut", "gemetar", "merinding")) and k.get("efek_suara") not in ("pocong", "nenek"):
         saring.append("vibrato=f=7:d=0.12")                       # suara bergetar ketakutan
     if any(x in t for x in ("bisik", "lirih")):
@@ -352,8 +363,8 @@ def suara_tokoh_hemat(k, kalimat, paths, lapor=print, arahan=None):
         grup = kalimat[mulai:mulai + 10]
         arah = (arahan or [None] * len(kalimat))[mulai:mulai + 10]
         teks = "\n\n".join(f"[{a or 'natural'}] {x.strip()}" for x, a in zip(grup, arah))
-        prompt = (f"Kamu adalah {watak}. Bacakan baris-baris berikut dalam bahasa Indonesia seperti aktor "
-                  f"pengisi suara film kartun: penuh emosi dan berbeda-beda di tiap baris. Setiap baris diawali "
+        prompt = (f"Kamu adalah {watak}. {konteks_cerita}Bacakan baris-baris berikut dalam bahasa Indonesia seperti aktor "
+                  f"pengisi suara film kartun: penuh emosi dan berbeda-beda di tiap baris. {JAGA_SUARA} Setiap baris diawali "
                   f"arahan cara bicara di dalam kurung siku: IKUTI emosinya tetapi JANGAN ucapkan arahan itu. "
                   f"Diam selama 1,5 detik di antara setiap baris. Jangan membaca apa pun selain baris-baris ini:"
                   f"\n\n{teks}")
@@ -381,6 +392,18 @@ def suara_tokoh_hemat(k, kalimat, paths, lapor=print, arahan=None):
     return hasil
 
 
+tema_cerita = ""          # tema cerita yang sedang dibuat (mempengaruhi nada suara)
+NADA_EMOSI = [   # (kata kunci, pengali tinggi suara)
+    (("teriak", "panik", "jerit", "histeris", "kaget"), 1.06),
+    (("ketawa", "ngakak", "senang", "girang", "bangga", "joget"), 1.04),
+    (("takut", "gemetar", "merinding", "ngeri"), 1.03),
+    (("marah", "ngomel", "kesal", "bentak", "galak"), 0.95),
+    (("sedih", "nangis", "menangis", "pasrah", "memelas"), 0.96),
+    (("seram", "menyeramkan", "mengerikan", "menyeringai", "bisik", "lirih"), 0.94),
+]
+konteks_cerita = ""       # ringkasan cerita yang sedang dibuat, supaya intonasi cocok dengan suasana
+JAGA_SUARA = ("Pertahankan warna dan tinggi suara aslimu yang sama dari awal sampai akhir; "
+              "yang berubah hanya emosi, intonasi, tempo, dan napas sesuai ekspresi tokoh dan suasana cerita.")
 mesin_terakhir = "edge"   # mesin suara yang dipakai suara_tokoh() terakhir kali ("gemini"/"edge")
 
 

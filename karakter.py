@@ -35,7 +35,7 @@ KARAKTER = [
               "kulit": "#A86E45", "rambut": "peci", "warna_rambut": "#111111", "kumis": True, "sarung": "#2E5E8C",
               "gendut": True, "pakaian": "batik", "baju": "#8D6E63", "celana": "#3E2723", "sepatu": "#1B1B1F"}},
     {"nama": "Dodi", "gemini": ("Zephyr", "anak kecil polos dan kepo, suara imut dan cempreng"), "sifat": "anak 10 tahun, kepo, polos, suka nanya",
-     "suara_kunci": True, "suara": ("id-ID-ArdiNeural", "+40Hz", "+8%"),
+     "suara_kunci": True, "efek_suara": "anak", "suara": ("id-ID-ArdiNeural", "+40Hz", "+8%"),
      "rupa": {"wajah": {"bentuk": "kecil", "mata": "besar", "alis": "naik", "hidung": "titik", "gigi": True, "mulut": 0.8, "ciri": ("bintik",)},
               "kulit": "#CB9064", "pipi": (240, 140, 120), "rambut": "mangkok", "warna_rambut": "#16110D", "kacamata": True,
               "tas": "#2980B9", "kecil": True, "pakaian": "kaos_garis", "baju": "#E67E22", "celana": "#2C3E50", "sepatu": "#ECF0F1"}},
