@@ -10,6 +10,8 @@ from PIL import Image
 
 import animasi
 import latar_bank
+import pemeriksa
+import sutradara
 import config
 import karakter
 try:
@@ -222,6 +224,12 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
                                    else None, lanjutan=lanjutan)
         lapor(f"📝 Naskah: {cerita['judul']} ({cerita['tema']}, tokoh utama {cerita['utama']}, "
               f"{len(cerita['adegan'])} adegan)")
+        try:   # pekerja pemeriksa naskah + sutradara (tata kamera, akting, efek)
+            for c in pemeriksa.cek_naskah(cerita):
+                print("Pemeriksa naskah:", c, flush=True)
+            sutradara.arahkan(cerita, lapor)
+        except Exception as e:
+            print("Sutradara/pemeriksa naskah dilewati:", e, flush=True)
         data = []
         siap = []  # (teks, kata_warna, tokoh, path)
         for i, a in enumerate(cerita["adegan"]):

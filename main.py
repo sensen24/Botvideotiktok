@@ -12,6 +12,8 @@ import requests
 import config
 import karakter
 import tiktok
+import facebook
+import pemeriksa
 try:
     import kreasi
 except Exception as _e:  # noqa
@@ -81,7 +83,7 @@ PRIVASI_NAMA = {"SELF_ONLY": "🔒 Privat (hanya saya)", "PUBLIC_TO_EVERYONE": "
 
 # ================================================================ PENGATURAN
 def setelan():
-    dasar = {"auto_post": config.TIKTOK_AUTO_POST, "jadwal": config.JADWAL, "jadwal_aktif": True,
+    dasar = {"auto_post": config.TIKTOK_AUTO_POST, "auto_fb": config.FB_AUTO_POST, "jadwal": config.JADWAL, "jadwal_aktif": True,
              "privasi": config.TIKTOK_PRIVACY, "terakhir_jadwal": "", "video_terakhir": ""}
     try:
         dasar.update(json.loads(SETELAN.read_text()))
@@ -248,7 +250,7 @@ MENU_BAWAH = {
         [{"text": "👻 Horor"}, {"text": "😂 Lucu"}, {"text": "🤡 Horor Lucu"}],
         [{"text": "📜 Legenda Indonesia"}, {"text": "🏚️ Horor Wonogiri"}],
         [{"text": "🎭 Karakter"}, {"text": "⏰ Jadwal"}],
-        [{"text": "📤 TikTok"}, {"text": "📊 Status"}, {"text": "❓ Bantuan"}],
+        [{"text": "📤 TikTok"}, {"text": "📘 Facebook"}, {"text": "📊 Status"}, {"text": "❓ Bantuan"}],
     ],
     "resize_keyboard": True,
     "is_persistent": True,
@@ -256,7 +258,8 @@ MENU_BAWAH = {
 }
 
 def tombol_video(path, cerita):
-    tombol = [[{"text": "📤 Upload ke TikTok", "callback_data": f"u:{path.name}"[:64]}]]
+    tombol = [[{"text": "📤 Upload ke TikTok", "callback_data": f"u:{path.name}"[:64]},
+               {"text": "📘 Upload ke Facebook", "callback_data": f"f:{path.name}"[:64]}]]
     if cerita.get("part", 1) < 3 and cerita.get("tema") != "legenda":  # legenda sudah cerita utuh
         tombol.append([{"text": f"📺 Lanjut Part {cerita.get('part', 1) + 1}",
                         "callback_data": f"seri:{path.name}"[:64]}])
@@ -813,6 +816,7 @@ BANTUAN = ("❓ <b>PANDUAN DRAGON STUDIO</b>\n" + GARIS + "\n\n"
            "Perintah cepat:\n<code>/buat horor Sari</code> — tema + tokoh utama\n"
            "<code>/jadwal 08:00,19:00</code> — ubah jam jadwal\n"
            "<code>/status</code> — cek kondisi bot · <code>/log</code> — catatan error\n"
+           "<code>/facebook</code> — atur & upload ke Facebook Reels\n"
            "<code>/kuota</code> — kapan suara & latar siap (waktu terbaik bikin video)\n"
            "<code>/isibank 30</code> — buat 30 latar AI cadangan (pakai saat kuota AI gambar masih ada)\n\n"
            "📺 <b>Seri</b>: tekan <b>Lanjut Part 2</b> di bawah video untuk cerita bersambung.\n\n"
@@ -867,8 +871,15 @@ def proses(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None, ulang=0):
         (path.parent / (path.name + ".caption")).write_text(caption_tt)
         tombol = tombol_video(path, cerita)
         kirim_video(path, f"🎬 {cerita['judul']}\n\n{caption_tt}", tombol)
-        if setelan()["auto_post"]:
+        try:   # pekerja pemeriksa: cek bug video sebelum diunggah
+            lolos, laporan = pemeriksa.cek_video(path)
+        except Exception as e:
+            lolos, laporan = True, f"🧪 Pemeriksa dilewati ({str(e)[:80]})"
+        kirim(laporan)
+        if lolos and setelan()["auto_post"]:
             upload(path)
+        if lolos and setelan().get("auto_fb"):
+            upload_fb_bg(path)
     except Exception as e:
         traceback.print_exc()
         sebab = jelaskan_error(e)
@@ -913,6 +924,48 @@ def upload(path):
         kirim(f"❌ Upload TikTok gagal: {html.escape(str(e)[:600])}")
     finally:
         kunci_upload.release()
+
+
+def upload_fb(path):
+    if not facebook.siap():
+        kirim("⚠️ Facebook belum diatur. Isi <b>FB_PAGE_ID</b> dan <b>FB_PAGE_TOKEN</b> di Railway › Variables, "
+              "lalu buka menu 📘 Facebook.")
+        return
+    try:
+        cap_file = path.parent / (path.name + ".caption")
+        caption = cap_file.read_text() if cap_file.exists() else ""
+        kirim("📘 Upload ke Facebook Reels…")
+        kirim(facebook.upload(path, caption))
+    except Exception as e:
+        traceback.print_exc()
+        kirim(f"❌ Upload Facebook gagal: <code>{html.escape(str(e)[:300])}</code>")
+
+
+def upload_fb_bg(path):
+    threading.Thread(target=upload_fb, args=(path,), daemon=True).start()
+
+
+def menu_facebook():
+    s = setelan()
+    if facebook.siap():
+        try:
+            nama = facebook.info_halaman()
+            status = f"🟢 terhubung ke halaman <b>{html.escape(nama)}</b>"
+        except Exception as e:
+            status = f"🔴 token bermasalah: <code>{html.escape(str(e)[:150])}</code>"
+    else:
+        status = "⚪ belum diatur"
+    kirim("📘 <b>FACEBOOK REELS</b>\n" + GARIS + f"\nStatus: {status}\n"
+          f"Auto upload setelah video jadi: <b>{'✅ ON' if s.get('auto_fb') else '⛔ OFF'}</b>\n\n"
+          "Cara mengatur (sekali saja):\n"
+          "1. Buat <b>Halaman/Page</b> Facebook (Reels lewat API hanya bisa ke Page).\n"
+          "2. Buka developers.facebook.com → buat App → tambahkan izin <i>pages_manage_posts</i>, "
+          "<i>pages_read_engagement</i>, <i>pages_show_list</i>.\n"
+          "3. Ambil <b>Page Access Token</b> (long-lived) dan <b>Page ID</b>.\n"
+          "4. Isi di Railway › Variables: <code>FB_PAGE_ID</code> dan <code>FB_PAGE_TOKEN</code>.\n\n"
+          "Batas Facebook: maksimal 30 Reels per 24 jam.",
+          [[{"text": "📘 Auto FB: OFF" if s.get("auto_fb") else "📘 Auto FB: ON", "callback_data": "fb:auto"},
+            {"text": "📤 Upload video terakhir", "callback_data": "fb:up"}]])
 
 
 def upload_bg(path):
@@ -1033,6 +1086,8 @@ def tangani_teks(teks):
             kirim("Kirim seperti ini: <code>/kode https://sensen24.github.io/?code=...</code>")
     elif cmd == "/status" or low == "📊 status":
         menu_status()
+    elif cmd in ("/facebook", "/fb") or low == "📘 facebook":
+        menu_facebook()
     elif cmd in ("/kuota", "/siap"):
         kirim("🔋 <b>KESIAPAN SUARA & LATAR</b>\n" + GARIS + "\n" + teks_status_kuota())
     elif cmd == "/isibank":   # isi bank latar AI sebanyak N (default 20) selagi kuota AI gambar ada
@@ -1164,6 +1219,21 @@ def tangani_tombol(cq):
             upload_bg(path)
         else:
             kirim("⚠️ Belum ada video. Buat dulu lewat 🎬 Buat Video.")
+    elif data == "fb:auto":
+        simpan(auto_fb=not setelan().get("auto_fb"))
+        menu_facebook()
+    elif data == "fb:up":
+        p = setelan()["video_terakhir"]
+        if p and (path := config.DATA_DIR / "hasil" / p.split("/")[-1]).exists():
+            upload_fb_bg(path)
+        else:
+            kirim("⚠️ Belum ada video. Buat dulu lewat 🎬 Buat Video.")
+    elif data.startswith("f:"):
+        path = config.DATA_DIR / "hasil" / data[2:]
+        if path.exists():
+            upload_fb_bg(path)
+        else:
+            kirim("⚠️ File video sudah tidak ada di server.")
     elif data.startswith("u:"):
         path = config.DATA_DIR / "hasil" / data[2:]
         if path.exists():
