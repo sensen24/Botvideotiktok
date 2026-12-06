@@ -255,13 +255,21 @@ def _emosi(gaya="", ekspresi=""):
     return None, (0, 0)
 
 
-def arahan_bicara(gaya="", ekspresi=""):
-    """Kalimat arahan cara bicara untuk Gemini, gabungan gaya naskah + ekspresi wajah tokoh."""
+SUASANA_SUARA = {"seram": "di tengah suasana seram yang mencekam", "tegang": "dalam suasana tegang",
+                 "lucu": "dengan nuansa kocak", "heboh": "dalam suasana heboh", "sedih": "dalam suasana sedih",
+                 "lega": "dengan rasa lega"}
+
+
+def arahan_bicara(gaya="", ekspresi="", suasana=""):
+    """Kalimat arahan cara bicara untuk Gemini, gabungan gaya naskah + ekspresi wajah + suasana adegan."""
     arahan, _ = _emosi(gaya, ekspresi)
     g = str(gaya or "").strip()
     if arahan and g and g.lower() not in arahan:
-        return f"{g}, {arahan}"
-    return arahan or g or "ekspresif dan natural"
+        hasil = f"{g}, {arahan}"
+    else:
+        hasil = arahan or g or "ekspresif dan natural"
+    s = SUASANA_SUARA.get(str(suasana or "").strip().lower())
+    return f"{hasil}, {s}" if s else hasil
 
 
 def _geser_nada(f):   # ubah tinggi suara tanpa mengubah durasi
@@ -321,8 +329,17 @@ def terapkan_efek(path, k, gaya="", ekspresi=""):
         tmp.unlink(missing_ok=True)
 
 
-def _potong_di_jeda(pcm_bytes, n, sr=24000):
-    """Potong audio jadi n bagian di n-1 jeda hening terpanjang. None kalau tidak meyakinkan."""
+def _suku_kata(teks):
+    """Perkiraan jumlah suku kata (jumlah kelompok huruf vokal) - untuk memperkirakan lama bicara."""
+    import re as _re
+    return max(1, len(_re.findall(r"[aiueoAIUEO]+", str(teks))))
+
+
+def _potong_di_jeda(pcm_bytes, n, sr=24000, kalimat=None):
+    """Potong audio berisi n kalimat jadi n bagian, tepat di jeda ANTAR kalimat.
+    Tidak sekadar memilih jeda terpanjang (jeda dramatis di tengah kalimat bisa lebih panjang),
+    tapi memilih kombinasi jeda yang membuat lama bicara tiap bagian paling cocok dengan panjang
+    teksnya (jumlah suku kata). Kalau hasilnya tetap tidak meyakinkan -> None (dibuat per kalimat)."""
     import numpy as np
     a = np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32)
     hop = int(sr * 0.02)
@@ -331,24 +348,81 @@ def _potong_di_jeda(pcm_bytes, n, sr=24000):
         return None
     rms = np.sqrt(np.mean(a[:m * hop].reshape(m, hop) ** 2, axis=1) + 1e-6)
     sunyi = rms < max(np.percentile(rms, 95) * 0.06, 120)
+    if n == 1:
+        return [a.astype(np.int16).tobytes()]
     jeda, i = [], 0
-    while i < m:  # kumpulkan rentang hening
+    while i < m:  # kumpulkan rentang hening (min 0,25 detik)
         if sunyi[i]:
             j = i
             while j < m and sunyi[j]:
                 j += 1
-            if i > 0 and j < m:
+            if i > 0 and j < m and (j - i) >= 13:
                 jeda.append((j - i, i, j))
             i = j
         else:
             i += 1
     if len(jeda) < n - 1:
         return None
-    pilih = sorted(sorted(jeda, reverse=True)[:n - 1], key=lambda x: x[1])
-    if n > 1 and pilih[-1][0] * 0.02 < 0.35:  # jeda antar kalimat harus jelas (>0.35 detik)
+    bersuara = np.concatenate([[0], np.cumsum(~sunyi)])        # jumlah frame bersuara kumulatif
+    total = bersuara[-1]
+    if total <= 0:
         return None
-    titik = [0] + [(x[1] + x[2]) // 2 * hop for x in pilih] + [len(a)]
+    suku = [_suku_kata(k) for k in (kalimat or ["a"] * n)]
+    harap = [total * x / sum(suku) for x in suku]              # lama bicara yang diharapkan tiap kalimat
+    tengah = [(x[1] + x[2]) // 2 for x in jeda]
+    K = len(jeda)
+
+    def biaya(awal, akhir, ke):     # bagian ke-`ke` dari frame awal..akhir
+        v = bersuara[akhir] - bersuara[awal]
+        if v <= 0:
+            return 1e9
+        return float(np.log(v / harap[ke]) ** 2)
+
+    bonus = [min(x[0] * 0.02, 1.5) * 0.15 for x in jeda]      # jeda lebih panjang sedikit lebih disukai
+    INF = 1e18
+    # dp[c][k] = biaya terkecil kalau potongan ke-c (0-based) ada di jeda k
+    dp = [[INF] * K for _ in range(n - 1)]
+    asal = [[-1] * K for _ in range(n - 1)]
+    for k in range(K):
+        dp[0][k] = biaya(0, tengah[k], 0) - bonus[k]
+    for c in range(1, n - 1):
+        for k in range(c, K):
+            for kk in range(c - 1, k):
+                v = dp[c - 1][kk]
+                if v >= INF:
+                    continue
+                v += biaya(tengah[kk], tengah[k], c) - bonus[k]
+                if v < dp[c][k]:
+                    dp[c][k], asal[c][k] = v, kk
+    terbaik, kb = INF, -1
+    for k in range(n - 2, K):
+        if dp[n - 2][k] >= INF:
+            continue
+        v = dp[n - 2][k] + biaya(tengah[k], m, n - 1)
+        if v < terbaik:
+            terbaik, kb = v, k
+    if kb < 0:
+        return None
+    pilih = [kb]
+    for c in range(n - 2, 0, -1):
+        pilih.append(asal[c][pilih[-1]])
+    pilih.reverse()
+    batas = [0] + [tengah[k] for k in pilih] + [m]
+    # periksa: lama bicara tiap bagian harus masuk akal dibanding panjang teksnya
+    for ke in range(n):
+        v = bersuara[batas[ke + 1]] - bersuara[batas[ke]]
+        rasio = v / harap[ke]
+        if not (0.6 <= rasio <= 1.65):
+            print(f"TTS hemat: bagian {ke + 1} tidak cocok dengan teksnya (rasio {rasio:.2f})", flush=True)
+            return None
+    titik = [x * hop for x in batas[:-1]] + [len(a)]
     return [a[titik[k]:titik[k + 1]].astype(np.int16).tobytes() for k in range(n)]
+
+
+def _tag_pendek(a):
+    """Arahan emosi singkat (maks 4 kata) supaya tidak ikut terbaca oleh AI suara."""
+    a = str(a or "natural").split(",")[0].strip()
+    return " ".join(a.split()[:4]) or "natural"
 
 
 def suara_tokoh_hemat(k, kalimat, paths, lapor=print, arahan=None):
@@ -359,14 +433,15 @@ def suara_tokoh_hemat(k, kalimat, paths, lapor=print, arahan=None):
     if config.MESIN_SUARA != "gemini" or _gemini_tts_mati or habis("suara") or not k.get("gemini") or not kalimat:
         return hasil
     voice, watak = k["gemini"]
-    for mulai in range(0, len(kalimat), 10):          # maks 10 kalimat per permintaan
-        grup = kalimat[mulai:mulai + 10]
-        arah = (arahan or [None] * len(kalimat))[mulai:mulai + 10]
-        teks = "\n\n".join(f"[{a or 'natural'}] {x.strip()}" for x, a in zip(grup, arah))
+    for mulai in range(0, len(kalimat), 6):           # maks 6 kalimat per permintaan (potongan lebih akurat)
+        grup = kalimat[mulai:mulai + 6]
+        arah = (arahan or [None] * len(kalimat))[mulai:mulai + 6]
+        teks = "\n\n".join(f"[{_tag_pendek(a)}] {x.strip()}" for x, a in zip(grup, arah))
         prompt = (f"Kamu adalah {watak}. {konteks_cerita}Bacakan baris-baris berikut dalam bahasa Indonesia seperti aktor "
                   f"pengisi suara film kartun: penuh emosi dan berbeda-beda di tiap baris. {JAGA_SUARA} Setiap baris diawali "
                   f"arahan cara bicara di dalam kurung siku: IKUTI emosinya tetapi JANGAN ucapkan arahan itu. "
-                  f"Diam selama 1,5 detik di antara setiap baris. Jangan membaca apa pun selain baris-baris ini:"
+                  f"Diam selama 1,5 detik di antara setiap baris, dan JANGAN berhenti lama di tengah baris. "
+                  f"Bacakan semua baris persis sesuai urutan, jangan menambah atau melewatkan kata:"
                   f"\n\n{teks}")
         try:
             pcm = _gemini_sekali(prompt, voice)
@@ -378,7 +453,7 @@ def suara_tokoh_hemat(k, kalimat, paths, lapor=print, arahan=None):
         except Exception as e:
             print("TTS hemat gagal:", e, flush=True)
             continue
-        potong = _potong_di_jeda(pcm, len(grup))
+        potong = _potong_di_jeda(pcm, len(grup), kalimat=grup)
         if not potong:
             print("TTS hemat: jeda tidak jelas, dibuat per kalimat", flush=True)
             continue
@@ -395,8 +470,8 @@ def suara_tokoh_hemat(k, kalimat, paths, lapor=print, arahan=None):
 tema_cerita = ""          # tema cerita yang sedang dibuat (mempengaruhi nada suara)
 NADA_EMOSI = [   # (kata kunci, pengali tinggi suara)
     (("teriak", "panik", "jerit", "histeris", "kaget"), 1.06),
-    (("ketawa", "ngakak", "senang", "girang", "bangga", "joget"), 1.04),
-    (("takut", "gemetar", "merinding", "ngeri"), 1.03),
+    (("ketawa", "ngakak", "senang", "girang", "bangga", "joget", "heboh", "lucu"), 1.04),
+    (("takut", "gemetar", "merinding", "ngeri", "tegang"), 1.03),
     (("marah", "ngomel", "kesal", "bentak", "galak"), 0.95),
     (("sedih", "nangis", "menangis", "pasrah", "memelas"), 0.96),
     (("seram", "menyeramkan", "mengerikan", "menyeringai", "bisik", "lirih"), 0.94),

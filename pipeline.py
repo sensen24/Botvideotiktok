@@ -240,17 +240,18 @@ def _naskah_dan_suara(tema, utama, nama_tokoh, lanjutan, kerja, lapor):
         for nama, idx in per_tokoh.items():
             k = siap[idx[0]][2]
             ok = media.suara_tokoh_hemat(k, [siap[i][0] for i in idx], [siap[i][3] for i in idx], lapor,
-                                         [media.arahan_bicara(cerita["adegan"][i].get("gaya", ""), ekspresi[i]) for i in idx])
+                                         [media.arahan_bicara(cerita["adegan"][i].get("gaya", ""), ekspresi[i],
+                                                             cerita["adegan"][i].get("suasana", "")) for i in idx])
             for i, v in zip(idx, ok):
                 sudah[i] = v
 
         for i, a in enumerate(cerita["adegan"]):
             teks, kata_warna, k, mp3 = siap[i]
             media.mesin_terakhir = "edge"
-            batas = [] if sudah[i] else _suara_aman(lambda: media.suara_tokoh(k, teks, mp3, a.get("gaya", ""), lapor, ekspresi[i]))
+            batas = [] if sudah[i] else _suara_aman(lambda: media.suara_tokoh(k, teks, mp3, f'{a.get("gaya", "")} {a.get("suasana", "")}', lapor, ekspresi[i]))
             gemini.append(bool(sudah[i] or media.mesin_terakhir == "gemini"))
             if _durasi_aman(mp3):
-                media.terapkan_efek(mp3, k, a.get("gaya", ""), ekspresi[i])   # suara khas tokoh + emosi
+                media.terapkan_efek(mp3, k, f'{a.get("gaya", "")} {a.get("suasana", "")}', ekspresi[i])   # suara khas tokoh + emosi
             lama = _durasi_aman(mp3)
             if lama is None:  # file suara rusak/kosong -> buat ulang pakai suara cadangan
                 gemini[-1] = False
@@ -516,11 +517,12 @@ def _lengkapi_stok(lapor):
             teks = [_kata_berwarna(cerita["adegan"][i]["narasi"])[0] for i in idx]
             ek = [next((t.get("ekspresi", "") for t in cerita["adegan"][i].get("tokoh") or []
                         if isinstance(t, dict) and karakter.cari(t.get("nama")) is k), "") for i in idx]
-            arah = [media.arahan_bicara(cerita["adegan"][i].get("gaya", ""), e) for i, e in zip(idx, ek)]
+            arah = [media.arahan_bicara(cerita["adegan"][i].get("gaya", ""), e, cerita["adegan"][i].get("suasana", ""))
+                    for i, e in zip(idx, ek)]
             ok = media.suara_tokoh_hemat(k, teks, baru, lapor, arah)
             for i, v, b, e in zip(idx, ok, baru, ek):
                 if v and _durasi_aman(b):
-                    media.terapkan_efek(b, k, cerita["adegan"][i].get("gaya", ""), e)
+                    media.terapkan_efek(b, k, f'{cerita["adegan"][i].get("gaya", "")} {cerita["adegan"][i].get("suasana", "")}', e)
                     b.replace(d / f"suara_{i:02d}.mp3")
                     sisa.discard(i)
                 elif b.exists():

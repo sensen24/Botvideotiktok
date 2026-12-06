@@ -370,7 +370,7 @@ def _rapikan_struktur(cerita):
     return cerita
 
 
-def _sunting(cerita, tema, blok_ide, lapor=print):
+def _sunting(cerita, tema, blok_ide, lapor=print, perbaiki=None):
     """Editor AI: baca ulang naskah lalu perbaiki alur, hook, dialog, dan ending.
     Kalau hasilnya rusak/kepanjangan/kependekan, naskah asli yang dipakai."""
     lapor("🧐 Editor AI memeriksa & merapikan naskah...")
@@ -379,12 +379,24 @@ def _sunting(cerita, tema, blok_ide, lapor=print):
         khusus = "JANGAN mengubah urutan kejadian, tokoh, dan akhir cerita legenda (ikuti pakem).\n" + blok_ide
     elif "FAKTA" in blok_ide:
         khusus = "JANGAN mengubah nama tempat, kecamatan, mitos, dan pantangan (harus sesuai fakta).\n" + blok_ide
+    if perbaiki:
+        khusus += "\nPERBAIKI KHUSUS MASALAH INI (wajib semua):\n- " + "\n- ".join(perbaiki) + "\n"
     prompt = f"""Kamu editor naskah animasi TikTok profesional Indonesia. Ini naskah dalam JSON:
 {json.dumps(cerita, ensure_ascii=False)}
 
-Periksa lalu PERBAIKI langsung (tanpa komentar):
-1. Alur harus nyambung sebab-akibat; buang/ubah adegan yang loncat, janggal, atau mengulang.
+Baca naskah dari awal sampai akhir seperti PENONTON. Periksa lalu PERBAIKI langsung (tanpa komentar):
+1. Alur harus nyambung sebab-akibat dari awal sampai akhir; satu tujuan & satu masalah utama.
+   Ubah adegan yang loncat, janggal, mengulang, bertentangan dengan adegan lain, atau ganti topik.
+   Ending harus menjawab tujuan di awal cerita.
 2. Tokoh yang "bicara" harus ada di "tokoh" adegan itu; dialog menanggapi kalimat sebelumnya.
+   Tokoh baru harus diperkenalkan di narasi sebelum bicara.
+1b. Ikuti "alur" (kalau ada): setiap adegan harus jelas termasuk bagian alur yang mana, berurutan.
+2a. Tokoh yang muncul harus masuk akal ada di tempat itu (jangan ada tokoh tiba-tiba muncul tanpa diceritakan).
+2b. Nama tempat di narasi harus sama dengan "latar" adegannya dan konsisten sepanjang cerita;
+   perpindahan tempat harus diceritakan. "ekspresi" & "aksi" tokoh harus sesuai emosi kalimatnya.
+2c. Bagian lucu harus lahir dari situasi cerita (bukan lelucon acak); bagian seram tetap terasa seram.
+   "suasana" tiap adegan (seram/tegang/lucu/sedih/lega/heboh) dan "gaya" bicara harus cocok dengan kalimatnya.
+2d. Adegan di tempat yang sama pakai kode "latar" yang sama; jangan ganti latar kalau tokoh tidak pindah.
 3. Kalimat pertama = hook kuat. Klimaks jelas. Ending = twist/punchline kuat, bukan datar.
 4. Bahasa Indonesia sehari-hari yang natural, kalimat pendek bertenaga, buang kata bertele-tele.
 5. "puncak" harus menunjuk adegan klimaks yang benar; "teks_hook" maks 6 kata dan memancing.
@@ -406,6 +418,35 @@ Balas HANYA JSON lengkap hasil perbaikan."""
         return baru
     except Exception as e:
         print("Editor AI dilewati:", e, flush=True)
+        return cerita
+
+
+def _cek_logika(cerita, tema, blok_ide, lapor=print):
+    """Pekerja pemeriksa logika: baca naskah sebagai penonton, cari bagian yang tidak nyambung.
+    Kalau ada masalah, editor memperbaiki khusus masalah itu (1 putaran)."""
+    prompt = f"""Kamu penonton yang sangat teliti. Ini naskah animasi dalam JSON:
+{json.dumps(cerita, ensure_ascii=False)}
+
+Cari SEMUA bagian yang membuat cerita TIDAK NYAMBUNG, contohnya:
+- kalimat/adegan yang tidak ada hubungannya dengan adegan sebelumnya, atau loncat tanpa penjelasan
+- tempat di narasi beda dengan "latar" adegannya, atau latar berganti padahal tokoh tidak pindah
+- tokoh muncul/bicara tanpa diperkenalkan, atau tokoh yang bicara tidak ada di "tokoh" adegan itu
+- kejadian yang bertentangan, lelucon yang lepas dari cerita, ending yang tidak menjawab awal cerita
+- "suasana"/"gaya"/"ekspresi" yang tidak cocok dengan isi kalimat (momen seram dibaca riang, dll)
+Balas HANYA JSON: {{"nyambung": true/false, "masalah": ["adegan 5: ...", "..."]}}"""
+    try:
+        hasil = _baca_json(_tanya_gemini(prompt, lapor))
+        masalah = [str(m) for m in (hasil.get("masalah") or []) if str(m).strip()][:12] if isinstance(hasil, dict) else []
+        if isinstance(hasil, dict) and hasil.get("nyambung") is True and not masalah:
+            lapor("🔍 Pemeriksa logika: cerita sudah nyambung")
+            return cerita
+        if not masalah:
+            return cerita
+        lapor(f"🔍 Pemeriksa logika menemukan {len(masalah)} bagian janggal, diperbaiki...")
+        print("Masalah logika:", masalah, flush=True)
+        return _sunting(cerita, tema, blok_ide, lambda *_: None, perbaiki=masalah)
+    except Exception as e:
+        print("Pemeriksa logika dilewati:", e, flush=True)
         return cerita
 
 
@@ -618,6 +659,21 @@ Tambahkan 1-3 tokoh lain dari daftar yang cocok.
 
 {blok_ide}
 
+ATURAN CERITA HARUS NYAMBUNG (paling penting):
+- Susun dulu 1 alur sederhana: (1) pembuka: siapa, mau apa, di mana → (2) masalah muncul →
+  (3) masalah makin parah, tiap adegan AKIBAT dari adegan sebelumnya ("karena itu..." / "tapi...") →
+  (4) klimaks → (5) ending/punchline yang MENJAWAB tujuan di pembuka.
+- Satu cerita = satu tujuan & satu masalah utama. Jangan ganti topik di tengah jalan.
+- Tempat harus konsisten: kalau di narasi bilang "tenda hajatan", jangan tiba-tiba disebut kos/arisan
+  tanpa penjelasan. Pindah tempat harus diceritakan (contoh: "Aku lari ke pos ronda...").
+- Tokoh baru harus DIPERKENALKAN dulu di narasi sebelum dia bicara (contoh: "Tiba-tiba Pak RT datang...").
+- Dialog harus MENJAWAB / menanggapi kalimat sebelumnya; jangan ada kalimat yang berdiri sendiri.
+- Jangan ada kejadian yang bertentangan (contoh: dibilang belum makan, lalu dituduh "sudah numpang makan").
+- Bagian LUCU dan bagian SERAM harus berasal dari kejadian yang SAMA: lucunya muncul dari situasi
+  seramnya (salah paham, panik, kabur, rencana gagal), bukan lelucon acak yang lepas dari cerita.
+- Isi "tokoh", "latar", "ekspresi", "aksi" tiap adegan harus SESUAI isi kalimatnya
+  (yang dibicarakan/terlihat ada di layar, tempatnya sama dengan yang diceritakan, ekspresi sesuai emosi).
+
 Aturan naskah:
 - Total narasi 270-320 kata (sekitar 1 menit 45 detik). JANGAN kurang dari 260 kata.
 - Tepat {jumlah_adegan} adegan, tiap adegan 1-2 kalimat pendek.
@@ -625,14 +681,18 @@ Aturan naskah:
 - Bagian narasi dibacakan tokoh utama ("bicara": "{utama['nama']}").
   Kalau tokoh lain ngomong, buat adegan sendiri dan isi "bicara" dengan nama tokoh itu
   (tulis langsung omongannya, tanpa "kata dia").
+- "suasana": suasana adegan itu, pilih satu: seram | tegang | lucu | sedih | lega | heboh.
+  Suasana harus sesuai isi kalimatnya (momen hantu muncul = seram/tegang, rencana gagal & panik kocak = lucu/heboh).
 - "gaya": cara mengucapkan kalimat itu, singkat (contoh: "berbisik ketakutan", "teriak panik",
   "ngomel cepat", "ketawa ngakak", "lirih seram", "polos penasaran", "lebay dramatis").
 - Tandai 1-2 kata penting per adegan: *kata* = kuning, _kata_ = merah (untuk yang seram).
 - Judul baru, JANGAN mirip: {hindari}
 
 Aturan visual tiap adegan:
-- "latar": kode tempat dari daftar "latar". Cerita harus PINDAH-PINDAH tempat: total 4-6 tempat
-  BERBEDA, ganti tempat tiap 2-4 adegan mengikuti alur cerita.
+- "latar": kode tempat dari daftar "latar". Pakai 2-4 tempat saja, SESUAI alur. Pindah tempat HANYA
+  kalau cerita memang pindah (dan perpindahannya diceritakan). Adegan yang terjadi di tempat yang sama
+  WAJIB memakai kode latar yang SAMA. Kalau ada "salah tempat"/"ternyata di tempat lain", tempat itu
+  harus sudah jadi latar sejak tokoh masuk ke sana, bukan baru diganti saat ketahuan.
 - "shot": variasikan ukuran kamera seperti film:
   "lebar" = seluruh tempat & badan tokoh kecil (pembuka tempat baru),
   "sedang" = tokoh dari lutut ke atas (paling sering, untuk ngobrol),
@@ -685,10 +745,13 @@ Tambahan wajib:
   (contoh: "Jangan scroll, tunggu sampai akhir...", "Ini kejadian paling aneh di kosku").
 - "ringkasan": ringkasan cerita 2-3 kalimat (untuk melanjutkan ke part berikutnya).
 {lanjutan_blok}
+Tulis "alur" DULU (5 kalimat: pembuka, masalah, makin parah, klimaks, ending), lalu buat semua adegan
+MENGIKUTI alur itu persis, berurutan, tanpa loncat.
 Balas HANYA JSON:
 {{"judul": "...", "caption": "... #hashtag (4-6)", "puncak": 11, "teks_hook": "...", "ringkasan": "...",
+  "alur": ["pembuka: ...", "masalah: ...", "makin parah: ...", "klimaks: ...", "ending: ..."],
   "latar": [{{"kode": "warung", "luar": true, "langit": "malam", "gambar": "..."}}],
-  "adegan": [{{"bicara": "...", "gaya": "...", "narasi": "...", "latar": "warung", "shot": "lebar",
+  "adegan": [{{"bicara": "...", "gaya": "...", "suasana": "tegang", "narasi": "...", "latar": "warung", "shot": "lebar",
               "tokoh": [{{"nama": "...", "posisi": "kiri", "ekspresi": "normal", "aksi": "diam"}}],
               "efek": ["hujan"], "kartu": ""}}]}}"""
 
@@ -707,6 +770,7 @@ Balas HANYA JSON:
             lapor("♻️ Naskah dari AI terpotong/rusak, minta ulang...")
     if getattr(config, "EDITOR_AI", True):
         cerita = _rapikan_struktur(_sunting(cerita, tema, blok_ide, lapor))
+        cerita = _rapikan_struktur(_cek_logika(cerita, tema, blok_ide, lapor))
 
     adegan = [a for a in cerita.get("adegan", []) if a.get("narasi")]
     if len(adegan) < 8:

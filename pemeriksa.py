@@ -30,6 +30,36 @@ def cek_naskah(cerita):
         if len(tokoh) > 3:
             a["tokoh"] = tokoh[:3]
             catatan.append(f"adegan {i + 1}: tokoh lebih dari 3 → dipangkas")
+    # latar "pulau": 1 adegan tiba-tiba di tempat lain lalu balik lagi, padahal tidak ada perpindahan
+    pindah = ("lari ke", "pergi ke", "sampai di", "tiba di", "masuk ke", "pindah", "setiba", "menuju", "pulang",
+              "kabur ke", "ke arah", "datang ke", "balik ke", "kembali ke", "mampir")
+    for i in range(1, len(adegan) - 1):
+        a0, a1, a2 = adegan[i - 1], adegan[i], adegan[i + 1]
+        if a1.get("latar") != a0.get("latar") and a0.get("latar") == a2.get("latar") and \
+                not any(w in str(a1.get("narasi", "")).lower() for w in pindah):
+            catatan.append(f"adegan {i + 1}: latar loncat '{a1.get('latar')}' lalu balik → disamakan '{a0.get('latar')}'")
+            a1["latar"] = a0["latar"]
+    # tokoh yang bicara (selain pencerita) harus terlihat di adegannya
+    try:
+        import karakter
+        utama = cerita.get("utama")
+        for i, a in enumerate(adegan):
+            kb = karakter.cari(a.get("bicara"))
+            if not kb or kb.get("narator") or kb["nama"] == utama:
+                continue
+            tokoh = a.setdefault("tokoh", [])
+            if any(isinstance(t, dict) and karakter.cari(t.get("nama")) is kb for t in tokoh):
+                continue
+            ada = {t.get("posisi") for t in tokoh if isinstance(t, dict)}
+            posisi = next((x for x in ("kanan", "kiri", "tengah") if x not in ada), "kanan")
+            baru = {"nama": kb["nama"], "posisi": posisi, "ekspresi": "normal", "aksi": "diam"}
+            if len(tokoh) >= 3:
+                tokoh[-1] = baru
+            else:
+                tokoh.append(baru)
+            catatan.append(f"adegan {i + 1}: {kb['nama']} bicara tapi tidak terlihat → ditampilkan")
+    except Exception as e:
+        catatan.append(f"cek tokoh dilewati: {e}")
     kata = sum(len(str(a.get("narasi", "")).split()) for a in adegan)
     if kata < 200:
         catatan.append(f"naskah pendek ({kata} kata), video bisa kurang dari target durasi")
