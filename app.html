@@ -68,6 +68,22 @@ nav button.aktif .ik{animation:loncatIkon .45s cubic-bezier(.3,1.6,.5,1)}
 .pil.sibuk i{animation:nadi 1s infinite}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.muncul{opacity:1;transform:none}}
 
+
+/* kesiapan suara & latar */
+.siap-kartu{margin-top:10px;background:var(--kartu);border:1px solid var(--garis);border-radius:20px;padding:12px 14px}
+.siap-kartu h4{font-size:.78rem;color:var(--redup);font-weight:700;margin-bottom:8px;display:flex;justify-content:space-between}
+.siap-baris{display:flex;align-items:center;gap:10px;padding:7px 0}
+.siap-baris+.siap-baris{border-top:1px solid var(--garis)}
+.siap-baris .ic{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-size:1.05rem;background:rgba(255,255,255,.05)}
+.siap-baris .t{flex:1}
+.siap-baris b{font-size:.84rem;display:block}
+.siap-baris small{font-size:.7rem;color:var(--redup)}
+.lampu{font-size:.7rem;font-weight:800;padding:5px 9px;border-radius:999px;white-space:nowrap}
+.lampu.on{background:rgba(61,220,151,.12);color:var(--hijau);border:1px solid rgba(61,220,151,.3)}
+.lampu.off{background:rgba(255,77,109,.12);color:var(--merah);border:1px solid rgba(255,77,109,.3)}
+.saran{margin-top:8px;font-size:.74rem;font-weight:700;padding:8px 10px;border-radius:12px;background:rgba(255,201,60,.08);color:var(--kuning)}
+.saran.ok{background:rgba(61,220,151,.08);color:var(--hijau)}
+
 /* splash */
 #splash{position:fixed;inset:0;z-index:100;background:radial-gradient(400px 400px at 50% 40%,#2A1A5E,var(--bg) 70%);display:grid;place-items:center;transition:opacity .5s,visibility .5s}
 #splash.hilang{opacity:0;visibility:hidden}
@@ -478,6 +494,12 @@ nav button.aktif:before{content:"";position:absolute;top:-6px;width:26px;height:
     <div class="s1"><svg class="ik"><use href="#i-film"/></svg><b id="sHari">0</b><span>hari ini</span></div>
     <div class="s2"><svg class="ik"><use href="#i-layers"/></svg><b id="sTotal">0</b><span>total video</span></div>
     <div class="s3"><svg class="ik"><use href="#i-clock"/></svg><b id="sJadwal">-</b><span>jadwal berikut</span></div>
+  </div>
+  <div class="siap-kartu" id="kartuSiap">
+    <h4><span>🔋 Kesiapan bahan video</span><span id="jamKini"></span></h4>
+    <div class="siap-baris"><div class="ic">🎙️</div><div class="t"><b>Suara Gemini</b><small id="ketSuara">-</small></div><span class="lampu" id="lmpSuara">-</span></div>
+    <div class="siap-baris"><div class="ic">🖼️</div><div class="t"><b>Latar Cloudflare</b><small id="ketLatar">-</small></div><span class="lampu" id="lmpLatar">-</span></div>
+    <div class="saran" id="saranWaktu"></div>
   </div>
   <div class="seksi"><h2>Mulai cepat</h2><small>langsung dibuat</small></div>
   <div class="cepat" id="cepat"></div>
@@ -1077,6 +1099,36 @@ setTimeout(() => $("splash").classList.add("hilang"), 1700);
   }
   ["sHari", "sTotal"].forEach(id => { const el = document.getElementById(id); if (!el) return;
     hitung(el); new MutationObserver(() => { if (+el.textContent !== +el.dataset.hit) hitung(el); }).observe(el, {childList: true}); });
+})();
+</script>
+
+<script>
+/* kesiapan suara & latar: data dari bot (ks/kl = "1HH.MM" siap, "0HH.MM" habis sampai jam itu) */
+(function () {
+  const baca = (v, jamDefault) => { v = v || ""; return {siap: v ? v[0] === "1" : true, jam: v ? v.slice(1) : jamDefault}; };
+  const su = baca(q.get("ks"), "15.00"), la = baca(q.get("kl"), "07.00");
+  const wibSekarang = () => new Date(Date.now() + (7 * 60 + new Date().getTimezoneOffset()) * 60000);
+  function sisa(jam) {
+    const [h, m] = jam.split(".").map(Number), n = wibSekarang(), t = new Date(n); t.setHours(h, m, 0, 0);
+    if (t <= n) t.setDate(t.getDate() + 1);
+    const mnt = Math.round((t - n) / 60000); return Math.floor(mnt / 60) + " jam " + (mnt % 60) + " mnt";
+  }
+  function tampil() {
+    const n = wibSekarang(); $("jamKini").textContent = String(n.getHours()).padStart(2, "0") + "." + String(n.getMinutes()).padStart(2, "0") + " WIB";
+    [[su, "Suara"], [la, "Latar"]].forEach(([x, k]) => {
+      $("lmp" + k).className = "lampu " + (x.siap ? "on" : "off");
+      $("lmp" + k).textContent = x.siap ? "● Siap" : "● Habis";
+      $("ket" + k).textContent = x.siap ? "Kuota hari ini tersedia · reset " + x.jam + " WIB"
+                                        : "Siap lagi " + x.jam + " WIB · " + sisa(x.jam) + " lagi";
+    });
+    const sr = $("saranWaktu");
+    if (su.siap && la.siap) { sr.className = "saran ok"; sr.textContent = "✅ Sekarang waktu yang bagus untuk bikin video."; }
+    else {
+      const jam = !su.siap ? su.jam : la.jam;
+      sr.className = "saran"; sr.textContent = "⏳ Video terbaik dibuat mulai " + jam + " WIB (suara & latar sama-sama siap).";
+    }
+  }
+  tampil(); setInterval(tampil, 30000);
 })();
 </script>
 </body>

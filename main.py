@@ -298,13 +298,19 @@ def url_app():
     total, hari = statistik()
     try:
         import media
-        suara = "cadangan" if media._gemini_tts_mati else "gemini"
+        suara = "cadangan" if (media._gemini_tts_mati or media.habis("suara")) else "gemini"
     except Exception:
         suara = "gemini"
     q = {"jadwal": ",".join(s["jadwal"]), "aktif": int(bool(s["jadwal_aktif"])), "auto": int(bool(s["auto_post"])),
          "seri": int(bool(s.get("mode_seri"))), "total": total, "hari": hari, "sibuk": int(kunci_buat.locked()),
          "tiktok": int(tiktok.sudah_login()), "berikut": jadwal_berikut(s), "suara": suara,
          "privasi": s.get("privasi", ""), "antri": len(antrian), "t": int(time.time())}
+    try:
+        k = media.status_kuota()
+        q["ks"] = f"{int(k['suara']['siap'])}{k['suara']['jam']}"   # contoh 015.00 = habis, siap 15.00
+        q["kl"] = f"{int(k['latar']['siap'])}{k['latar']['jam']}"
+    except Exception:
+        pass
     import base64
     if kreasi:   # karakter buatan, nama baru, dan tema sendiri untuk layar app
         x = {"ck": [{"n": k["nama"], "s": k["sifat"][:60], "w": k["rupa"].get("kulit", "#D9A066"),
@@ -738,24 +744,54 @@ def menu_tiktok(pesan_id=None):
     (edit(pesan_id, teks, tombol) if pesan_id else kirim(teks, tombol))
 
 
+def teks_status_kuota():
+    """Kapan suara Gemini & latar Cloudflare siap, supaya tahu kapan waktu terbaik bikin video."""
+    import media
+    k = media.status_kuota()
+    def baris(ikon, nama, x, jam_reset):
+        if x["siap"]:
+            return f"{ikon} {nama}: 🟢 <b>siap</b> · dipakai hari ini {x['dipakai']}× (reset {jam_reset} WIB)"
+        j, m = divmod(x["menit"], 60)
+        return f"{ikon} {nama}: 🔴 <b>habis</b> · siap lagi <b>{x['jam']} WIB</b> ({j} jam {m} mnt lagi)"
+    su, la = k["suara"], k["latar"]
+    t = baris("🎙️", "Suara Gemini", su, su["jam"]) + "\n" + baris("🖼️", "Latar Cloudflare", la, la["jam"])
+    if su["siap"] and la["siap"]:
+        t += "\n✅ <b>Sekarang waktu yang bagus untuk bikin video.</b>"
+    else:
+        tunggu = max(su["menit"] if not su["siap"] else 0, la["menit"] if not la["siap"] else 0)
+        jam = (su if not su["siap"] and su["menit"] >= (la["menit"] if not la["siap"] else 0) else la)["jam"]
+        t += f"\n⏳ Video terbaik dibuat mulai <b>{jam} WIB</b> (saat suara & latar sama-sama siap)."
+    return t
+
+
+def pantau_kuota():
+    """Kirim notifikasi Telegram saat kuota suara/latar sudah siap lagi."""
+    import media
+    lalu = {j: media.habis(j) for j in ("suara", "latar")}
+    while True:
+        time.sleep(60)
+        try:
+            for j, nama in (("suara", "🎙️ Suara Gemini"), ("latar", "🖼️ Latar Cloudflare")):
+                kini = media.habis(j)
+                if lalu[j] and not kini:
+                    kirim(f"✅ {nama} sudah <b>siap lagi</b>!\n\n" + teks_status_kuota())
+                lalu[j] = kini
+        except Exception as e:
+            print("pantau_kuota:", e, flush=True)
+
+
 def menu_status():
     s = setelan()
     total, hari_ini = statistik()
     sibuk = (f"⏳ membuat video (mulai {s.get('sedang_proses') or '?'})" if kunci_buat.locked() else "🟢 siap")
-    suara = "🟢 Gemini (ekspresif)"
-    try:
-        import media
-        if media._gemini_tts_mati:
-            suara = "🟡 cadangan (kuota Gemini habis, reset ±15.00 WIB)"
-    except Exception:
-        pass
+    teks_kuota = teks_status_kuota()
     seri = s.get("seri_terakhir") or {}
     kirim("📊 <b>STATUS BOT</b>\n"
           f"{GARIS}\n"
           f"🤖 Bot: <b>{sibuk}</b>\n"
           f"📥 Antrian: <b>{len(antrian)}</b>\n"
           f"🎞️ Video: <b>{hari_ini}</b> hari ini · <b>{total}</b> total\n"
-          f"🎙️ Suara: {suara}\n"
+          f"{teks_kuota}\n"
           f"{GARIS}\n"
           f"⏰ Jadwal: {', '.join(s['jadwal']) or '-'} ({'aktif' if s['jadwal_aktif'] else 'mati'})\n"
           f"⏭️ Berikutnya: {jadwal_berikut(s)}\n"
@@ -777,6 +813,7 @@ BANTUAN = ("❓ <b>PANDUAN DRAGON STUDIO</b>\n" + GARIS + "\n\n"
            "Perintah cepat:\n<code>/buat horor Sari</code> — tema + tokoh utama\n"
            "<code>/jadwal 08:00,19:00</code> — ubah jam jadwal\n"
            "<code>/status</code> — cek kondisi bot · <code>/log</code> — catatan error\n"
+           "<code>/kuota</code> — kapan suara & latar siap (waktu terbaik bikin video)\n"
            "<code>/isibank 30</code> — buat 30 latar AI cadangan (pakai saat kuota AI gambar masih ada)\n\n"
            "📺 <b>Seri</b>: tekan <b>Lanjut Part 2</b> di bawah video untuk cerita bersambung.\n\n"
            "✨ <b>Kreasi</b>\n"
@@ -996,6 +1033,8 @@ def tangani_teks(teks):
             kirim("Kirim seperti ini: <code>/kode https://sensen24.github.io/?code=...</code>")
     elif cmd == "/status" or low == "📊 status":
         menu_status()
+    elif cmd in ("/kuota", "/siap"):
+        kirim("🔋 <b>KESIAPAN SUARA & LATAR</b>\n" + GARIS + "\n" + teks_status_kuota())
     elif cmd == "/isibank":   # isi bank latar AI sebanyak N (default 20) selagi kuota AI gambar ada
         import latar_bank
         import pipeline as _pl
@@ -1147,6 +1186,7 @@ def main():
     if GAGAL_MUAT:
         kirim("⚠️ Ada file yang hilang/rusak, bot belum bisa bikin video:\n"
               f"<code>{html.escape(GAGAL_MUAT[:500])}</code>")
+    threading.Thread(target=pantau_kuota, daemon=True).start()   # kabari saat suara/latar siap lagi
     offset = None
     konflik_dilapor = [False]
     konflik_mulai = [0]

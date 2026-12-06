@@ -75,6 +75,75 @@ _tts_model = None
 _gemini_tts_mati = False
 
 
+# ---------------- PANTAU KUOTA HARIAN (suara Gemini & latar Cloudflare) ----------------
+import json as _json
+from datetime import datetime as _dt, timedelta as _td
+from zoneinfo import ZoneInfo as _ZI
+
+_FILE_KUOTA = config.DATA_DIR / "kuota.json"
+WIB, PT = _ZI("Asia/Jakarta"), _ZI("America/Los_Angeles")
+
+
+def _muat_kuota():
+    try:
+        return _json.loads(_FILE_KUOTA.read_text())
+    except Exception:
+        return {}
+
+
+_kuota = _muat_kuota()
+
+
+def _simpan_kuota():
+    try:
+        _FILE_KUOTA.write_text(_json.dumps(_kuota))
+    except Exception as e:
+        print("Gagal simpan kuota:", e, flush=True)
+
+
+def reset_suara():
+    """Kuota harian Gemini reset jam 00:00 waktu Pasifik (AS) = 15.00 WIB (14.00 WIB saat musim panas AS)."""
+    besok = (_dt.now(PT) + _td(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return besok.timestamp()
+
+
+def reset_latar():
+    """Kuota harian Cloudflare reset jam 00:00 UTC = 07.00 WIB."""
+    return (int(time.time()) // 86400 + 1) * 86400
+
+
+def catat_habis(jenis):
+    _kuota[f"{jenis}_habis_sampai"] = reset_suara() if jenis == "suara" else reset_latar()
+    _simpan_kuota()
+
+
+def catat_pakai(jenis, n=1):
+    hari = _dt.now(PT if jenis == "suara" else _ZI("UTC")).strftime("%Y-%m-%d")
+    if _kuota.get(f"{jenis}_hari") != hari:
+        _kuota[f"{jenis}_hari"], _kuota[f"{jenis}_jumlah"] = hari, 0
+    _kuota[f"{jenis}_jumlah"] = _kuota.get(f"{jenis}_jumlah", 0) + n
+    _simpan_kuota()
+
+
+def habis(jenis):
+    return time.time() < _kuota.get(f"{jenis}_habis_sampai", 0)
+
+
+def status_kuota():
+    """Info siap/tidak untuk suara & latar, jam siap (WIB), dan pemakaian hari ini."""
+    hasil = {}
+    for jenis in ("suara", "latar"):
+        sampai = _kuota.get(f"{jenis}_habis_sampai", 0)
+        siap = time.time() >= sampai
+        jam_reset = reset_suara() if jenis == "suara" else reset_latar()
+        target = jam_reset if siap else sampai
+        hari = _dt.now(PT if jenis == "suara" else _ZI("UTC")).strftime("%Y-%m-%d")
+        hasil[jenis] = {"siap": siap, "jam": _dt.fromtimestamp(target, WIB).strftime("%H.%M"),
+                        "menit": max(0, int((target - time.time()) // 60)),
+                        "dipakai": _kuota.get(f"{jenis}_jumlah", 0) if _kuota.get(f"{jenis}_hari") == hari else 0}
+    return hasil
+
+
 _tts_daftar = []        # semua model TTS yang tersedia, dipakai bergiliran
 _tts_habis = set()      # model yang kuota hariannya sudah habis
 
@@ -117,6 +186,7 @@ def _gemini_sekali(prompt, voice, speaker_config=None):
             r = requests.post(f"{GEMINI_BASE}/models/{model}:generateContent", json=body, timeout=180,
                               headers={"x-goog-api-key": config.GEMINI_API_KEY})
             if r.status_code == 200:
+                catat_pakai("suara")
                 bagian = r.json()["candidates"][0]["content"]["parts"]
                 return base64.b64decode(next(p["inlineData"]["data"] for p in bagian if "inlineData" in p))
             teks = r.text
@@ -193,7 +263,7 @@ def suara_tokoh_hemat(k, kalimat, paths, lapor=print):
     Hasil: daftar True/False per kalimat (False = harus dibuat ulang satu-satu)."""
     global _gemini_tts_mati
     hasil = [False] * len(kalimat)
-    if config.MESIN_SUARA != "gemini" or _gemini_tts_mati or not k.get("gemini") or not kalimat:
+    if config.MESIN_SUARA != "gemini" or _gemini_tts_mati or habis("suara") or not k.get("gemini") or not kalimat:
         return hasil
     voice, watak = k["gemini"]
     for mulai in range(0, len(kalimat), 10):          # maks 10 kalimat per permintaan
@@ -206,6 +276,7 @@ def suara_tokoh_hemat(k, kalimat, paths, lapor=print):
             pcm = _gemini_sekali(prompt, voice)
         except KuotaHabis:
             _gemini_tts_mati = True
+            catat_habis("suara")
             lapor("⚠️ Kuota suara Gemini hari ini habis, sisa kalimat pakai suara cadangan.")
             return hasil
         except Exception as e:
@@ -228,7 +299,7 @@ def suara_tokoh_hemat(k, kalimat, paths, lapor=print):
 def suara_tokoh(k, teks, path, gaya="", lapor=print):
     """Pakai Gemini TTS (ekspresif). Kalau gagal/kuota habis -> edge-tts."""
     global _gemini_tts_mati
-    if config.MESIN_SUARA == "gemini" and not _gemini_tts_mati and k.get("gemini"):
+    if config.MESIN_SUARA == "gemini" and not _gemini_tts_mati and not habis("suara") and k.get("gemini"):
         try:
             voice, watak = k["gemini"]
             return suara_gemini(teks, path, voice, watak, gaya)
@@ -236,6 +307,7 @@ def suara_tokoh(k, teks, path, gaya="", lapor=print):
             print("Gemini TTS gagal ->", e, flush=True)
             if isinstance(e, KuotaHabis) or "429" in str(e) or "quota" in str(e).lower():
                 _gemini_tts_mati = True  # kuota harian habis, sisa video pakai edge-tts
+                catat_habis("suara")
                 lapor("⚠️ Kuota suara Gemini habis, sisa adegan pakai suara cadangan.")
     suara, pitch, rate = k["suara"]
     return buat_suara(teks, path, suara, pitch, rate)
@@ -345,13 +417,14 @@ def _cloudflare(prompt, seed, path):
     if r.status_code == 429:
         teks = r.text.lower()
         if any(k in teks for k in ("4006", "daily", "neuron", "allocation", "quota")):
-            besok = (int(time.time()) // 86400 + 1) * 86400
-            _cf_habis_sampai = besok
+            _cf_habis_sampai = reset_latar()
+            catat_habis("latar")
             raise KuotaGambarHabis("Cloudflare: kuota gambar gratis hari ini habis (reset jam 07:00 WIB)")
         raise RuntimeError(f"Cloudflare 429 (terlalu cepat): {r.text[:150]}")
     if r.status_code != 200:
         raise RuntimeError(f"Cloudflare {r.status_code}: {r.text[:200]}")
     path.write_bytes(base64.b64decode(r.json()["result"]["image"]))
+    catat_pakai("latar")
 
 
 def _huggingface(prompt, seed, path):
@@ -369,7 +442,7 @@ def _penyedia():
     """Latar belakang HANYA dibuat oleh Cloudflare Workers AI."""
     if not (config.CF_ACCOUNT_ID and config.CF_API_TOKEN):
         raise RuntimeError("Belum ada kunci Cloudflare. Isi CF_ACCOUNT_ID dan CF_API_TOKEN di Railway > Variables.")
-    if time.time() < _cf_habis_sampai:
+    if time.time() < _cf_habis_sampai or habis("latar"):
         raise KuotaGambarHabis("Cloudflare: kuota gambar gratis hari ini habis (reset jam 07:00 WIB)")
     return [("cloudflare", _cloudflare)]
 
