@@ -37,7 +37,9 @@ MESIN_SUARA = env("MESIN_SUARA", "gemini")
 GEMINI_TTS_MODEL = env("GEMINI_TTS_MODEL")  # kosong = dipilih otomatis
 
 # --- Video ---
-MIN_DETIK = int(env("MIN_DETIK", "90"))  # minimal 1 menit 30 detik
+MIN_DETIK = int(env("MIN_DETIK", "90"))
+RENDER_PROSES = int(env("RENDER_PROSES", "4"))   # maksimal proses render sekaligus (dibatasi jumlah CPU)
+STOK_SUARA = int(env("STOK_SUARA", "6"))   # target stok naskah bersuara Gemini (direkam otomatis saat kuota ada)  # minimal 1 menit 30 detik
 TEMA = [t.strip() for t in env("TEMA", "horor,lucu").split(",") if t.strip()]
 
 # --- Jadwal otomatis (WIB) ---

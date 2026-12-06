@@ -121,11 +121,12 @@ def _kejadian_sfx(cerita, data):
 def _buat_latar(cerita, kerja, lapor):
     latar = {}
     terpakai = set()   # supaya 2 tempat berbeda tidak memakai gambar bank yang sama
+    rencana = []
     for kode, info in cerita["latar"].items():
         if isinstance(info, str):
             info = {"gambar": info, "luar": False, "langit": ""}
         desk = info["gambar"]
-        path = kerja / f"latar_{len(latar)}.jpg"
+        path = kerja / f"latar_{len(rencana)}.jpg"
         langit = {"malam": "night sky with stars", "senja": "orange purple dusk sky",
                   "siang": "bright blue daytime sky", "mendung": "dark stormy cloudy sky",
                   "subuh": "pale misty dawn sky"}.get(info.get("langit"), "")
@@ -165,9 +166,25 @@ def _buat_latar(cerita, kerja, lapor):
                   "perspective, rich storytelling props, striking color palette, highly detailed. Empty scene, "
                   "no people, no characters, no animals, no text, eye-level view, ground visible at the bottom, "
                   "vertical composition")
-        dari_ai = True
+        rencana.append((kode, info, desk, path, prompt))
+
+    # gambar AI semua tempat dibuat bersamaan (2 sekaligus) supaya lebih cepat
+    def _gambar_ai(item):
+        kode, info, desk, path, prompt = item
         try:
             media.buat_gambar(prompt, media.seed_acak(), path)
+            return None
+        except Exception as e:
+            return e
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        hasil_ai = list(ex.map(_gambar_ai, rencana))
+
+    for (kode, info, desk, path, prompt), galat in zip(rencana, hasil_ai):
+        dari_ai = True
+        try:
+            if galat is not None:
+                raise galat
             img = Image.open(path)
             latar_bank.simpan(path, kode, desk, cerita["tema"], info.get("luar"), info.get("langit"))
         except Exception as e:
@@ -216,6 +233,7 @@ def _naskah_dan_suara(tema, utama, nama_tokoh, lanjutan, kerja, lapor):
     Diulang (maks 3x) kalau total durasi kurang dari MIN_DETIK."""
     cerita, data = None, []
     for coba in range(3):
+        t0 = time.time()
         cerita = story.buat_cerita(tema, jumlah_adegan=16 + coba * 2, utama=utama, lapor=lapor,
                                    legenda=nama_tokoh if tema in ("legenda", "wonogiri") and not lanjutan
                                    else None, lanjutan=lanjutan)
@@ -238,6 +256,8 @@ def _naskah_dan_suara(tema, utama, nama_tokoh, lanjutan, kerja, lapor):
             ekspresi.append(next((t.get("ekspresi", "") for t in a.get("tokoh") or []
                                   if isinstance(t, dict) and karakter.cari(t.get("nama")) is k), ""))
 
+        _waktu["naskah"] = _waktu.get("naskah", 0) + time.time() - t0
+        t0 = time.time()
         media.konteks_cerita = _konteks(cerita)
         media.tema_cerita = cerita.get("tema", "")
         # Hemat kuota: semua kalimat milik 1 tokoh dibuat dengan 1 permintaan suara
@@ -278,6 +298,7 @@ def _naskah_dan_suara(tema, utama, nama_tokoh, lanjutan, kerja, lapor):
                 batas = media.waktu_kata_dari_audio(mp3, [kw for kw, _ in kata_warna])
             data.append({"mp3": mp3, "lama_bicara": lama, "lama": lama + JEDA,
                          "kata": _waktu_kata(kata_warna, batas, lama)})
+        _waktu["suara"] = _waktu.get("suara", 0) + time.time() - t0
         total = sum(d["lama"] for d in data)
         lapor(f"🎙️ Durasi suara: {total:.0f} detik")
         if total >= config.MIN_DETIK:
@@ -310,6 +331,85 @@ def _data_dari_suara(cerita, kerja):
     return data
 
 
+_waktu = {}      # lama tiap tahap pembuatan video (untuk laporan)
+_RENDER = None   # data adegan untuk proses render paralel (diwarisi lewat fork)
+
+
+def _render_potongan(tugas):
+    """Render beberapa adegan berurutan ke 1 file potongan video (dijalankan di proses terpisah)."""
+    idx, seg, f_awal = tugas
+    cerita, data, latar = _RENDER
+    cadangan = next(iter(latar.values()))
+    awal_cerita = 1 if cerita["adegan"] and cerita["adegan"][0].get("teaser") else 0
+    perender = animasi.Perender(cerita["tema"])
+    perender.f_global = f_awal
+    ff = animasi.mulai_segmen(seg)
+    try:
+        for i in idx:
+            a, d = cerita["adegan"][i], data[i]
+            n = d["n_frame"]
+            mulut = animasi.level_mulut(d["mp3"], n)
+            sebelum = cerita["adegan"][i - 1].get("latar") if i > 0 else None
+            sesudah = cerita["adegan"][i + 1].get("latar") if i + 1 < len(cerita["adegan"]) else None
+            perender.adegan(a, latar.get(a.get("latar"), cadangan), n, mulut, d["kata"], ff.stdin.write, i,
+                            judul=cerita["judul"] if i == awal_cerita else None,
+                            outro=(i == len(cerita["adegan"]) - 1),
+                            fade_in=(i > 0 and (a.get("latar") != sebelum or i == awal_cerita)),
+                            fade_out=(sesudah is not None and (a.get("latar") != sesudah or a.get("teaser"))))
+    finally:
+        ff.stdin.close()
+        ff.wait()
+    if ff.returncode != 0:
+        raise RuntimeError("ffmpeg gagal merakit potongan video")
+    return len(idx)
+
+
+def _render_video(cerita, data, latar, kerja, suara_full, lagu, out, lapor):
+    """Animasikan semua adegan. Dibagi ke beberapa proses sekaligus (sesuai jumlah CPU server)
+    supaya jauh lebih cepat, lalu potongannya digabung tanpa encode ulang."""
+    global _RENDER
+    _RENDER = (cerita, data, latar)
+    n_adegan = len(cerita["adegan"])
+    proses = max(1, min(animasi.jumlah_cpu(), int(getattr(config, "RENDER_PROSES", 4)), n_adegan))
+    # bagi adegan jadi potongan berurutan dengan jumlah frame seimbang
+    total = sum(d["n_frame"] for d in data)
+    jml_potong = 1 if proses == 1 else min(n_adegan, proses * 2)
+    potong, isi, jalan = [], [], 0
+    for i, d in enumerate(data):
+        isi.append(i)
+        jalan += d["n_frame"]
+        if jalan >= total * (len(potong) + 1) / jml_potong and len(potong) < jml_potong - 1:
+            potong.append(isi)
+            isi = []
+    if isi:
+        potong.append(isi)
+    tugas, f_awal = [], 0
+    for j, idx in enumerate(potong):
+        tugas.append((idx, kerja / f"potong_{j:02d}.mp4", f_awal))
+        f_awal += sum(data[i]["n_frame"] for i in idx)
+    lapor(f"🎬 Menganimasikan {n_adegan} adegan ({proses} proses sekaligus)...")
+    selesai = 0
+    if proses > 1:
+        try:
+            import multiprocessing as _mp
+            from concurrent.futures import ProcessPoolExecutor, as_completed
+            with ProcessPoolExecutor(max_workers=proses, mp_context=_mp.get_context("fork")) as ex:
+                for fut in as_completed([ex.submit(_render_potongan, t) for t in tugas]):
+                    selesai += fut.result()
+                    lapor(f"🎬 Adegan {selesai}/{n_adegan} selesai")
+        except Exception as e:
+            print("Render paralel gagal, ulang satu per satu:", e, flush=True)
+            lapor("⚠️ Render paralel gagal, dilanjutkan satu per satu...")
+            proses = 1
+    if proses == 1:
+        selesai = 0
+        for t in tugas:
+            selesai += _render_potongan(t)
+            lapor(f"🎬 Adegan {selesai}/{n_adegan} selesai")
+    animasi.gabung_segmen([t[1] for t in tugas], suara_full, lagu, out)
+    _RENDER = None
+
+
 def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
     if lanjutan:  # mode seri: tema & tokoh utama sama dengan part sebelumnya
         tema = lanjutan.get("tema") or tema
@@ -324,6 +424,8 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
         utama = karakter.pilih_utama(None)   # nama_tokoh = pilihan tempat, bukan nama tokoh
     else:
         utama = karakter.pilih_utama(nama_tokoh)
+    _waktu.clear()
+    t_mulai = time.time()
     media._gemini_tts_mati = False   # tiap video baru: coba lagi suara Gemini (kuota mungkin sudah kembali)
     media._tts_habis.clear()
 
@@ -335,6 +437,8 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
         except Exception as e:
             print("Stok suara dilewati:", e, flush=True)
             cerita = None
+    if cerita and cerita.get("tema") == "legenda":
+        karakter.daftarkan_sementara(cerita.get("pemeran") or [])   # tokoh khusus cerita ini
     if cerita:
         lapor(f"📦 Pakai stok suara: {cerita['judul']} ({cerita['tema']}, tokoh utama {cerita['utama']}) · "
               f"sisa stok {stok_suara.jumlah()}")
@@ -394,10 +498,11 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
 
     # 3) Latar tiap tempat
     lapor(f"🏞️ Membuat {len(cerita['latar']) or 1} latar tempat...")
+    t0 = time.time()
     latar = _buat_latar(cerita, kerja, lapor)
+    _waktu["latar"] = time.time() - t0
 
     # 4) Animasi
-    lapor("🎬 Menganimasikan adegan...")
     hasil_dir = config.DATA_DIR / "hasil"
     hasil_dir.mkdir(exist_ok=True)
     nama = f"{time.strftime('%Y%m%d_%H%M')}_{cerita['tema']}.mp4"
@@ -409,29 +514,16 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
                               seed=int(time.time()))
         except Exception as e:
             print("Musik gagal:", e, flush=True)
-    ff = animasi.mulai_ffmpeg(suara_full, lagu, out)
-    perender = animasi.Perender(cerita["tema"])
-    cadangan = next(iter(latar.values()))
-    awal_cerita = 1 if cerita["adegan"] and cerita["adegan"][0].get("teaser") else 0
-    try:
-        for i, (a, d) in enumerate(zip(cerita["adegan"], data)):
-            n = d["n_frame"]
-            mulut = animasi.level_mulut(d["mp3"], n)
-            sebelum = cerita["adegan"][i - 1].get("latar") if i > 0 else None
-            sesudah = cerita["adegan"][i + 1].get("latar") if i + 1 < len(cerita["adegan"]) else None
-            perender.adegan(a, latar.get(a.get("latar"), cadangan), n, mulut, d["kata"], ff.stdin.write, i,
-                            judul=cerita["judul"] if i == awal_cerita else None,
-                            outro=(i == len(cerita["adegan"]) - 1),
-                            fade_in=(i > 0 and (a.get("latar") != sebelum or i == awal_cerita)),
-                            fade_out=(sesudah is not None and (a.get("latar") != sesudah or a.get("teaser"))))
-            if (i + 1) % 5 == 0:
-                lapor(f"🎬 Adegan {i + 1}/{len(cerita['adegan'])} selesai")
-    finally:
-        ff.stdin.close()
-        ff.wait()
-    if ff.returncode != 0:
-        raise RuntimeError("ffmpeg gagal merakit video")
+    t_anim = time.time()
+    _render_video(cerita, data, latar, kerja, suara_full, lagu, out, lapor)
+    _waktu["animasi"] = time.time() - t_anim
 
+    def _mnt(d):
+        m, d = divmod(int(d), 60)
+        return f"{m}m{d:02d}d" if m else f"{d}d"
+    lapor("⏱️ Lama tiap tahap: " + " · ".join(f"{n} {_mnt(_waktu[k])}" for k, n in
+          (("naskah", "📝 naskah"), ("suara", "🎙️ suara"), ("latar", "🖼️ latar"), ("animasi", "🎬 animasi"))
+          if k in _waktu) + f" · total {_mnt(time.time() - t_mulai)}")
     (hasil_dir / (nama + ".json")).write_text(json.dumps(cerita, ensure_ascii=False, indent=1))
     story.simpan_judul(cerita["judul"])
     shutil.rmtree(kerja, ignore_errors=True)

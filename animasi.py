@@ -247,12 +247,24 @@ def bayangan(lebar):
     return _bayang_cache[lebar]
 
 
+_LUT = {}
+
+
+def _lut_tint(tint):
+    """Tabel warna untuk mewarnai tokoh dengan cahaya tempat (R, G, B dikali, alpha tetap)."""
+    if tint not in _LUT:
+        lut = []
+        for t in tint[:3]:
+            lut += [min(255, int(v * t)) for v in range(256)]
+        _LUT[tint] = lut + list(range(256))
+    return _LUT[tint]
+
+
 def tempel_tokoh(frame, im, ax, ay, x, y, putar=0.0, skala=1.0, alpha=1.0, tint=None):
     """Tempel gambar tokoh supaya telapak kakinya di (x, y) layar. tint = warna cahaya tempat."""
     if tint:
-        arr = np.asarray(im).astype(np.float32)
-        arr[..., :3] *= np.array(tint, dtype=np.float32)
-        im = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
+        lut = _lut_tint(tuple(round(float(t), 3) for t in tint))
+        im = im.point(lut)
     if skala != 1.0:
         im = im.resize((max(1, int(im.width * skala)), max(1, int(im.height * skala))), Image.LANCZOS)
         ax, ay = ax * skala, ay * skala
@@ -1647,13 +1659,13 @@ class Perender:
             if gelap > 0:
                 frame.alpha_composite(Image.new("RGBA", (LW, LH), (0, 0, 0, int(255 * min(1, gelap)))))
 
-            tulis(frame.convert("RGB").tobytes())
+            tulis((frame if frame.mode == "RGBA" else frame.convert("RGBA")).tobytes())
             self.f_global += 1
 
 
 def mulai_ffmpeg(audio, musik, out):
     cmd = ["ffmpeg", "-y", "-v", "error",
-           "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{LW}x{LH}", "-r", str(FPS), "-i", "-",
+           "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{LW}x{LH}", "-r", str(FPS), "-i", "-",
            "-i", str(audio)]
     if musik:
         # musik otomatis mengecil saat ada suara (ducking), lalu naik lagi saat hening
@@ -1670,3 +1682,49 @@ def mulai_ffmpeg(audio, musik, out):
     cmd += ["-aspect", "9:16", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-shortest", str(out)]
     return subprocess.Popen(cmd, stdin=subprocess.PIPE)
+
+
+# ================================================================ RENDER PARALEL
+def jumlah_cpu():
+    """Jumlah CPU yang benar-benar boleh dipakai container (Railway membatasi lewat cgroup)."""
+    try:
+        kuota, periode = open("/sys/fs/cgroup/cpu.max").read().split()[:2]
+        if kuota != "max":
+            return max(1, int(int(kuota) / int(periode)))
+    except Exception:
+        pass
+    try:
+        return max(1, len(_os.sched_getaffinity(0)))
+    except Exception:
+        return _os.cpu_count() or 1
+
+
+_VF = "scale=1080:1920:flags=lanczos,unsharp=5:5:0.8:3:3:0.0,setsar=1"
+
+
+def mulai_segmen(out):
+    """ffmpeg untuk 1 potongan video (tanpa suara). Potongan-potongan nanti digabung tanpa encode ulang."""
+    cmd = ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{LW}x{LH}",
+           "-r", str(FPS), "-i", "-", "-vf", _VF, "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
+           "-pix_fmt", "yuv420p", "-threads", "2", str(out)]
+    return subprocess.Popen(cmd, stdin=subprocess.PIPE)
+
+
+def gabung_segmen(segmen, audio, musik, out):
+    """Gabung potongan video + suara (+ musik dengan ducking) jadi video akhir."""
+    daftar = out.with_suffix(".segmen.txt")
+    daftar.write_text("".join(f"file '{p.resolve()}'\n" for p in segmen))
+    cmd = ["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(daftar), "-i", str(audio)]
+    if musik:
+        cmd += ["-stream_loop", "-1", "-i", str(musik), "-filter_complex",
+                "[1:a]asplit=2[s1][s2];[2:a]volume=0.30[m0];"
+                "[m0][s1]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=450[md];"
+                "[s2][md]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+                "alimiter=limit=0.89:attack=5:release=60:level=false[a]",
+                "-map", "0:v", "-map", "[a]"]
+    else:
+        cmd += ["-af", "alimiter=limit=0.89:attack=5:release=60:level=false", "-map", "0:v", "-map", "1:a"]
+    cmd += ["-c:v", "copy", "-aspect", "9:16", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
+            "-shortest", str(out)]
+    subprocess.run(cmd, check=True, timeout=1800)
+    daftar.unlink(missing_ok=True)
