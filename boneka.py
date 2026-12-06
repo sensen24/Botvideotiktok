@@ -140,7 +140,7 @@ def _mata_normal(p, x, y, lx, gaya, sisi):
         wp = getattr(p, "w", None) or {}
         iris = wp.get("iris", "#3E2418") if gaya == "realis" else "#4E1212"
         kulit_gelap = "#9C6B52"
-        rx, ry = 18, getattr(p, "bukaan", None) or wp.get("bukaan", 4.6)   # 4.6 = sipit, 7 = besar
+        rx, ry = 21, getattr(p, "bukaan", None) or wp.get("bukaan", 9.0)   # mata lebar & terbuka
         cx, cy = x + lx * 0.6 - sisi * 1.5, y + 4
         # bagian putih + iris digambar di lapisan sendiri lalu dipotong bentuk mata (iris tertutup kelopak)
         k = p.k
@@ -150,14 +150,15 @@ def _mata_normal(p, x, y, lx, gaya, sisi):
         dl = ImageDraw.Draw(lap)
         ox, oy = X0 / k, Y0 / k
         dl.ellipse([0, 0, W_ - 1, H_ - 1], fill="#EFE7DD")
-        ir = 6.8
+        ir = 9.6
         dl.ellipse([(cx - ir - ox) * k, (cy - ir - oy) * k, (cx + ir - ox) * k, (cy + ir - oy) * k], fill=iris)
         if gaya == "realis_merah":
             dl.ellipse([(cx - ir - ox) * k, (cy - ir - oy) * k, (cx + ir - ox) * k, (cy + ir - oy) * k],
                        outline="#B71C1C", width=max(1, int(1.4 * k)))
-        pr = 3.0
+        pr = 3.6
         dl.ellipse([(cx - pr - ox) * k, (cy - pr - oy) * k, (cx + pr - ox) * k, (cy + pr - oy) * k], fill="#0B0706")
-        dl.ellipse([(cx + 1.5 - ox) * k, (cy - 2.6 - oy) * k, (cx + 3.3 - ox) * k, (cy - 0.8 - oy) * k], fill="#FFFFFF")
+        dl.ellipse([(cx + 1.2 - ox) * k, (cy - 3.4 - oy) * k, (cx + 4.0 - ox) * k, (cy - 0.6 - oy) * k], fill="#FFFFFF")
+        dl.ellipse([(cx - 3.6 - ox) * k, (cy + 2.0 - oy) * k, (cx - 2.2 - ox) * k, (cy + 3.4 - oy) * k], fill="#FFFFFF")   # kilau kedua
         topeng = Image.new("L", (W_, H_), 0)
         # bentuk almond sipit: sudut luar sedikit naik
         td = ImageDraw.Draw(topeng)
@@ -168,12 +169,12 @@ def _mata_normal(p, x, y, lx, gaya, sisi):
                 break
             t_ = i / 24
             ux = -rx + 2 * rx * t_
-            atas = -ry * (1 - (2 * t_ - 1) ** 2) ** 0.7 - sisi * (t_ - 0.5) * 1.6
+            atas = -ry * (1 - (2 * t_ - 1) ** 2) ** 0.55 - sisi * (t_ - 0.5) * 0.8   # kelopak atas membulat
             pts.append((ux, atas))
         for i in range(24, -1, -1):
             t_ = i / 24
             ux = -rx + 2 * rx * t_
-            bawah = ry * 0.8 * (1 - (2 * t_ - 1) ** 2) ** 0.9
+            bawah = ry * 0.95 * (1 - (2 * t_ - 1) ** 2) ** 0.7
             pts.append((ux, bawah))
         td.polygon([((x + px - ox) * k, (y + 4 + py - oy) * k) for px, py in pts], fill=255)
         lap.putalpha(Image.fromarray(np.minimum(np.asarray(lap.getchannel("A")), np.asarray(topeng))))
@@ -262,10 +263,10 @@ def _mata(p, ekspresi, kedip, kacamata, lirik=0, w=None):
         return
     if realis and not (kedip == 2 or (kedip and ekspresi != "kaget")) and ekspresi != "pusing":
         dasar = w.get("bukaan", 4.6)
-        kali = {"kaget": 1.9, "takut": 1.55, "senang": 0.6, "sedih": 0.85, "marah": 0.8}.get(ekspresi, 1.0)
+        kali = {"kaget": 1.35, "takut": 1.2, "senang": 0.78, "sedih": 0.9, "marah": 0.85}.get(ekspresi, 1.0)
         if kedip == 1:
             kali = 0.45
-        p.bukaan = max(1.6, min(10.5, dasar * kali))
+        p.bukaan = max(1.6, min(17.0, dasar * kali))
         for x, sisi in ((kiri, -1), (kanan, 1)):
             _mata_normal(p, x, y, lx, w["mata"], sisi)
         p.bukaan = None
@@ -447,7 +448,17 @@ def _hidung_ciri(p, w, kulit, ekspresi):
         _elips_tembus(p.img, p.k, 230, 286, 280, 316, (255, 230, 210, 50), blur=8 * p.k)
         p.busur(150, 300, 196, 360, 120, 200, _gelap(kulit, 0.72), 2.5)  # lipatan senyum
         p.busur(204, 300, 250, 360, -20, 60, _gelap(kulit, 0.72), 2.5)
-    if h == "realis":  # hidung lebar bercuping
+    if h == "nusantara":  # hidung khas Indonesia: pangkal rendah, ujung membulat, cuping sedang
+        g2 = _gelap(kulit, 0.68)
+        _elips_tembus(p.img, p.k, 186, 280, 198, 316, (90, 50, 35, 55), blur=3 * p.k)   # bayangan batang hidung
+        _elips_tembus(p.img, p.k, 186, 304, 214, 326, (90, 50, 35, 45), blur=3 * p.k)   # ujung hidung
+        p.busur(178, 306, 196, 328, 110, 250, g2, 2.6)       # cuping kiri
+        p.busur(204, 306, 222, 328, -70, 70, g2, 2.6)        # cuping kanan
+        p.busur(190, 318, 210, 330, 20, 160, g2, 2)          # bawah ujung hidung
+        p.elips(192, 324, 3.6, 2.2, "#3A2018", tebal=0)       # lubang hidung
+        p.elips(208, 324, 3.6, 2.2, "#3A2018", tebal=0)
+        _elips_tembus(p.img, p.k, 197, 306, 207, 314, (255, 225, 200, 110), blur=2 * p.k)   # kilau ujung
+    elif h == "realis":  # hidung lebar bercuping
         g2 = _gelap(kulit, 0.7)
         p.garis([(194, 286), (192, 304)], _gelap(kulit, 0.82), 2.5)
         p.elips(200, 316, 13, 10, _gelap(kulit, 0.95), garis=None, tebal=0)
