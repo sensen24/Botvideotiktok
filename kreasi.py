@@ -67,7 +67,7 @@ def muat():
         for i, k in enumerate(d["karakter"]):
             k = dict(k)
             k["buatan"] = True
-            k["gemini"] = tuple(k.get("gemini") or ("Puck", "bicara santai"))
+            k["gemini"] = tuple(k.get("gemini") or ("Schedar", "bicara santai"))
             k["suara"] = tuple(k.get("suara") or ("id-ID-ArdiNeural", "+0Hz", "+0%"))
             karakter.jadikan_realis(k, i + 3)
             karakter.KARAKTER.append(k)

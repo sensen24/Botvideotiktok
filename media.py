@@ -51,10 +51,16 @@ async def _tts(teks, path, suara, pitch, rate):
     return kata
 
 
+# Suara cadangan (edge-tts) yang bisa membaca bahasa Indonesia dengan logat Nusantara.
+SUARA_EDGE_WANITA = {"id-ID-GadisNeural", "jv-ID-SitiNeural", "su-ID-TutiNeural", "ms-MY-YasminNeural"}
+
+
 def buat_suara(teks, path, suara=None, pitch="+0Hz", rate="+0%"):
     """Simpan mp3, kembalikan daftar waktu kata [(mulai, lama, kata)] (bisa kosong)."""
     suara = suara or config.SUARA
     for coba in range(3):
+        if coba == 2 and not suara.startswith("id-ID"):   # suara daerah/Malaysia gagal -> suara Indonesia
+            suara = "id-ID-GadisNeural" if suara in SUARA_EDGE_WANITA else "id-ID-ArdiNeural"
         try:
             hasil = asyncio.run(_tts(teks, path, suara, pitch, _tambah_rate(rate)))
             tmp = path.with_name(path.stem + "_n.mp3")
@@ -228,6 +234,82 @@ def suara_gemini(teks, path, voice, watak, gaya):
     raise RuntimeError("Suara Gemini tidak sesuai teks")
 
 
+# ---------------- EMOSI & EFEK SUARA KHAS TOKOH ----------------
+EMOSI = [   # (kata kunci di gaya/ekspresi, arahan untuk Gemini, (pitch Hz, rate %) untuk suara cadangan)
+    (("teriak", "panik", "jerit", "histeris", "kaget"), "berteriak panik dengan napas terengah", (18, 10)),
+    (("bisik", "lirih", "pelan"), "berbisik pelan dan tegang", (-6, -10)),
+    (("takut", "gemetar", "merinding", "ngeri"), "dengan suara gemetar ketakutan", (6, -4)),
+    (("ketawa", "ngakak", "senang", "girang", "bangga", "joget"), "sambil tertawa riang", (10, 6)),
+    (("marah", "ngomel", "kesal", "bentak", "galak"), "dengan nada marah dan ketus", (-4, 8)),
+    (("sedih", "nangis", "menangis", "pasrah", "memelas"), "dengan suara sedih hampir menangis", (-10, -12)),
+    (("bingung", "pusing", "heran"), "dengan nada bingung dan heran", (0, -3)),
+    (("seram", "menyeramkan", "mengerikan", "menyeringai"), "dengan suara dingin menyeramkan", (-8, -10)),
+]
+
+
+def _emosi(gaya="", ekspresi=""):
+    t = f"{gaya} {ekspresi}".lower()
+    for kata, arahan, prosodi in EMOSI:
+        if any(k in t for k in kata):
+            return arahan, prosodi
+    return None, (0, 0)
+
+
+def arahan_bicara(gaya="", ekspresi=""):
+    """Kalimat arahan cara bicara untuk Gemini, gabungan gaya naskah + ekspresi wajah tokoh."""
+    arahan, _ = _emosi(gaya, ekspresi)
+    g = str(gaya or "").strip()
+    if arahan and g and g.lower() not in arahan:
+        return f"{g}, {arahan}"
+    return arahan or g or "ekspresif dan natural"
+
+
+def _geser_nada(f):   # ubah tinggi suara tanpa mengubah durasi
+    return f"asetrate=44100*{f},aresample=44100,atempo={1 / f:.4f}"
+
+
+EFEK_SUARA = {   # efek khas tiap tokoh (dipakai untuk Gemini maupun suara cadangan)
+    "anak": _geser_nada(1.10),
+    "tuyul": _geser_nada(1.28) + ",chorus=0.6:0.9:25:0.4:0.25:2",
+    "kunti": "highpass=f=180,aecho=0.8:0.75:70|140:0.35|0.22,lowpass=f=7000",
+    "pocong": "vibrato=f=6:d=0.35,aecho=0.8:0.6:50:0.2",
+    "nenek": _geser_nada(0.95) + ",vibrato=f=5:d=0.18,lowpass=f=5200",
+    "kuyang": "aecho=0.8:0.7:90|180:0.35|0.2,flanger=delay=3:depth=2",
+    "genderuwo": _geser_nada(0.74) + ",lowpass=f=3200,aecho=0.8:0.6:35:0.3",
+    "wewe": _geser_nada(0.9) + ",vibrato=f=4.5:d=0.2,aecho=0.8:0.7:80:0.3",
+    "api": _geser_nada(0.85) + ",acrusher=bits=10:mix=0.22,aecho=0.8:0.6:40:0.25",
+    "babi": _geser_nada(0.9) + ",chorus=0.5:0.9:40:0.4:0.3:1.5",
+    "leak": _geser_nada(0.84) + ",aecho=0.8:0.8:200:0.35",
+    "vampir": _geser_nada(0.82) + ",lowpass=f=3600,vibrato=f=4:d=0.12",
+}
+
+
+def terapkan_efek(path, k, gaya="", ekspresi=""):
+    """Tambahkan efek khas tokoh + nuansa emosi (gemetar, bisik, teriak) ke file suara."""
+    saring = []
+    if k.get("suara_kunci"):     # suara asli tokoh ini dikunci: tidak diubah sama sekali
+        return
+    if k.get("efek_suara") in EFEK_SUARA:
+        saring.append(EFEK_SUARA[k["efek_suara"]])
+    t = f"{gaya} {ekspresi}".lower()
+    if any(x in t for x in ("takut", "gemetar", "merinding")) and k.get("efek_suara") not in ("pocong", "nenek"):
+        saring.append("vibrato=f=7:d=0.12")                       # suara bergetar ketakutan
+    if any(x in t for x in ("bisik", "lirih")):
+        saring.append("highpass=f=260,volume=0.8")                 # bisikan lebih tipis
+    elif any(x in t for x in ("teriak", "panik", "jerit", "marah", "bentak")):
+        saring.append("volume=1.18,alimiter=limit=0.95")           # teriakan lebih keras
+    if not saring:
+        return
+    tmp = path.with_name(path.stem + "_fx.mp3")
+    try:
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(path), "-af", ",".join(saring),
+                        "-ar", "44100", "-b:a", "160k", str(tmp)], check=True, timeout=120)
+        tmp.replace(path)
+    except Exception as e:
+        print("Efek suara dilewati:", e, flush=True)
+        tmp.unlink(missing_ok=True)
+
+
 def _potong_di_jeda(pcm_bytes, n, sr=24000):
     """Potong audio jadi n bagian di n-1 jeda hening terpanjang. None kalau tidak meyakinkan."""
     import numpy as np
@@ -258,7 +340,7 @@ def _potong_di_jeda(pcm_bytes, n, sr=24000):
     return [a[titik[k]:titik[k + 1]].astype(np.int16).tobytes() for k in range(n)]
 
 
-def suara_tokoh_hemat(k, kalimat, paths, lapor=print):
+def suara_tokoh_hemat(k, kalimat, paths, lapor=print, arahan=None):
     """Buat suara SEMUA kalimat milik 1 tokoh dengan 1 permintaan Gemini (hemat kuota).
     Hasil: daftar True/False per kalimat (False = harus dibuat ulang satu-satu)."""
     global _gemini_tts_mati
@@ -268,10 +350,13 @@ def suara_tokoh_hemat(k, kalimat, paths, lapor=print):
     voice, watak = k["gemini"]
     for mulai in range(0, len(kalimat), 10):          # maks 10 kalimat per permintaan
         grup = kalimat[mulai:mulai + 10]
-        teks = "\n\n".join(f"{x.strip()}" for x in grup)
-        prompt = (f"Kamu adalah {watak}. Bacakan baris-baris berikut dalam bahasa Indonesia dengan "
-                  f"ekspresif dan natural. Diam selama 1,5 detik di antara setiap baris. Jangan membaca "
-                  f"apa pun selain baris-baris ini:\n\n{teks}")
+        arah = (arahan or [None] * len(kalimat))[mulai:mulai + 10]
+        teks = "\n\n".join(f"[{a or 'natural'}] {x.strip()}" for x, a in zip(grup, arah))
+        prompt = (f"Kamu adalah {watak}. Bacakan baris-baris berikut dalam bahasa Indonesia seperti aktor "
+                  f"pengisi suara film kartun: penuh emosi dan berbeda-beda di tiap baris. Setiap baris diawali "
+                  f"arahan cara bicara di dalam kurung siku: IKUTI emosinya tetapi JANGAN ucapkan arahan itu. "
+                  f"Diam selama 1,5 detik di antara setiap baris. Jangan membaca apa pun selain baris-baris ini:"
+                  f"\n\n{teks}")
         try:
             pcm = _gemini_sekali(prompt, voice)
         except KuotaHabis:
@@ -296,13 +381,20 @@ def suara_tokoh_hemat(k, kalimat, paths, lapor=print):
     return hasil
 
 
-def suara_tokoh(k, teks, path, gaya="", lapor=print):
+mesin_terakhir = "edge"   # mesin suara yang dipakai suara_tokoh() terakhir kali ("gemini"/"edge")
+
+
+def suara_tokoh(k, teks, path, gaya="", lapor=print, ekspresi=""):
     """Pakai Gemini TTS (ekspresif). Kalau gagal/kuota habis -> edge-tts."""
     global _gemini_tts_mati
+    global mesin_terakhir
+    mesin_terakhir = "edge"
     if config.MESIN_SUARA == "gemini" and not _gemini_tts_mati and not habis("suara") and k.get("gemini"):
         try:
             voice, watak = k["gemini"]
-            return suara_gemini(teks, path, voice, watak, gaya)
+            hasil = suara_gemini(teks, path, voice, watak, arahan_bicara(gaya, ekspresi))
+            mesin_terakhir = "gemini"
+            return hasil
         except Exception as e:
             print("Gemini TTS gagal ->", e, flush=True)
             if isinstance(e, KuotaHabis) or "429" in str(e) or "quota" in str(e).lower():
@@ -310,6 +402,12 @@ def suara_tokoh(k, teks, path, gaya="", lapor=print):
                 catat_habis("suara")
                 lapor("⚠️ Kuota suara Gemini habis, sisa adegan pakai suara cadangan.")
     suara, pitch, rate = k["suara"]
+    _, (dp, dr) = _emosi(gaya, ekspresi)          # suara cadangan juga ikut emosi
+    try:
+        pitch = f"{int(pitch.rstrip('Hz')) + dp:+d}Hz"
+        rate = f"{int(rate.rstrip('%')) + dr:+d}%"
+    except Exception:
+        pass
     return buat_suara(teks, path, suara, pitch, rate)
 
 
