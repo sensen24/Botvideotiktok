@@ -3,7 +3,7 @@ Satu 'sprite' = gambar karakter dengan ekspresi, mulut, kedip, dan langkah terte
 import math
 from functools import lru_cache
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageColor, ImageDraw, ImageFilter
 
 import karakter
 
@@ -18,6 +18,58 @@ def _gelap(hexwarna, f=0.75):
     return "#%02x%02x%02x" % (int(r * f), int(g * f), int(b * f))
 
 
+def _garis_warna(isi, garis):
+    """Garis ala film kartun: bukan hitam rata, tapi versi gelap dari warna isinya."""
+    if garis != GARIS or isi is None:
+        return garis
+    try:
+        c = ImageColor.getrgb(isi) if isinstance(isi, str) else tuple(isi)
+    except Exception:
+        return garis
+    r, g, b = c[:3]
+    # makin gelap & sedikit lebih jenuh / kebiruan seperti tinta animasi
+    return (int(r * 0.38 + 8), int(g * 0.34 + 6), int(b * 0.36 + 14)) + ((c[3],) if len(c) > 3 else ())
+
+
+def _toon(img, f):
+    """Sentuhan akhir gaya film kartun pada satu bagian tubuh:
+    bayangan cel tegas di sisi kanan-bawah, cahaya tepi (rim light) di kiri-atas,
+    dan garis luar siluet yang lebih tebal dari garis dalam."""
+    if img.width < 4 or img.height < 4:
+        return img
+    arr = np.asarray(img).astype(np.float32)
+    a = arr[..., 3] / 255.0
+    d = max(2, int(round(10 * f)))
+    d2 = max(1, int(round(2.5 * f)))
+
+    def geser(m, dx, dy):
+        o = np.zeros_like(m)
+        h, w = m.shape
+        ys, yd = (slice(dy, h), slice(0, h - dy)) if dy >= 0 else (slice(0, h + dy), slice(-dy, h))
+        xs, xd = (slice(dx, w), slice(0, w - dx)) if dx >= 0 else (slice(0, w + dx), slice(-dx, w))
+        o[yd, xd] = m[ys, xs]
+        return o
+
+    bay = a * (1 - geser(a, d, int(d * 0.7)))                 # sisi yang jauh dari cahaya
+    bay = np.asarray(Image.fromarray((bay * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(max(0.6, f)))) / 255.0 * a
+    rim = a * (1 - geser(a, -d2, -d2))
+    rgb = arr[..., :3]
+    warna_bay = np.array([0.62, 0.58, 0.78], np.float32)       # bayangan sejuk keunguan
+    k = (bay * 0.55)[..., None]
+    rgb = rgb * (1 - k) + rgb * warna_bay * k
+    rgb = rgb + (255 - rgb) * (rim * 0.32)[..., None]
+    arr[..., :3] = rgb
+    hasil = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
+    # garis luar siluet
+    ukuran = 2 * max(1, int(round(1.3 * f))) + 1
+    tepi = img.getchannel("A").point(lambda v: 255 if v > 90 else 0).filter(ImageFilter.MaxFilter(ukuran))
+    tepi = tepi.filter(ImageFilter.GaussianBlur(0.6))
+    luar = Image.new("RGBA", img.size, (28, 20, 30, 0))
+    luar.putalpha(tepi)
+    luar.alpha_composite(hasil)
+    return luar
+
+
 class Pena:
     def __init__(self, d, k, img=None):
         self.d = d
@@ -28,14 +80,17 @@ class Pena:
         return [v * self.k for v in xy]
 
     def elips(self, cx, cy, rx, ry, isi, garis=GARIS, tebal=3):
+        garis = _garis_warna(isi, garis)
         self.d.ellipse(self._p(cx - rx, cy - ry, cx + rx, cy + ry), fill=isi,
                        outline=garis if tebal else None, width=max(1, int(tebal * self.k)))
 
     def kotak(self, x0, y0, x1, y1, isi, r=20, garis=GARIS, tebal=3):
+        garis = _garis_warna(isi, garis)
         self.d.rounded_rectangle(self._p(x0, y0, x1, y1), radius=r * self.k, fill=isi,
                                  outline=garis if tebal else None, width=max(1, int(tebal * self.k)))
 
     def poli(self, titik, isi, garis=GARIS, tebal=3):
+        garis = _garis_warna(isi, garis)
         pts = [(x * self.k, y * self.k) for x, y in titik]
         self.d.polygon(pts, fill=isi, outline=garis if tebal else None, width=max(1, int(tebal * self.k)))
 
@@ -959,7 +1014,7 @@ def _baju_robek(img, p, r, lebar, bawah):
         p.garis([(x, 592), (x - 4, 604), (x + 3, 612)], _gelap(celana, 0.6), 2)
 
 
-def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0):
+def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0, tanpa_kepala=False):
     k = karakter.cari(nama) or karakter.KARAKTER[0]
     r = k["rupa"]
     f = tinggi / H
@@ -1103,6 +1158,8 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0):
         if pocong:   # kain kafan menyatu dari kepala ke badan
             p.poli([(200 - 70, 360), (200 + 70, 360), (200 + 74, 408), (200 - 74, 408)], r["baju"], tebal=0)
 
+    if tanpa_kepala:   # lapisan badan saja (kepala digambar terpisah supaya bisa menoleh/mengangguk)
+        return _toon(img.resize((max(1, round(W * f)), int(tinggi)), Image.LANCZOS), f)
     # --- kepala (bentuk berbeda tiap tokoh)
     kr = 118
     bentuk = r.get("wajah", {}).get("bentuk", "bulat")
@@ -1294,7 +1351,7 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0):
         for x in (128, 272):
             _elips_tembus(img, p.k, x - 18, 308, x + 18, 328, warna_pipi, blur=3 * p.k)
 
-    return img.resize((max(1, round(W * f)), int(tinggi)), Image.LANCZOS)
+    return _toon(img.resize((max(1, round(W * f)), int(tinggi)), Image.LANCZOS), f)
 
 
 # ================================================================ BAGIAN TUBUH BERGERAK
@@ -1319,6 +1376,25 @@ def punya_lengan(nama):
 def badan(nama, ekspresi, buka, kedip, tinggi, lirik=0):
     """Kepala + badan (tanpa lengan & kaki)."""
     return _gambar(nama, ekspresi, buka, kedip, 1, int(tinggi), lirik)
+
+
+@lru_cache(maxsize=60)
+def _lapis_kepala(nama, ekspresi, buka, kedip, tinggi, lirik=0):
+    """Pisahkan kepala dari badan: (badan_saja, kepala_saja). Kepala = piksel yang berubah
+    setelah kepala digambar di atas badan, jadi tidak perlu menggambar ulang semua bagian."""
+    utuh = badan(nama, ekspresi, buka, kedip, tinggi, lirik)
+    polos = _badan_saja(nama, tinggi)
+    a = np.asarray(utuh).astype(np.int16)
+    b = np.asarray(polos).astype(np.int16)
+    beda = (np.abs(a - b).max(axis=2) > 6)
+    kepala = np.asarray(utuh).copy()
+    kepala[..., 3] = np.where(beda, kepala[..., 3], 0)
+    return polos, Image.fromarray(kepala, "RGBA")
+
+
+@lru_cache(maxsize=30)
+def _badan_saja(nama, tinggi):
+    return _gambar(nama, "normal", 0, 0, 1, int(tinggi), 0, tanpa_kepala=True)
 
 
 def _kanvas_bagian(ukuran_unit, f):
@@ -1353,7 +1429,7 @@ def _lengan_dasar(nama, sisi, tinggi):
         p.elips(c, c + 134, 19, 21, r["kulit"])
         p.elips(c - 13, c + 126, 7, 11, r["kulit"])
         _shade(img, kk, "elips", c - 19, c + 113, c + 19, c + 155, "bola", 0.8)
-        return img.resize((max(1, round(U * f)), max(1, round(U * f))), Image.LANCZOS)
+        return _toon(img.resize((max(1, round(U * f)), max(1, round(U * f))), Image.LANCZOS), f)
     if r.get("bulu"):   # lengan raksasa berbulu lebat + kuku panjang
         bw = r["baju"]
         p.kotak(c - 26, c - 14, c + 26, c + 130, bw, r=24)
@@ -1366,7 +1442,7 @@ def _lengan_dasar(nama, sisi, tinggi):
         p.elips(c, c + 140, 26, 24, r["kulit"])
         for dx in (-16, -5, 6, 17):   # kuku panjang kekuningan
             p.poli([(dx + c - 4, c + 156), (dx + c + 4, c + 156), (dx + c + 1, c + 180)], "#D8C9A0", tebal=1.5)
-        return img.resize((max(1, round(U * f)), max(1, round(U * f))), Image.LANCZOS)
+        return _toon(img.resize((max(1, round(U * f)), max(1, round(U * f))), Image.LANCZOS), f)
     tb = r.get("lengan_tebal", 1.0)          # lengan lebih tebal untuk tokoh berbadan besar
     lw, hr = 22 * tb, 21 * (1 + (tb - 1) * 0.6)
     # lengan bawah (kulit) lalu lengan baju yang sedikit melebar di ujung
@@ -1384,16 +1460,23 @@ def _lengan_dasar(nama, sisi, tinggi):
     else:
         p.garis([(c - lw * 1.05, c + 70), (c + lw * 1.05, c + 70)], _gelap(baju, 0.65), 3)
     # tangan: telapak + ibu jari
-    p.elips(c - hr * 0.62, c + 128, hr * 0.42, hr * 0.62, r["kulit"])
-    p.elips(c, c + 136, hr, hr * 1.1, r["kulit"])
-    _shade(img, kk, "elips", c - hr, c + 136 - hr * 1.1, c + hr, c + 136 + hr * 1.1, "bola", 0.8)
+    # tangan kartun: telapak, tiga jari rapat & ibu jari (gaya film animasi)
+    kl = r["kulit"]
+    for i, dx in enumerate((-0.55, 0.0, 0.55)):
+        p.kotak(c + dx * hr - hr * 0.3, c + 132, c + dx * hr + hr * 0.3, c + 138 + hr * (1.25 - abs(dx) * 0.35),
+                kl, r=hr * 0.3, tebal=2.5)
+    p.elips(c, c + 132, hr * 0.98, hr * 0.85, kl, tebal=2.5)
+    p.kotak(c - hr * 1.15, c + 118, c - hr * 0.55, c + 146, kl, r=hr * 0.3, tebal=2.5)     # ibu jari
+    for dx in (-0.27, 0.27):   # garis pemisah jari
+        p.garis([(c + dx * hr, c + 140), (c + dx * hr, c + 132 + hr * 1.05)], _gelap(kl, 0.6), 2)
+    _shade(img, kk, "elips", c - hr, c + 132 - hr * 0.85, c + hr, c + 138 + hr * 1.25, "bola", 0.6)
     if r.get("helai") and r.get("gaun"):   # kuntilanak / wewe: kuku panjang hitam
         for dx in (-12, -4, 4, 12):
             p.poli([(c + dx - 3, c + 150), (c + dx + 3, c + 150), (c + dx + dx * 0.3, c + 182)], "#1E1A1C", tebal=1)
     if r.get("jam_tangan") and sisi == 1:     # jam tangan hitam di pergelangan
         p.kotak(c - lw - 1, c + 108, c + lw + 1, c + 122, "#151515", r=4, tebal=2)
         p.kotak(c - 7, c + 106, c + 7, c + 124, "#2A2A2A", r=3, garis="#555555", tebal=1.5)
-    return img.resize((max(1, round(U * f)), max(1, round(U * f))), Image.LANCZOS)
+    return _toon(img.resize((max(1, round(U * f)), max(1, round(U * f))), Image.LANCZOS), f)
 
 
 @lru_cache(maxsize=40)
@@ -1413,12 +1496,12 @@ def _kaki_dasar(nama, sisi, tinggi):
             for sx in (-1, 1):
                 p.poli([(c + sx * 20, c + i * 11), (c + sx * 34, c + 8 + i * 11), (c + sx * 18, c + 12 + i * 11)], bw, tebal=0)
         p.elips(c + sisi * 8, c + 124, 34, 15, r["kulit"], tebal=2.5)
-        return img.resize((max(1, round(U * f)), max(1, round(U * f))), Image.LANCZOS)
+        return _toon(img.resize((max(1, round(U * f)), max(1, round(U * f))), Image.LANCZOS), f)
     if r.get("telanjang"):   # kaki kurus telanjang
         p.kotak(c - 12, c - 6, c + 12, c + 116, r["kulit"], r=12, tebal=2.5)
         _shade(img, kk, "kotak", c - 12, c - 6, c + 12, c + 116, "silinder")
         p.elips(c + sisi * 8, c + 120, 22, 12, r["kulit"], tebal=2.5)
-        return img.resize((max(1, round(U * f)), max(1, round(U * f))), Image.LANCZOS)
+        return _toon(img.resize((max(1, round(U * f)), max(1, round(U * f))), Image.LANCZOS), f)
     if r.get("sandal_jepit"):  # kaki telanjang di atas sandal jepit tipis
         p.kotak(c - 18 + sisi * 6, c + 124, c + 22 + sisi * 12, c + 134, r["sepatu"], r=5, tebal=2)
         p.kotak(c - 14 + sisi * 6, c + 106, c + 18 + sisi * 12, c + 126, r["kulit"], r=10, tebal=2.5)
@@ -1428,7 +1511,7 @@ def _kaki_dasar(nama, sisi, tinggi):
         p.kotak(c - 16 + sisi * 6, c + 104, c + 20 + sisi * 12, c + 132, r["sepatu"], r=13, tebal=3)
         p.garis([(c - 12 + sisi * 6, c + 126), (c + 16 + sisi * 12, c + 126)], "#F2F2F2", 3)  # sol
     _shade(img, kk, "kotak", c - 16 + sisi * 6, c + 104, c + 20 + sisi * 12, c + 132, "bola", 0.7)
-    return img.resize((max(1, round(U * f)), max(1, round(U * f))), Image.LANCZOS)
+    return _toon(img.resize((max(1, round(U * f)), max(1, round(U * f))), Image.LANCZOS), f)
 
 
 @lru_cache(maxsize=400)
@@ -1450,7 +1533,18 @@ def tokoh(nama, ekspresi="normal", buka=0, kedip=0, tinggi=H, pose=None, lirik=0
     f = tinggi / H
     _, r, lebar = _info(nama)
     pad = int(260 * f)                      # ruang tambahan kiri/kanan/atas untuk lengan terangkat
-    b = badan(nama, ekspresi, buka, int(kedip), tinggi, lirik)
+    miring = int(round(max(-9, min(9, pose.get("kepala", 0)))))   # kepala menoleh/miring (derajat)
+    angguk = int(round(max(-8, min(8, pose.get("angguk", 0)))))    # kepala mengangguk (unit, + = turun)
+    gerak_kepala = ("kepala" in pose or "angguk" in pose) and not (_info(nama)[1].get("pocong") or _info(nama)[1].get("kepala_terbang")
+                                               or _info(nama)[1].get("bola_api"))
+    if gerak_kepala:
+        b, kepala = _lapis_kepala(nama, ekspresi, buka, int(kedip), tinggi, lirik)
+        b = b.copy()
+        if miring:
+            kepala = kepala.rotate(-miring, resample=Image.BICUBIC, center=(200 * f, 392 * f))
+        b.alpha_composite(kepala, (0, int(angguk * f)))
+    else:
+        b = badan(nama, ekspresi, buka, int(kedip), tinggi, lirik)
     img = Image.new("RGBA", (b.width + 2 * pad, b.height + pad), (0, 0, 0, 0))
 
     def tempel(sp, ux, uy):           # tempel sprite yang titik putarnya di tengah ke titik (unit)

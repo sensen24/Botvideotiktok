@@ -38,7 +38,18 @@ def _mulus(x):
     return x * x * (3 - 2 * x)
 
 
-def gerak_tokoh(tk, rupa, aksi, t, p, bicara_ini, g, idx, varian=0, buka=0):
+POSE_EKSPRESI = {   # lengan kiri, lengan kanan, kepala miring, angguk, dy badan
+    "normal": (7, 7, 0, 0, 0.0),
+    "senang": (22, 22, 4, -2, -0.004),
+    "takut":  (36, 36, -3, 4, 0.006),
+    "kaget":  (62, 62, 0, -5, -0.01),
+    "marah":  (46, 46, 0, 3, 0.0),
+    "sedih":  (2, 2, -5, 6, 0.008),
+    "pusing": (18, 18, 0, 2, 0.0),
+}
+
+
+def gerak_tokoh(tk, rupa, aksi, t, p, bicara_ini, g, idx, varian=0, buka=0, posisi_lawan=None):
     """Hitung pose & posisi tokoh di waktu t (detik) / p (0..1 progres adegan).
     Hasil dict: pose, x (0..1 lebar layar), dy (piksel relatif tinggi tokoh, negatif = naik),
     putar (derajat), skala, alpha, ekspresi (opsional ganti)."""
@@ -49,27 +60,37 @@ def gerak_tokoh(tk, rupa, aksi, t, p, bicara_ini, g, idx, varian=0, buka=0):
          "bayangan": True}
     fase = idx * 1.7
 
+    ek = tk.get("ekspresi", "normal")
+
+    # Pose tahan (hold) per ekspresi, seperti animasi film kartun: tokoh diam tenang,
+    # bergerak hanya saat masuk ke pose ekspresinya lalu menahan pose itu.
+    # (lengan kiri, lengan kanan, kepala miring, angguk, dy badan)
+    target = POSE_EKSPRESI.get(ek, POSE_EKSPRESI["normal"])
+
     def idle():
-        ayun = math.sin(t * 2.2 + fase) * 5
-        h["pose"] = {"lk": 9 + ayun, "lr": 9 - ayun,
-                     "kk": math.sin(t * 0.9 + fase) * 3, "kr": -math.sin(t * 0.9 + fase) * 3}
-        h["x"] += math.sin(t * 1.1 + fase) * 0.006          # bergoyang pelan ke kiri-kanan
-        h["dy"] = math.sin(g / 8 + fase) * 0.006            # napas
-        if bicara_ini:  # gerak tangan & badan saat bicara, gayanya berganti tiap adegan
-            v = (varian + idx) % 4
-            w1 = max(0.0, math.sin(t * 3.4 + fase))
-            w2 = max(0.0, math.sin(t * 2.6 + fase + 2))
-            if v == 0:
-                h["pose"].update(lr=20 + 45 * w1, lk=12 + 15 * w2)
-            elif v == 1:
-                h["pose"].update(lr=35 + 35 * w1, lk=35 + 35 * w2)
-            elif v == 2:
-                h["pose"].update(lr=80 + 15 * math.sin(t * 4), lk=12 + 20 * w2)  # menunjuk sambil bicara
-            else:
-                h["pose"].update(lk=25 + 45 * w1, lr=10 + 15 * w2)
-            h["dy"] -= 0.010 * buka                          # badan sedikit memantul mengikuti suara
-        else:  # pendengar: sesekali mengangguk
-            h["dy"] += 0.006 * max(0.0, math.sin(t * 1.7 + fase * 3)) ** 8
+        lk, lr, km, ag, ddy = target
+        if ek != "normal":            # masuk ke pose dengan sedikit "lewat" lalu kembali (ease-out-back)
+            u = min(1.0, t / 0.45)
+            c = 1.70158
+            e = 1 + (c + 1) * (u - 1) ** 3 + c * (u - 1) ** 2
+            n = POSE_EKSPRESI["normal"]
+            lk, lr, km, ag, ddy = (n[i] + (v - n[i]) * e for i, v in enumerate((lk, lr, km, ag, ddy)))
+        h["pose"] = {"lk": lk, "lr": lr, "kk": 0, "kr": 0, "kepala": km, "angguk": ag}
+        h["dy"] = ddy + math.sin(t * 1.9 + fase) * 0.0035        # napas sangat halus
+        # gerak yang memang bagian dari ekspresi
+        if ek == "takut":                                        # gemetar kecil
+            h["x"] += math.sin(t * 38 + fase) * 0.0012
+            h["pose"]["kepala"] += math.sin(t * 33 + fase) * 0.8
+        elif ek == "pusing":                                     # kepala oleng pelan
+            h["pose"]["kepala"] += math.sin(t * 2.2 + fase) * 6
+        elif ek == "marah":                                      # napas berat
+            h["dy"] += math.sin(t * 3.2 + fase) * 0.004
+        elif ek == "senang" and t < 0.6:                         # satu lonjakan kecil saat senang
+            h["dy"] -= math.sin(t / 0.6 * math.pi) * 0.025
+        if bicara_ini:                                           # bicara: kepala ikut irama suara, kecil saja
+            h["pose"]["angguk"] += buka * 1.2
+        elif posisi_lawan is not None:                           # pendengar: kepala sedikit ke arah yang bicara
+            h["pose"]["kepala"] += 2.5 if posisi_lawan > h["x"] else -2.5
 
     def langkah(kec, ayun_kaki, ayun_tangan, pantul):
         w = t * kec * 2 * math.pi
@@ -77,6 +98,8 @@ def gerak_tokoh(tk, rupa, aksi, t, p, bicara_ini, g, idx, varian=0, buka=0):
         h["pose"] = {"kk": ayun_kaki * sn, "kr": -ayun_kaki * sn,
                      "lk": 12 + ayun_tangan * max(0.0, sn), "lr": 12 + ayun_tangan * max(0.0, -sn)}
         h["dy"] = -abs(math.sin(w)) * pantul
+        h["pose"]["kepala"] = sn * 1.5
+        h["pose"]["angguk"] = abs(sn) * 1
 
     def pindah(a, b, mulai, selesai, gaya_langkah):
         u = (p - mulai) / max(1e-6, selesai - mulai)
@@ -165,12 +188,13 @@ def gerak_tokoh(tk, rupa, aksi, t, p, bicara_ini, g, idx, varian=0, buka=0):
             b = pos if ke is None else ke
             h["x"] = a + (b - a) * _mulus(p / 0.8)
     elif aksi == "gemetar":
-        h["pose"] = {"lk": 125 + random.uniform(-6, 6), "lr": 125 + random.uniform(-6, 6),
-                     "kk": random.uniform(-4, 4), "kr": random.uniform(-4, 4)}
-        h["x"] = pos + random.uniform(-0.004, 0.004)
+        h["pose"] = {"lk": 120 + math.sin(t * 40) * 3, "lr": 120 + math.sin(t * 43 + 1) * 3,
+                     "kk": 0, "kr": 0, "kepala": math.sin(t * 36) * 1.2, "angguk": 3}
+        h["x"] = pos + math.sin(t * 47) * 0.0018
     elif aksi == "lambai":
         idle()
         h["pose"]["lr"] = 145 + math.sin(t * 9) * 22
+        h["pose"]["kepala"] = 4
     elif aksi == "tunjuk":
         idle()
         h["pose"]["lr" if pos <= 0.5 else "lk"] = 88
@@ -178,9 +202,9 @@ def gerak_tokoh(tk, rupa, aksi, t, p, bicara_ini, g, idx, varian=0, buka=0):
         if t < 0.55:
             u = math.sin(min(1.0, t / 0.55) * math.pi)
             h["dy"] = -0.08 * u
-            h["pose"] = {"lk": 155, "lr": 155, "kk": -12, "kr": 12}
+            h["pose"] = {"lk": 155, "lr": 155, "kk": -12, "kr": 12, "angguk": -7 * u, "kepala": 4 * u}
         else:
-            h["pose"] = {"lk": 120 + random.uniform(-5, 5), "lr": 120 + random.uniform(-5, 5)}
+            h["pose"] = {"lk": 120, "lr": 120, "kepala": 0, "angguk": -3}
         h["ekspresi"] = "kaget"
     elif aksi == "joget":
         w = t * 2.4 * 2 * math.pi
@@ -1380,7 +1404,8 @@ class Perender:
                 buka = mulut[f] if bicara_ini and f < len(mulut) else 0
                 fk = (g + t_i * 37) % 86
                 kedip = (1, 2, 2, 1)[fk] if fk < 4 else 0
-                gk = gerak_tokoh(tk, rupa, aksi, t, p, bicara_ini, g, t_i, varian=no, buka=buka)
+                gk = gerak_tokoh(tk, rupa, aksi, t, p, bicara_ini, g, t_i, varian=no, buka=buka,
+                                 posisi_lawan=None if bicara_ini else posisi_bicara)
                 if rupa.get("tangan_lurus") and aksi not in ("jatuh",):  # vampir China: tangan lurus
                     gk["pose"]["lk"] = 88 + math.sin(t * 3) * 3
                     gk["pose"]["lr"] = 88 - math.sin(t * 3) * 3
