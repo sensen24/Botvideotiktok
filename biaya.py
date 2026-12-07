@@ -255,7 +255,9 @@ def laporan():
         baris.append(f"   Neuron hari ini: {hari_ini.get('neuron', 0):,.0f} / {GRATIS_NEURON_HARIAN:,} gratis"
                      f" · kelebihan bulan ini: {_rp(bln.get('cf', 0))}".replace(",", "."))
     try:
-        baris.insert(0, laporan_musik())
+        import lagu
+        if lagu.siap():   # hanya tampil kalau proyek lagu anak sudah diisi kuncinya
+            baris.insert(0, laporan_musik())
     except Exception as e:
         print("Laporan musik gagal:", e, flush=True)
     if not baris:

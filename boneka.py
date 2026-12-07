@@ -1535,7 +1535,7 @@ def _lapis_kepala(nama, ekspresi, buka, kedip, tinggi, lirik=0):
     # tutup "lubang" di dalam kepala (piksel wajah yang kebetulan mirip leher/badan) supaya tidak
     # muncul garis samar saat kepala menoleh: isi tiap baris dari piksel beda paling kiri s/d paling kanan
     ada = beda.any(axis=1)
-    if ada.any():
+    if ada.any() and _info(nama)[1].get("wajah", {}).get("mata") == "imut":   # khusus tokoh lagu anak
         kol = np.arange(beda.shape[1])[None, :]
         kiri = np.where(ada, beda.argmax(axis=1), 0)[:, None]
         kanan = np.where(ada, beda.shape[1] - 1 - beda[:, ::-1].argmax(axis=1), -1)[:, None]

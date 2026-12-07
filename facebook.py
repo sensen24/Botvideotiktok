@@ -77,7 +77,7 @@ def upload(path_video, caption, judul=""):
         return ("⚠️ Facebook belum diatur. Isi <b>FB_PAGE_ID</b> dan <b>FB_PAGE_TOKEN</b> "
                 "di Railway › Variables.")
     w, h, dur = _ukuran(path_video)
-    if w > h or dur > 90:
+    if w > h:   # video lagu anak (horizontal) -> video biasa; video cerita (tegak) tetap Reels seperti dulu
         return upload_video(path_video, caption, judul)
     page, token = config.FB_PAGE_ID, config.FB_PAGE_TOKEN
     # 1) mulai sesi upload
