@@ -12,6 +12,17 @@ import karakter
 RIWAYAT = config.DATA_DIR / "riwayat_judul.json"
 
 GAYA_TEMA = {
+    "fakta": (
+        "video FAKTA UNIK dunia yang dibawakan lewat obrolan seru para tokoh kartun. Dodi (atau tokoh "
+        "yang kepo) bertanya, Sari (atau tokoh pintar) menjelaskan, tokoh lain bereaksi heboh, nggak "
+        "percaya, atau salah paham lucu. Faktanya HARUS AKURAT sesuai FAKTA yang diberikan: jangan menambah "
+        "angka atau klaim lain yang tidak ada. Buka dengan pertanyaan hook ('Kalian tahu nggak...?'), bongkar "
+        "faktanya sedikit demi sedikit biar penasaran, tambah 1-2 fakta pendukung dari bahan yang sama, dan "
+        "tutup dengan punchline lucu + pertanyaan ke penonton. Seru, santai, cocok untuk semua umur. "
+        "Biar MENARIK: 3 detik pertama wajib bikin kaget (hook), bandingkan angka dengan benda sehari-hari "
+        "(seukuran motor, segede bola, selama nunggu angkot), ada momen 'HAH?! SERIUS?!' di tengah, dan "
+        "tutup dengan ajakan 'Kirim ke temanmu yang belum tahu!' atau 'Kamu baru tahu juga? Komen!'"
+    ),
     "wonogiri": (
         "cerita HOROR berlatar WONOGIRI, Jawa Tengah, berdasarkan mitos dan tempat angker yang BENAR-BENAR "
         "dipercaya warga setempat. Tokoh dan kejadiannya fiksi, tapi nama tempat, mitos, pantangan, dan "
@@ -45,6 +56,69 @@ GAYA_TEMA = {
 }
 
 IDE = {
+    "fakta": [
+        "Gurita punya 3 jantung & darah biru | FAKTA: Gurita punya 3 jantung: 2 memompa darah ke insang, 1 ke seluruh tubuh. Jantung yang ke tubuh malah berhenti berdetak saat gurita berenang, makanya gurita lebih suka merayap. Darahnya biru karena mengandung tembaga, bukan besi. Sekitar dua pertiga sel sarafnya ada di lengan, jadi tiap lengan bisa 'berpikir' sendiri. KAIT: Ada hewan yang jantungnya tiga dan darahnya biru. Bukan alien! GAMBAR: a big glass aquarium with a friendly orange octopus inside",
+        "Ubur-ubur yang nggak bisa mati tua | FAKTA: Ubur-ubur Turritopsis dohrnii bisa mengubah dirinya kembali menjadi bentuk muda (polip) saat terluka atau tua, lalu tumbuh lagi dari awal. Karena itu ilmuwan menjulukinya 'ubur-ubur abadi'. Ia tetap bisa mati karena dimakan atau sakit. KAIT: Ada hewan yang kalau sudah tua, bisa balik jadi bayi lagi! GAMBAR: a deep blue ocean with tiny glowing jellyfish",
+        "Beruang air tahan di luar angkasa | FAKTA: Tardigrada atau 'beruang air' adalah hewan sangat kecil (kurang dari 1 mm) yang bisa bertahan di kondisi ekstrem: dibekukan, dikeringkan, bahkan pernah selamat setelah dibawa ke luar angkasa tanpa pelindung pada tahun 2007. KAIT: Hewan ini pernah dilempar ke luar angkasa tanpa baju astronot... dan selamat! GAMBAR: a giant microscope in a science lab with a magnified cute water bear on the screen",
+        'Pohon di Bumi lebih banyak dari bintang | FAKTA: Ilmuwan memperkirakan ada sekitar 3 triliun pohon di Bumi, sedangkan jumlah bintang di galaksi Bima Sakti diperkirakan sekitar 100 sampai 400 miliar. Jadi pohon di Bumi lebih banyak daripada bintang di galaksi kita. KAIT: Mana yang lebih banyak: bintang di galaksi kita atau pohon di Bumi? GAMBAR: a huge green forest under a starry night sky',
+        'Cleopatra lebih dekat ke zaman HP | FAKTA: Piramida Agung Giza dibangun sekitar 2560 SM, sedangkan Cleopatra hidup sekitar tahun 69-30 SM. Artinya Cleopatra hidup lebih dekat dengan zaman kita sekarang (zaman HP dan internet) daripada zaman pembangunan piramida. KAIT: Cleopatra itu lebih dekat ke zaman TikTok daripada ke zaman piramida. Serius! GAMBAR: the great pyramids of Egypt in the desert at sunset',
+        'Hiu lebih tua dari pohon | FAKTA: Hiu sudah ada di Bumi lebih dari 400 juta tahun lalu, sedangkan pohon pertama baru muncul sekitar 385 juta tahun lalu. Jadi hiu sudah berenang di laut sebelum ada satu pun pohon di daratan. KAIT: Hiu itu sudah ada sebelum pohon ada. Kok bisa? GAMBAR: an underwater ocean scene with sharks and coral',
+        'Hiu umurnya bisa ratusan tahun | FAKTA: Hiu Greenland adalah hewan bertulang belakang yang paling panjang umurnya. Penelitian memperkirakan umurnya bisa lebih dari 250 tahun, bahkan mungkin hampir 400 tahun. Ia tumbuh sangat lambat, kira-kira 1 cm per tahun. KAIT: Ada hiu yang mungkin lahir sebelum Indonesia merdeka... dan masih hidup sampai sekarang! GAMBAR: a dark icy arctic ocean with a big slow grey shark',
+        'Madu ribuan tahun masih bisa dimakan | FAKTA: Madu asli hampir tidak bisa basi karena kadar airnya sangat rendah dan bersifat asam, jadi kuman sulit hidup. Arkeolog pernah menemukan madu di makam Mesir kuno berusia ribuan tahun yang dilaporkan masih layak dimakan. KAIT: Makanan apa yang umurnya bisa ribuan tahun dan masih bisa dimakan? GAMBAR: an ancient Egyptian tomb room with clay honey jars',
+        'Kecoa hidup tanpa kepala | FAKTA: Kecoa bisa tetap hidup sekitar seminggu tanpa kepala, karena ia bernapas lewat lubang-lubang kecil di tubuhnya, bukan lewat mulut atau hidung. Akhirnya ia mati karena tidak bisa minum. KAIT: Ada hewan yang kepalanya hilang... tapi masih jalan-jalan seminggu! GAMBAR: a messy kitchen at night with a cartoon cockroach',
+        'Kotoran wombat berbentuk kotak | FAKTA: Wombat, hewan asal Australia, mengeluarkan kotoran berbentuk kubus (kotak). Bentuk ini membantu kotorannya tidak menggelinding saat dipakai untuk menandai wilayah. KAIT: Ada hewan yang pupnya berbentuk kotak kayak dadu! GAMBAR: an Australian bush landscape with a cute wombat',
+        'Lumba-lumba tidur setengah otak | FAKTA: Lumba-lumba tidur dengan mengistirahatkan setengah otaknya secara bergantian, sementara setengah lainnya tetap bangun supaya bisa naik ke permukaan untuk bernapas dan waspada. Satu matanya bahkan tetap terbuka. KAIT: Bayangin kamu tidur, tapi separuh otakmu tetap melek! GAMBAR: a bright blue sea with playful dolphins',
+        'Lumba-lumba saling panggil nama | FAKTA: Setiap lumba-lumba punya siulan khas yang berfungsi seperti nama. Lumba-lumba lain bisa memanggilnya dengan menirukan siulan itu, dan penelitian menunjukkan mereka bisa mengingat siulan teman lama sampai puluhan tahun. KAIT: Lumba-lumba ternyata punya nama, dan mereka saling panggil! GAMBAR: a bright blue sea with playful dolphins',
+        "Gagak bisa dendam sama manusia | FAKTA: Burung gagak bisa mengingat wajah manusia selama bertahun-tahun. Dalam penelitian di Amerika, gagak yang pernah 'diganggu' orang bertopeng terus memarahi topeng itu dan bahkan 'mengajari' gagak lain untuk ikut memarahinya. KAIT: Hati-hati sama burung ini. Dia ingat wajahmu... dan bisa dendam! GAMBAR: a park with trees and black crows on branches",
+        'Berang-berang tidur gandengan tangan | FAKTA: Berang-berang laut sering tidur sambil bergandengan tangan atau melilitkan diri ke rumput laut supaya tidak hanyut terbawa arus dan terpisah dari kelompoknya. KAIT: Ada hewan yang tidurnya gandengan tangan biar nggak hanyut. So sweet! GAMBAR: a calm sea with kelp forest and floating sea otters',
+        'Tikus ketawa kalau dikelitik | FAKTA: Penelitian menunjukkan tikus mengeluarkan suara seperti tertawa saat dikelitik, dengan nada sangat tinggi yang tidak bisa didengar telinga manusia. Tikus yang dikelitik bahkan mengejar tangan peneliti minta dikelitik lagi. KAIT: Tikus ternyata bisa ketawa! Tapi kita nggak bisa dengar. GAMBAR: a clean bright science lab with a cute white rat',
+        'Pukulan udang mantis secepat peluru | FAKTA: Udang mantis bisa memukul dengan sangat cepat, seperti kecepatan peluru kecil. Pukulannya cukup kuat untuk memecahkan cangkang kerang, bahkan kaca akuarium. KAIT: Ada udang yang bisa mecahin kaca akuarium cuma pakai satu pukulan! GAMBAR: a colorful coral reef with a rainbow mantis shrimp',
+        'Kuda laut jantan yang hamil | FAKTA: Pada kuda laut, yang hamil dan melahirkan adalah si jantan. Betina menitipkan telurnya di kantong perut jantan, lalu jantan mengandung dan melahirkan ratusan sampai ribuan bayi kuda laut. KAIT: Di dunia hewan ini, yang hamil dan melahirkan itu bapaknya! GAMBAR: a colorful coral reef with seahorses',
+        'Komodo bisa hamil tanpa jantan | FAKTA: Komodo betina bisa bertelur dan menetaskan anak tanpa kawin dengan jantan. Kemampuan ini disebut partenogenesis dan pernah terjadi di kebun binatang di Inggris. Komodo adalah kadal terbesar di dunia dan hanya hidup liar di Indonesia. KAIT: Kadal raksasa dari Indonesia ini bisa punya anak tanpa pasangan! GAMBAR: a dry savanna island in Komodo with a big komodo dragon',
+        'Burung hantu putar kepala 270° | FAKTA: Mata burung hantu tidak bisa bergerak di rongganya, jadi ia memutar kepalanya sampai sekitar 270 derajat untuk melihat ke sekeliling. Pembuluh darah di lehernya khusus supaya aliran darah tidak terputus. KAIT: Ada burung yang bisa nengok ke belakang tanpa balik badan! GAMBAR: a moonlit forest with a big owl on a branch',
+        'Kalajengking nyala di sinar UV | FAKTA: Kalajengking akan menyala biru kehijauan kalau terkena sinar ultraviolet, karena ada zat khusus di lapisan kulit luarnya. Ilmuwan masih meneliti apa gunanya. KAIT: Ada hewan yang bisa nyala dalam gelap kayak lampu neon! GAMBAR: a desert at night with glowing blue scorpion under ultraviolet light',
+        'Ikan mas ingatannya bukan 3 detik | FAKTA: Anggapan ikan mas koki cuma ingat 3 detik itu mitos. Penelitian menunjukkan ikan mas bisa mengingat sesuatu selama berbulan-bulan dan bisa dilatih mengenali warna, suara, dan waktu makan. KAIT: Katanya ikan mas cuma ingat 3 detik. Ternyata itu bohong besar! GAMBAR: a cozy room with a round goldfish bowl',
+        'Banteng nggak marah karena merah | FAKTA: Banteng tidak marah karena warna merah. Banteng buta warna merah. Yang membuatnya menyeruduk adalah gerakan kain yang dikibas-kibaskan matador, apa pun warnanya. KAIT: Banteng ngamuk lihat kain merah? Salah! Dia bahkan nggak bisa lihat merah. GAMBAR: a sunny countryside field with a big bull',
+        'Bunglon ganti warna bukan buat ngumpet | FAKTA: Bunglon mengubah warna kulitnya terutama untuk menunjukkan suasana hati, menarik pasangan, atau menyesuaikan suhu tubuh, bukan hanya untuk bersembunyi. Matanya juga bisa bergerak ke dua arah berbeda sekaligus. KAIT: Bunglon ganti warna buat ngumpet? Ternyata bukan itu alasan utamanya! GAMBAR: a lush tropical jungle with a colorful chameleon on a branch',
+        'Nyamuk hewan paling mematikan | FAKTA: Hewan yang paling banyak menyebabkan kematian manusia setiap tahun bukan hiu, ular, atau harimau, tapi nyamuk, karena menyebarkan penyakit seperti malaria dan demam berdarah. KAIT: Hewan paling mematikan di dunia bukan hiu, bukan harimau... tapi yang sering kamu tepuk! GAMBAR: a bedroom at night with a cartoon mosquito near a lamp',
+        'Siput punya ribuan gigi | FAKTA: Siput punya lidah khusus bernama radula yang dipenuhi ribuan gigi sangat kecil, dipakai untuk mengikis makanan. Gigi yang aus terus diganti dengan yang baru. KAIT: Hewan lemot ini ternyata punya gigi ribuan! GAMBAR: a lush garden with big snails on leaves after rain',
+        "Siput bisa tidur 3 tahun | FAKTA: Saat cuaca sangat kering, beberapa jenis siput bisa 'tidur' panjang dengan menyegel cangkangnya sampai sekitar 3 tahun untuk bertahan hidup, lalu bangun lagi saat lembap. KAIT: Ada hewan yang sekali tidur bisa sampai 3 tahun! GAMBAR: a lush garden with big snails on leaves after rain",
+        'Kolibri bisa terbang mundur | FAKTA: Kolibri adalah burung yang bisa terbang mundur dan diam melayang di udara. Sayapnya bisa mengepak puluhan kali per detik sampai berbunyi mendengung, dan jantungnya berdetak lebih dari 1.000 kali per menit saat terbang. KAIT: Ada burung yang bisa terbang mundur kayak helikopter! GAMBAR: a colorful flower garden with tiny hummingbirds',
+        'Mata burung unta lebih besar dari otaknya | FAKTA: Mata burung unta sekitar 5 cm, lebih besar dari otaknya sendiri. Burung unta juga burung terbesar di dunia dan bisa berlari sekitar 70 km per jam. KAIT: Ada burung yang matanya lebih besar daripada otaknya! GAMBAR: an African savanna with ostriches running',
+        "Kupu-kupu ngerasain pakai kaki | FAKTA: Kupu-kupu punya sensor rasa di kakinya. Saat hinggap di daun, ia 'mencicipi' dengan kaki untuk tahu apakah daun itu cocok untuk tempat bertelur. KAIT: Kupu-kupu itu nyicipin makanan pakai kaki! GAMBAR: a colorful flower garden with many butterflies",
+        'Flamingo pink karena makanan | FAKTA: Flamingo lahir berwarna abu-abu keputihan. Warna pinknya berasal dari pigmen di udang kecil dan ganggang yang ia makan. Kalau makanannya berubah, warnanya bisa memudar. KAIT: Flamingo itu aslinya nggak pink! Terus kok jadi pink? GAMBAR: a shallow pink lake with many flamingos',
+        'Koala sidik jarinya mirip manusia | FAKTA: Sidik jari koala sangat mirip dengan sidik jari manusia, sampai-sampai sulit dibedakan walau dilihat dengan mikroskop. KAIT: Ada hewan yang sidik jarinya hampir sama persis dengan manusia! GAMBAR: a eucalyptus forest with a sleepy koala on a tree',
+        "Hidung anjing kayak sidik jari | FAKTA: Pola garis di hidung setiap anjing berbeda-beda, unik seperti sidik jari manusia. Pola ini bisa dipakai untuk mengenali anjing. KAIT: Anjing nggak punya sidik jari... tapi punya 'sidik hidung'! GAMBAR: a sunny park with happy dogs",
+        'Penguin jantan mengerami telur | FAKTA: Penguin kaisar jantan mengerami telur di atas kakinya sekitar 2 bulan di tengah musim dingin Antartika, hampir tanpa makan, sementara betina pergi mencari makan ke laut. KAIT: Ada ayah yang rela nggak makan 2 bulan demi jagain telurnya! GAMBAR: a snowy Antarctic landscape with emperor penguins',
+        'Gajah nggak bisa lompat | FAKTA: Gajah termasuk mamalia yang tidak bisa melompat karena tubuhnya sangat berat dan susunan tulang kakinya tidak memungkinkan. Tapi gajah bisa berjalan cepat dan berenang. KAIT: Hewan sebesar ini ternyata nggak bisa lompat sama sekali! GAMBAR: a savanna with elephants near a river',
+        'Kuda nil keringat merah | FAKTA: Kuda nil mengeluarkan cairan kemerahan dari kulitnya yang berfungsi seperti tabir surya alami dan pelindung dari kuman. Karena warnanya, orang dulu mengira kuda nil berkeringat darah. KAIT: Ada hewan yang keringatnya merah kayak darah! GAMBAR: an African river with hippos',
+        'Jantung paus biru sebesar mobil kecil | FAKTA: Paus biru adalah hewan terbesar yang pernah hidup di Bumi, lebih besar dari dinosaurus mana pun. Jantungnya bisa seberat sekitar 180 kg, kira-kira seukuran mobil bom-bom car, dan detaknya bisa terdengar dari jarak jauh. KAIT: Jantung hewan ini besarnya kayak mobil-mobilan bom-bom car! GAMBAR: a vast deep blue ocean with a giant blue whale',
+        'Bintang laut nggak punya otak | FAKTA: Bintang laut tidak punya otak dan tidak punya darah. Sebagai ganti darah, ia memakai air laut. Kalau lengannya putus, banyak jenis bintang laut bisa menumbuhkannya lagi. KAIT: Ada hewan yang hidup tanpa otak dan tanpa darah! GAMBAR: a sunny beach tide pool with starfish',
+        'Kukang primata berbisa | FAKTA: Kukang, hewan pemalu yang juga hidup di Indonesia, adalah satu-satunya primata berbisa. Bisanya keluar dari kelenjar di siku lalu dicampur dengan air liur. KAIT: Hewan imut berwajah boneka ini ternyata berbisa! GAMBAR: a tropical rainforest at night with a cute slow loris on a branch',
+        'Mata tarsius sebesar otaknya | FAKTA: Tarsius dari Sulawesi punya mata yang sangat besar: satu bola matanya kira-kira sebesar otaknya sendiri. Matanya tidak bisa bergerak, jadi ia memutar kepala hampir 180 derajat. KAIT: Hewan mungil dari Sulawesi ini satu matanya segede otaknya! GAMBAR: a Sulawesi rainforest at night with a tiny tarsier',
+        'Rafflesia bunga bau bangkai | FAKTA: Rafflesia arnoldii dari Sumatera adalah bunga tunggal terbesar di dunia, bisa selebar sekitar 1 meter. Bunga ini berbau seperti daging busuk untuk menarik lalat, dan tidak punya daun, batang, atau akar sendiri. KAIT: Bunga terbesar di dunia ada di Indonesia... tapi baunya kayak bangkai! GAMBAR: a Sumatra rainforest floor with a giant red rafflesia flower',
+        "Cendrawasih si burung penari | FAKTA: Burung cendrawasih jantan dari Papua menari dan memamerkan bulunya yang indah untuk menarik betina. Beberapa jenis bahkan membersihkan 'panggung' tarinya dulu sebelum menari. KAIT: Burung dari Papua ini bersihin panggung dulu sebelum joget! GAMBAR: a Papua rainforest with a colorful bird of paradise",
+        '17 ribu pulau = 46 tahun liburan | FAKTA: Indonesia adalah negara kepulauan terbesar di dunia dengan lebih dari 17 ribu pulau. Kalau kamu mengunjungi satu pulau setiap hari, kamu butuh lebih dari 46 tahun untuk mendatangi semuanya. KAIT: Kalau tiap hari liburan ke satu pulau di Indonesia, kapan selesainya? GAMBAR: a tropical archipelago with many small green islands in turquoise sea',
+        'Krakatau suara paling keras | FAKTA: Letusan Gunung Krakatau tahun 1883 menghasilkan salah satu suara paling keras dalam sejarah yang tercatat. Suaranya terdengar sampai pulau Rodrigues dekat Afrika, sekitar 4.800 km jauhnya. KAIT: Suara paling keras dalam sejarah tercatat berasal dari Indonesia! GAMBAR: a volcano island in the sea with a big smoke cloud, cartoon style',
+        "Tambora bikin Eropa tanpa musim panas | FAKTA: Letusan Gunung Tambora di Sumbawa tahun 1815 adalah letusan gunung berapi terbesar dalam sejarah tercatat. Abunya menutupi langit sehingga tahun 1816 dijuluki 'tahun tanpa musim panas' di Eropa dan Amerika. KAIT: Gunung di Indonesia pernah bikin Eropa nggak punya musim panas! GAMBAR: a giant volcano with ash clouds covering the sky",
+        'Danau Toba bekas gunung super | FAKTA: Danau Toba di Sumatera Utara adalah danau vulkanik terbesar di dunia. Danau ini terbentuk dari letusan gunung api super sekitar 74.000 tahun lalu. Pulau Samosir di tengahnya hampir seluas negara Singapura. KAIT: Danau cantik di Sumatera ini dulunya gunung api super! GAMBAR: a huge blue lake surrounded by green hills with an island in the middle',
+        'Bayi punya 300 tulang | FAKTA: Bayi lahir dengan sekitar 300 tulang. Saat tumbuh dewasa, banyak tulang menyatu sehingga orang dewasa hanya punya 206 tulang. KAIT: Bayi punya tulang lebih banyak dari orang dewasa. Ke mana sisanya? GAMBAR: a bright hospital nursery room with baby cribs',
+        'Kamu lebih tinggi di pagi hari | FAKTA: Tinggi badan manusia sedikit lebih tinggi di pagi hari, sekitar 1 cm. Seharian berdiri dan duduk membuat bantalan tulang belakang tertekan, lalu kembali mengembang saat kita tidur. KAIT: Coba ukur tinggi badanmu pagi dan malam. Hasilnya beda! GAMBAR: a cozy bedroom in the morning with a height chart on the wall',
+        'Otak nggak bisa merasakan sakit | FAKTA: Jaringan otak sendiri tidak punya reseptor rasa sakit. Karena itu, pada beberapa operasi otak, pasien bisa tetap sadar dan diajak bicara. Sakit kepala berasal dari jaringan dan pembuluh di sekitar otak. KAIT: Otak yang bikin kamu ngerasain sakit... ternyata nggak bisa sakit! GAMBAR: a bright science classroom with a big brain model',
+        "DNA-mu sepanjang ratusan kali ke Matahari | FAKTA: Jika seluruh DNA dari semua sel di tubuh satu orang disambung dan direntangkan, panjangnya bisa mencapai puluhan miliar kilometer, cukup untuk bolak-balik Bumi ke Matahari ratusan kali. KAIT: Di dalam tubuhmu ada 'benang' yang bisa bolak-balik ke Matahari ratusan kali! GAMBAR: a science lab with a giant glowing DNA helix model",
+        'Manusia bersinar dalam gelap | FAKTA: Tubuh manusia sebenarnya memancarkan cahaya yang sangat lemah, sekitar 1.000 kali lebih lemah dari yang bisa dilihat mata. Ilmuwan Jepang berhasil memotretnya dengan kamera super sensitif. KAIT: Kamu sebenarnya bersinar dalam gelap! Cuma mata kita nggak bisa lihat. GAMBAR: a dark science lab with a special camera',
+        'Pisang sedikit radioaktif | FAKTA: Pisang mengandung kalium, dan sebagian kecil kalium bersifat radioaktif alami. Tapi jumlahnya sangat kecil dan sama sekali tidak berbahaya. Kamu perlu makan jutaan pisang sekaligus baru berbahaya. KAIT: Buah yang kamu makan tiap hari ini ternyata radioaktif. Tenang, aman kok! GAMBAR: a colorful fruit market stall full of bananas',
+        'Pisang itu berry, stroberi bukan | FAKTA: Secara ilmu botani, pisang termasuk buah beri (berry), sedangkan stroberi justru bukan beri. Biji stroberi ada di luar buahnya. KAIT: Stroberi itu bukan berry. Yang berry malah... pisang! GAMBAR: a colorful fruit market stall with bananas and strawberries',
+        'Petir 5x lebih panas dari Matahari | FAKTA: Petir bisa mencapai sekitar 30.000 derajat Celsius, kira-kira 5 kali lebih panas dari permukaan Matahari. Panas ini membuat udara memuai sangat cepat dan menghasilkan suara guntur. KAIT: Ada yang lebih panas dari permukaan Matahari... dan sering muncul pas hujan! GAMBAR: a dramatic stormy sky with lightning over a village',
+        "Menara Eiffel tumbuh di musim panas | FAKTA: Menara Eiffel di Paris bisa bertambah tinggi sekitar 15 cm saat musim panas karena besinya memuai kena panas, lalu menyusut lagi saat cuaca dingin. KAIT: Menara Eiffel bisa 'tumbuh' tiap musim panas! GAMBAR: the Eiffel Tower in Paris on a sunny summer day",
+        'Sehari di Venus > setahunnya | FAKTA: Venus berputar sangat lambat: satu hari di Venus (sekitar 243 hari Bumi) lebih lama daripada satu tahunnya (sekitar 225 hari Bumi). Venus juga berputar terbalik, jadi matahari terbit dari barat. KAIT: Ada planet yang satu harinya lebih lama dari satu tahunnya! GAMBAR: outer space with a glowing yellow planet Venus and stars',
+        "Cahaya Matahari umurnya 8 menit | FAKTA: Cahaya Matahari butuh sekitar 8 menit untuk sampai ke Bumi. Jadi Matahari yang kamu lihat sebenarnya adalah Matahari 8 menit yang lalu. KAIT: Matahari yang kamu lihat sekarang itu sebenarnya 'masa lalu'! GAMBAR: a sunrise over rice fields with a big glowing sun",
+        'Satu sendok bintang neutron | FAKTA: Bintang neutron sangat padat. Satu sendok teh materinya diperkirakan beratnya bisa mencapai miliaran ton, lebih berat dari sebuah gunung. KAIT: Satu sendok teh benda ini lebih berat dari satu gunung! GAMBAR: outer space with a small glowing neutron star and swirling light',
+        'Jejak kaki di Bulan masih ada | FAKTA: Bulan tidak punya angin dan hujan, jadi jejak kaki astronaut yang mendarat sejak tahun 1969 kemungkinan masih ada sampai sekarang dan bisa bertahan sangat lama. KAIT: Jejak kaki dari tahun 1969 ini masih utuh sampai sekarang! GAMBAR: the gray moon surface with astronaut footprints and Earth in the sky',
+        'Bulan makin menjauh | FAKTA: Bulan menjauh dari Bumi sekitar 3,8 cm setiap tahun, kira-kira secepat kuku kita tumbuh. Dulu Bulan terlihat jauh lebih besar dari langit Bumi. KAIT: Bulan pelan-pelan kabur dari Bumi. Tiap tahun! GAMBAR: a night sky over a village with a big bright full moon',
+        'Tembok China nggak kelihatan dari angkasa | FAKTA: Anggapan Tembok Besar China bisa dilihat dengan mata telanjang dari luar angkasa adalah mitos. Temboknya memang sangat panjang, tapi terlalu sempit dan warnanya mirip tanah di sekitarnya. Astronaut pun mengakui sulit melihatnya. KAIT: Katanya Tembok China kelihatan dari luar angkasa. Astronaut bilang: nggak! GAMBAR: the Great Wall of China on green mountains',
+        'Kartu remi lebih banyak dari atom Bumi | FAKTA: Ada sangat banyak cara untuk mengocok 52 kartu remi: jumlahnya angka 8 dengan 67 nol di belakangnya, lebih banyak dari jumlah atom di seluruh planet Bumi. Jadi kocokan kartumu kemungkinan besar belum pernah terjadi dalam sejarah. KAIT: Setiap kali kamu ngocok kartu, susunannya mungkin belum pernah ada sepanjang sejarah! GAMBAR: a cozy pos ronda guard post at night with playing cards on a table',
+    ],
     "wonogiri": [
         "Bumi Angker Desa Pengkol, Jatiroto | FAKTA: Warga Desa Pengkol, Kecamatan Jatiroto, mengeramatkan "
         "Bumi Angker, petilasan Mbah Kajoran (keturunan bangsawan Surakarta yang menolak bekerja sama dengan "
@@ -274,6 +348,8 @@ ALUR HARUS NYAMBUNG (sangat penting):
 - Sebelum menjawab, baca ulang seluruh cerita dan perbaiki bagian yang tidak nyambung."""
 
 GAYA_GAMBAR = {  # gaya gambar LATAR saja; suasana/warna/waktu diambil dari deskripsi tiap tempat
+    "fakta": "bright colorful 2D cartoon illustration background, educational kids show style, clean bold shapes, "
+             "soft gradients, cheerful daylight, highly detailed, the subject of the fact clearly visible",
     "wonogiri": "flat 2D vector cartoon background illustration, rural Central Java Indonesia, teak forest "
                 "hills, clean bold shapes, soft gradients, detailed props, eerie mystical atmosphere",
     "legenda": "flat 2D vector cartoon background illustration, ancient Indonesian kingdom era, traditional "
@@ -540,6 +616,27 @@ def _jadikan_legenda(prompt, utama):
     return prompt
 
 
+FAKTA_TERPAKAI = config.DATA_DIR / "fakta_terpakai.json"
+
+
+def _pilih_fakta():
+    """Fakta acak tanpa mengulang: semua fakta dipakai dulu baru boleh diulang dari awal."""
+    semua = [x.split(" | ")[0] for x in IDE["fakta"]]
+    try:
+        dipakai = json.loads(FAKTA_TERPAKAI.read_text())
+    except Exception:
+        dipakai = []
+    sisa = [i for i, j in enumerate(semua) if j not in dipakai] or list(range(len(semua)))
+    if len(sisa) == len(semua):
+        dipakai = []
+    i = random.choice(sisa)
+    try:
+        FAKTA_TERPAKAI.write_text(json.dumps(dipakai + [semua[i]], ensure_ascii=False))
+    except Exception:
+        pass
+    return IDE["fakta"][i]
+
+
 def _baca_riwayat():
     try:
         return json.loads(RIWAYAT.read_text())
@@ -672,8 +769,8 @@ def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=No
     utama = utama or karakter.pilih_utama()
     pemeran = karakter.daftar_teks()
 
-    ide = random.choice(IDE[tema])
-    if tema in ("legenda", "wonogiri") and legenda:
+    ide = _pilih_fakta() if tema == "fakta" else random.choice(IDE[tema])
+    if tema in ("legenda", "wonogiri", "fakta") and legenda:
         # cocokkan dengan daftar (supaya pakem/fakta ikut terpakai), kalau tidak ada pakai teks bebas
         cocok = [x for x in IDE[tema] if legenda.lower()[:25] in x.lower() or
                  x.split(" - ")[0].split(" | ")[0].split(" (")[0].lower() in legenda.lower()]
@@ -707,6 +804,20 @@ def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=No
         blok_ide = (f"Legenda: {judul_ide.strip()}\nPAKEM CERITA ASLI (WAJIB diikuti urutan, tokoh, dan "
                     f"akhirnya; jangan mengubah fakta cerita, jangan menambah tokoh/benda modern; boleh "
                     f"menambah dialog dan detail suasana):\n{pakem.strip()}")
+    elif "| FAKTA:" in ide and tema == "fakta":
+        judul_ide, fakta = ide.split("| FAKTA:", 1)
+        fakta, _, gambar = fakta.partition(" GAMBAR:")
+        fakta, _, kait = fakta.partition(" KAIT:")
+        blok_ide = (f"Fakta utama: {judul_ide.strip()}\nFAKTA AKURAT (WAJIB dipakai apa adanya, jangan menambah angka/"
+                    f"klaim lain; boleh disederhanakan supaya mudah dimengerti):\n{fakta.strip()}\n"
+                    + (f"HOOK PEMBUKA (dialog PERTAMA, diucapkan tokoh dengan ekspresi kaget/heboh, boleh sedikit "
+                       f"diubah biar natural): \"{kait.strip()}\"\nJANGAN langsung bongkar jawabannya di 3 dialog "
+                       f"pertama: tokoh lain menebak salah dulu, baru dijelaskan.\n" if kait.strip() else "")
+                    + f"LATAR: minimal 1 tempat harus memperlihatkan subjek faktanya: {gambar.strip()} "
+                    f"(tulis di deskripsi \"gambar\" dalam bahasa Inggris). Tempat lain boleh sekolah, rumah, "
+                    f"kebun binatang, perpustakaan, pantai, dll yang cocok.\n"
+                    f"Judul wajib bikin penasaran (contoh: \"Ternyata Gurita Punya 3 Jantung?! 🐙\"). Caption wajib "
+                    f"memuat #faktaunik #faktamenarik #tahukahkamu.")
     elif "| FAKTA:" in ide:
         judul_ide, fakta = ide.split("| FAKTA:", 1)
         blok_ide = (f"Topik: {judul_ide.strip()}\nFAKTA ASLI (WAJIB dipakai apa adanya: nama tempat, "
@@ -718,7 +829,7 @@ def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=No
                     f"tokoh utama, kejadian penting, dan akhir ceritanya.")
     else:
         blok_ide = f"Ide awal (kembangkan dengan kreatif, boleh diubah asal tetap seru): {ide}"
-    if tema not in ("legenda", "wonogiri") and not lanjutan and getattr(config, "PREMIS_AI", True):
+    if tema not in ("legenda", "wonogiri", "fakta") and not lanjutan and getattr(config, "PREMIS_AI", True):
         premis = _premis_terbaik(tema, ide, utama, pemeran, hindari, lapor)
         if premis:
             blok_ide += f"\nPREMIS TERPILIH (WAJIB dipakai sebagai inti cerita): {premis}"
