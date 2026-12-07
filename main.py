@@ -895,7 +895,8 @@ BANTUAN = ("❓ <b>PANDUAN DRAGON STUDIO</b>\n" + GARIS + "\n\n"
            "<code>/facebook</code> — atur & upload ke Facebook Reels\n"
            "<code>/kuota</code> — kapan suara & latar siap (waktu terbaik bikin video)\n"
            "<code>/isibank 30</code> — buat 30 latar AI cadangan (pakai saat kuota AI gambar masih ada)\n"
-           "<code>/stoksuara 5</code> — rekam 5 naskah + suara Gemini untuk stok · <code>/stok</code> — lihat stok\n\n"
+           "<code>/stoksuara 5</code> — rekam 5 naskah + suara Gemini untuk stok · <code>/stok</code> — lihat stok\n"
+           "<code>/suaracadangan</code> — boleh/tidak pakai suara biasa saat kuota Gemini habis\n\n"
            "📺 <b>Seri</b>: tekan <b>Lanjut Part 2</b> di bawah video untuk cerita bersambung.\n\n"
            "✨ <b>Kreasi</b>\n"
            "📸 Kirim foto wajah ke bot → otomatis jadi karakter kartun\n"
@@ -913,6 +914,9 @@ def meta_seri(cerita, path):
 
 antrian = []          # permintaan yang menunggu giliran
 permintaan_terakhir = None
+
+
+cadangan_sekali = False   # izinkan suara cadangan untuk 1 video berikutnya (dari tombol)
 
 
 def proses(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None, ulang=0):
@@ -939,7 +943,14 @@ def proses(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None, ulang=0):
         label += (f" · {tokoh}" if tokoh else "") + (" (jadwal)" if dari_jadwal else "") + \
                  (" · percobaan ke-2" if ulang else "")
         panel = Panel(label)
-        path, cerita = pipeline.buat_video(tema, lapor=panel.update, nama_tokoh=tokoh, lanjutan=lanjutan)
+        global cadangan_sekali
+        pipeline.izinkan_cadangan = bool(setelan().get("suara_cadangan")) or cadangan_sekali
+        cadangan_sekali = False
+        pipeline.sedang_video = True
+        try:
+            path, cerita = pipeline.buat_video(tema, lapor=panel.update, nama_tokoh=tokoh, lanjutan=lanjutan)
+        finally:
+            pipeline.sedang_video = False
         menit = int(time.time() - panel.mulai)
         panel.selesai(f"Video selesai dalam {menit // 60}m {menit % 60:02d}d")
         simpan(video_terakhir=str(path), seri_terakhir=meta_seri(cerita, path))
@@ -957,6 +968,15 @@ def proses(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None, ulang=0):
             upload(path)
         if lolos and setelan().get("auto_fb"):
             upload_fb_bg(path)
+    except pipeline.SuaraGeminiHabis as e:
+        if panel and panel.id:
+            api("editMessageText", chat_id=config.ADMIN_CHAT_ID, message_id=panel.id,
+                text=panel._teks().replace("⏳", "⏸️", 1) + "\n\n⏸️ Ditunda: menunggu suara Gemini", parse_mode="HTML")
+        kirim("🎙️ <b>Video ditunda supaya suaranya tetap khas (Gemini)</b>\n" + html.escape(str(e)) + "\n\n"
+              + teks_status_kuota() + "\n\nBikin video lagi setelah suara Gemini 🟢 siap, atau pakai suara cadangan "
+              "(suara biasa, kurang ekspresif).",
+              [[{"text": "🔄 Cek ulang suara Gemini", "callback_data": "cekgemini"}],
+               [{"text": "🎙️ Pakai suara cadangan sekali ini", "callback_data": "cadangan1"}]])
     except Exception as e:
         traceback.print_exc()
         sebab = jelaskan_error(e)
@@ -1166,7 +1186,8 @@ def tangani_teks(teks):
     elif cmd in ("/facebook", "/fb") or low == "📘 facebook":
         menu_facebook()
     elif cmd in ("/kuota", "/siap"):
-        kirim("🔋 <b>KESIAPAN SUARA & LATAR</b>\n" + GARIS + "\n" + teks_status_kuota())
+        kirim("🔋 <b>KESIAPAN SUARA & LATAR</b>\n" + GARIS + "\n" + teks_status_kuota(),
+              [[{"text": "🔄 Cek suara Gemini langsung", "callback_data": "cekgemini"}]])
     elif cmd == "/isibank":   # isi bank latar AI sebanyak N (default 20) selagi kuota AI gambar ada
         import latar_bank
         import pipeline as _pl
@@ -1182,6 +1203,13 @@ def tangani_teks(teks):
         kirim(f"🎙️ Mulai merekam {n} naskah + suara Gemini{(' tema ' + tema_s) if tema_s else ''} "
               f"(stok sekarang {stok_suara.jumlah()}). Berhenti sendiri kalau kuota suara habis.")
         threading.Thread(target=_pl.isi_stok, args=(n, tema_s, kirim), daemon=True).start()
+    elif cmd == "/cekgemini":
+        tangani_tombol({"id": "0", "data": "cekgemini", "message": {"message_id": 0}})
+    elif cmd == "/suaracadangan":
+        nyala = not setelan().get("suara_cadangan")
+        simpan(suara_cadangan=nyala)
+        kirim("🎙️ Suara cadangan: <b>" + ("ON</b> — kalau kuota Gemini habis, video tetap dibuat pakai suara biasa."
+              if nyala else "OFF</b> — kalau kuota Gemini habis & stok kosong, video ditunda supaya suaranya tetap khas."))
     elif cmd == "/stok":
         import stok_suara
         s_ = setelan()
@@ -1275,6 +1303,21 @@ def tangani_tombol(cq):
         menu_jadwal()
     elif data == "st:buka":
         menu_status()
+    elif data == "cekgemini":
+        import media
+        kirim("🔄 Mengecek suara Gemini langsung ke Google...")
+        if media.cek_suara_nyata():
+            kirim("🟢 Suara Gemini <b>bisa dipakai</b>. Silakan bikin video lagi.",
+                  [[{"text": "🔄 Buat lagi", "callback_data": "ulang"}]])
+        else:
+            kirim("🔴 Suara Gemini memang belum bisa dipakai.\n" + teks_status_kuota())
+    elif data == "cadangan1":
+        global cadangan_sekali
+        cadangan_sekali = True
+        if permintaan_terakhir:
+            jalankan(*permintaan_terakhir)
+        else:
+            jalankan()
     elif data == "ulang":
         if permintaan_terakhir:
             jalankan(*permintaan_terakhir)
