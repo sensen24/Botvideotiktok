@@ -251,6 +251,19 @@ RESEP_SERU = """Resep cerita yang SERU (wajib diikuti):
 9. Jangan klise: hindari ending "ternyata cuma mimpi" atau "ternyata cuma kucing".
 Kalimat pendek-pendek dan bertenaga. Hindari kalimat datar dan penjelasan bertele-tele.
 
+GAYA BAHASA (JANGAN KAKU, ini tontonan hiburan TikTok):
+- Tulis seperti orang Indonesia NGOBROL sehari-hari, bukan bahasa buku/berita. Pakai kata santai:
+  "nggak, udah, banget, kok, sih, dong, deh, kan, lho, emang, gimana, kenapa sih, buset, astaga, waduh".
+- DILARANG kata baku kaku: "tersebut, kemudian, namun, akan tetapi, oleh karena itu, merupakan,
+  sangat, sedang (untuk 'lagi'), tidak (pakai 'nggak'), sudah (pakai 'udah'), apakah, bagaimana".
+- Dialog saling potong & nyeletuk: "Eh tunggu—", "Lah kok gitu?!", "Hah?! Serius?", "Ya ampun...".
+- Narator gaya storyteller TikTok yang asyik, bukan pembaca berita: "Nah, di sinilah masalahnya dimulai...",
+  "Dan ternyata... bukan itu yang paling serem.", "Spoiler: rencana ini gagal total."
+- Tiap 3-4 adegan harus ada momen yang bikin penonton bereaksi (kaget, ngakak, atau "loh kok?!").
+- Lucunya dari situasi & reaksi lebay tokoh, bukan dijelaskan. Jangan pernah menjelaskan leluconnya.
+CONTOH KAKU (jangan): "Raka merasa sangat takut kemudian ia berlari ke rumah Pak RT."
+CONTOH ASYIK (begini): "Raka langsung ngacir ke rumah Pak RT. Sandalnya? Ketinggalan satu."
+
 ALUR HARUS NYAMBUNG (sangat penting):
 - Tiap adegan adalah lanjutan langsung dari adegan sebelumnya (sebab-akibat jelas), jangan loncat.
 - Kalau pindah tempat, narasi menjelaskan perpindahannya (contoh: "Raka langsung lari ke rumah Pak RT.").
@@ -372,7 +385,7 @@ def _rapikan_struktur(cerita):
     cerita["pemeran"] = [p if isinstance(p, dict) else {"nama": str(p)}
                          for p in (pemeran if isinstance(pemeran, list) else [])
                          if isinstance(p, dict) or (isinstance(p, str) and p.strip())]
-    for kunci in ("judul", "caption", "teks_hook", "ringkasan"):
+    for kunci in ("judul", "caption", "teks_hook", "teks_sampul", "ringkasan"):
         if cerita.get(kunci) is not None and not isinstance(cerita[kunci], str):
             cerita[kunci] = str(cerita[kunci])
     return cerita
@@ -406,6 +419,8 @@ Baca naskah dari awal sampai akhir seperti PENONTON. Periksa lalu PERBAIKI langs
 2c. Bagian lucu harus lahir dari situasi cerita (bukan lelucon acak); bagian seram tetap terasa seram.
    "suasana" tiap adegan (seram/tegang/lucu/sedih/lega/heboh) dan "gaya" bicara harus cocok dengan kalimatnya.
 2d. Adegan di tempat yang sama pakai kode "latar" yang sama; jangan ganti latar kalau tokoh tidak pindah.
+2e. Ganti SEMUA kalimat kaku/baku jadi bahasa ngobrol santai (nggak, udah, banget, kok, sih...),
+   tambah celetukan & reaksi supaya seru ditonton, tapi isi cerita tetap sama.
 3. Kalimat pertama = hook kuat. Klimaks jelas. Ending = twist/punchline kuat, bukan datar.
 4. Bahasa Indonesia sehari-hari yang natural, kalimat pendek bertenaga, buang kata bertele-tele.
 5. "puncak" harus menunjuk adegan klimaks yang benar; "teks_hook" maks 6 kata dan memancing.
@@ -420,7 +435,7 @@ Balas HANYA JSON lengkap hasil perbaikan."""
         kata_lama = sum(len(str(a.get("narasi", "")).split()) for a in cerita.get("adegan", []))
         if len(adegan) < 8 or kata < max(120, kata_lama * 0.7):
             raise ValueError(f"hasil editor kurang lengkap ({len(adegan)} adegan, {kata} kata)")
-        for kunci in ("pemeran", "latar", "judul", "caption"):  # jaga field penting tetap ada
+        for kunci in ("pemeran", "latar", "judul", "caption", "teks_sampul"):  # jaga field penting tetap ada
             if not baru.get(kunci) and cerita.get(kunci):
                 baru[kunci] = cerita[kunci]
         lapor("✅ Naskah sudah dirapikan editor AI")
@@ -443,6 +458,9 @@ Cari SEMUA bagian yang membuat cerita TIDAK NYAMBUNG, contohnya:
 - kalimat narasi (menceritakan) yang "bicara"-nya diisi nama tokoh, padahal harus "Narator"
 - kejadian yang bertentangan, lelucon yang lepas dari cerita, ending yang tidak menjawab awal cerita
 - "suasana"/"gaya"/"ekspresi" yang tidak cocok dengan isi kalimat (momen seram dibaca riang, dll)
+- kalimat KAKU / baku seperti buku pelajaran atau berita (tulis kalimatnya + versi santainya)
+- bagian MEMBOSANKAN: 3 adegan berturut-turut tanpa kejutan, tawa, atau ketegangan baru
+- dialog yang terdengar seperti robot (terlalu sopan/rapi, tidak ada reaksi, tidak saling sahut)
 Balas HANYA JSON: {{"nyambung": true/false, "masalah": ["adegan 5: ...", "..."]}}"""
     try:
         hasil = _baca_json(_tanya_gemini(prompt, lapor))
@@ -482,6 +500,25 @@ Balas HANYA JSON: {{"premis": [{{"isi": "...", "nilai": 34}}], "terpilih": "isi 
     except Exception as e:
         print("Premis dilewati:", e, flush=True)
     return None
+
+
+KATA_KAKU = ("tersebut", "kemudian", "namun", "akan tetapi", "oleh karena itu", "merupakan", "sangatlah",
+             "apakah", "bagaimanakah", "dengan demikian", "selanjutnya", "adapun", "hendak", "ia pun", "seraya")
+
+
+def _kalimat_kaku(cerita):
+    """Cari kalimat yang terdengar kaku/baku (bahasa buku). Hasil: [(nomor adegan, kalimat)]."""
+    import re as _re
+    hasil = []
+    for i, a in enumerate(cerita.get("adegan") or []):
+        t = str(a.get("narasi", ""))
+        rendah = " " + t.lower() + " "
+        kaku = sum(1 for w in KATA_KAKU if f" {w} " in rendah or f" {w}," in rendah)
+        baku = len(_re.findall(r"\b(tidak|sudah|sangat|sedang)\b", rendah))
+        santai = len(_re.findall(r"\b(nggak|gak|udah|banget|kok|sih|dong|deh|lho|loh|kan|emang|buset|waduh)\b", rendah))
+        if kaku >= 1 or (baku >= 2 and santai == 0):
+            hasil.append((i, t[:120]))
+    return hasil
 
 
 def _jadikan_legenda(prompt, utama):
@@ -759,6 +796,8 @@ Aturan visual tiap adegan:
      gemetar = ketakutan, tangan di depan muka
      kaget  = loncat kaget, tangan ke atas
      lambai = melambaikan tangan, tunjuk = menunjuk, joget = joget senang
+     naik_motor = mengendarai motor (Bang Jali si ojol paling cocok) masuk dari "dari" ke "ke"
+     bonceng = dibonceng di belakang tokoh yang naik_motor di adegan yang sama (pakai "dari"/"ke" sama)
      diam   = berdiri (tangan tetap bergerak saat bicara)
    Minimal separuh adegan pakai aksi selain "diam". Adegan pindah tempat biasanya dibuka
    dengan tokoh jalan/lari masuk layar. Kalau ada aksi masuk/keluar, latar tempat itu
@@ -791,11 +830,18 @@ Tambahan wajib:
 - "teks_hook": teks pendek pemancing untuk cuplikan pembuka, maks 6 kata, bikin penasaran
   (contoh: "Jangan scroll, tunggu sampai akhir...", "Ini kejadian paling aneh di kosku").
 - "ringkasan": ringkasan cerita 2-3 kalimat (untuk melanjutkan ke part berikutnya).
+- "judul": judul yang BIKIN ORANG KLIK: maks 50 karakter, memancing rasa penasaran / kaget / lucu,
+  boleh 1 emoji di akhir, jujur sesuai isi (bukan clickbait bohong). Contoh: "Kunti Ngajak Ronda Bareng?! 😱",
+  "Emak Salah Kirim Voice Note ke Grup RT 😭".
+- "teks_sampul": 2-4 kata SANGAT singkat untuk ditulis besar di sampul video, bikin penasaran,
+  tanpa emoji (contoh: "KUNTI MINTA DIPACARIN", "JANGAN BUKA PINTUNYA").
+- "caption": 1-2 kalimat pemancing komentar (pertanyaan ke penonton) + 4-6 hashtag relevan
+  (campur hashtag umum seperti #fyp #ceritahoror #animasiindonesia dan hashtag spesifik cerita).
 {lanjutan_blok}
 Tulis "alur" DULU (5 kalimat: pembuka, masalah, makin parah, klimaks, ending), lalu buat semua adegan
 MENGIKUTI alur itu persis, berurutan, tanpa loncat.
 Balas HANYA JSON:
-{{"judul": "...", "caption": "... #hashtag (4-6)", "puncak": 11, "teks_hook": "...", "ringkasan": "...",
+{{"judul": "...", "caption": "... #hashtag (4-6)", "puncak": 11, "teks_hook": "...", "teks_sampul": "...", "ringkasan": "...",
   "alur": ["pembuka: ...", "masalah: ...", "makin parah: ...", "klimaks: ...", "ending: ..."],
   "latar": [{{"kode": "warung", "luar": true, "langit": "malam", "gambar": "..."}}],
   "adegan": [{{"bicara": "...", "gaya": "...", "suasana": "tegang", "narasi": "...", "latar": "warung", "shot": "lebar",
@@ -818,6 +864,11 @@ Balas HANYA JSON:
     if getattr(config, "EDITOR_AI", True):
         cerita = _rapikan_struktur(_sunting(cerita, tema, blok_ide, lapor))
         cerita = _rapikan_struktur(_cek_logika(cerita, tema, blok_ide, lapor))
+        kaku = _kalimat_kaku(cerita)
+        if len(kaku) >= 3:   # masih banyak kalimat kaku -> santaikan sekali lagi
+            lapor(f"🗣️ {len(kaku)} kalimat masih kaku, dibuat lebih santai...")
+            cerita = _rapikan_struktur(_sunting(cerita, tema, blok_ide, lambda *_: None, perbaiki=[
+                f"adegan {i + 1}: \"{t}\" terlalu kaku, ubah jadi bahasa ngobrol santai yang seru" for i, t in kaku[:10]]))
 
     adegan = [a for a in cerita.get("adegan", []) if a.get("narasi")]
     if len(adegan) < 8:
