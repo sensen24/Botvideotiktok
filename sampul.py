@@ -1,0 +1,252 @@
+"""Sampul (thumbnail) video gaya kanal profesional, supaya orang ingin klik.
+
+Komposisi (9:16, 1080x1920):
+- latar adegan klimaks: diburamkan, digelapkan, diberi color grading sesuai tema + cahaya sorot
+- tokoh utama close-up besar (kepala & badan atas) dengan ekspresi kaget/takut + rim light berwarna
+- lawan/hantu di belakang sisi kanan, lebih gelap, dengan kabut di bawahnya
+- judul 2 baris: baris atas putih tebal, kata kunci di kotak warna miring
+- label tema & nama channel kecil yang rapi
+"""
+import math
+import random
+import textwrap
+from pathlib import Path
+
+import numpy as np
+import requests
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
+
+import boneka
+import config
+import karakter
+
+W, H = 1080, 1920
+URL_FONT = "https://github.com/google/fonts/raw/main/ofl/anton/Anton-Regular.ttf"
+NAMA_CHANNEL = config.env("NAMA_CHANNEL", "CERITA WARGA PIXEL")
+LABEL_TEMA = {"horor": "HOROR", "lucu": "KOMEDI", "horor-lucu": "HOROR KOMEDI", "legenda": "LEGENDA",
+              "wonogiri": "MISTERI WONOGIRI"}
+# (warna aksen, warna cahaya tokoh, warna bayangan grading)
+GAYA = {"horor": ((214, 28, 40), (90, 170, 255), (10, 30, 60)),
+        "wonogiri": ((214, 28, 40), (120, 200, 170), (12, 30, 28)),
+        "horor-lucu": ((140, 60, 255), (255, 90, 170), (30, 12, 60)),
+        "lucu": ((255, 140, 0), (255, 220, 90), (60, 25, 0)),
+        "legenda": ((20, 150, 100), (255, 210, 120), (10, 40, 30))}
+
+
+def _font(ukuran):
+    """Font judul tebal (Anton). Diunduh sekali; kalau gagal pakai DejaVu Bold."""
+    calon = [Path(__file__).with_name("fonts") / "Anton-Regular.ttf", config.DATA_DIR / "Anton-Regular.ttf"]
+    for p in calon:
+        if p.exists():
+            return ImageFont.truetype(str(p), ukuran)
+    try:
+        r = requests.get(URL_FONT, timeout=20)
+        if r.status_code == 200 and len(r.content) > 10000:
+            calon[1].write_bytes(r.content)
+            return ImageFont.truetype(str(calon[1]), ukuran)
+    except Exception:
+        pass
+    return ImageFont.truetype(f"{config.FONT_DIR}/DejaVuSans-Bold.ttf", int(ukuran * 0.8))
+
+
+def _latar(img, tema):
+    """Latar sinematik: penuh layar, diburamkan (kedalaman), color grading, vignette, sorot cahaya."""
+    aksen, cahaya, bayang = GAYA.get(tema, GAYA["horor"])
+    img = img.convert("RGB")
+    s = max(W / img.width, H / img.height) * 1.08
+    img = img.resize((int(img.width * s) + 1, int(img.height * s) + 1), Image.LANCZOS)
+    x, y = (img.width - W) // 2, int((img.height - H) * 0.35)
+    img = img.crop((x, y, x + W, y + H)).filter(ImageFilter.GaussianBlur(7))
+    img = ImageEnhance.Color(img).enhance(1.25)
+    arr = np.asarray(img).astype(np.float32) / 255
+    # color grading: bayangan ke warna tema, terang tetap hangat
+    lum = arr.mean(axis=2, keepdims=True)
+    arr = arr * (0.55 + 0.45 * lum) + np.array(bayang, np.float32) / 255 * (1 - lum) * 0.55
+    # sorot cahaya lembut di belakang tokoh utama (kiri bawah) + vignette
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    sorot = np.exp(-(((xx - W * 0.38) / (W * 0.55)) ** 2 + ((yy - H * 0.7) / (H * 0.38)) ** 2))
+    arr += sorot[..., None] * np.array(cahaya, np.float32) / 255 * 0.22
+    vig = np.clip(1.25 - (((xx - W / 2) / (W * 0.75)) ** 2 + ((yy - H * 0.55) / (H * 0.62)) ** 2), 0.18, 1)
+    arr *= vig[..., None]
+    return Image.fromarray(np.clip(arr * 255, 0, 255).astype(np.uint8))
+
+
+def _tokoh(nama, ekspresi, tinggi, pose=None):
+    buka = 0.9 if ekspresi in ("kaget", "takut", "senang", "seram") else 0.3
+    im, _, _ = boneka.tokoh(nama, ekspresi, buka, 0, tinggi, pose or {})
+    return im.crop(im.getbbox()) if im.getbbox() else im
+
+
+def _rim(im, warna, tebal=7, glow=26):
+    """Rim light berwarna + pendar lembut di sekeliling tokoh (gaya poster film)."""
+    a = im.getchannel("A")
+    luar = a.point(lambda v: 255 if v > 60 else 0).filter(ImageFilter.MaxFilter(tebal * 2 + 1))
+    hasil = Image.new("RGBA", (im.width + glow * 4, im.height + glow * 4), (0, 0, 0, 0))
+    pendar = Image.new("RGBA", im.size, warna + (0,))
+    pendar.putalpha(luar.filter(ImageFilter.GaussianBlur(glow)).point(lambda v: int(v * 0.85)))
+    hasil.alpha_composite(pendar, (glow * 2, glow * 2))
+    garis = Image.new("RGBA", im.size, (255, 255, 255, 0))
+    garis.putalpha(luar.point(lambda v: int(v * 0.95)))
+    hasil.alpha_composite(garis, (glow * 2, glow * 2))
+    hasil.alpha_composite(im, (glow * 2, glow * 2))
+    return hasil
+
+
+def _kabut(kanvas, y0, warna=(200, 210, 230), kuat=150, rnd=None):
+    rnd = rnd or random.Random(3)
+    lapis = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(lapis)
+    for _ in range(14):
+        x, y = rnd.uniform(-200, W), rnd.uniform(y0, H)
+        r = rnd.uniform(180, 380)
+        d.ellipse((x - r, y - r * 0.4, x + r, y + r * 0.4), fill=warna + (rnd.randint(kuat // 3, kuat),))
+    kanvas.alpha_composite(lapis.filter(ImageFilter.GaussianBlur(60)))
+
+
+def _teks_garis(d, xy, teks, f, isi, garis=(0, 0, 0), tebal=10, bayang=True):
+    x, y = xy
+    if bayang:
+        d.text((x + 6, y + 12), teks, font=f, fill=(0, 0, 0, 170), stroke_width=tebal, stroke_fill=(0, 0, 0, 170))
+    d.text((x, y), teks, font=f, fill=isi, stroke_width=tebal, stroke_fill=garis)
+
+
+def _ukuran_pas(d, teks, lebar, mulai, minimal=80):
+    uk = mulai
+    while uk > minimal and d.textlength(teks, font=_font(uk)) > lebar:
+        uk -= 4
+    return _font(uk), uk
+
+
+def _judul(kanvas, teks, aksen, y=210):
+    """Baris atas putih besar, kata kunci (baris bawah) di kotak warna yang sedikit miring."""
+    kata = teks.upper().replace("?!", "").split()
+    if len(kata) <= 1:
+        atas, bawah = "", " ".join(kata)
+    else:
+        potong = max(1, math.ceil(len(kata) / 2) if len(kata) > 3 else len(kata) - 1)
+        if len(" ".join(kata[potong:])) > 14 and potong < len(kata) - 1:
+            potong += 1
+        atas, bawah = " ".join(kata[:potong]), " ".join(kata[potong:])
+    d = ImageDraw.Draw(kanvas)
+    if atas:
+        f, uk = _ukuran_pas(d, atas, W - 120, 170)
+        x = (W - d.textlength(atas, font=f)) / 2
+        _teks_garis(d, (x, y), atas, f, (255, 255, 255), tebal=max(8, uk // 15))
+        y += int(uk * 1.12)
+    # kotak kata kunci
+    f, uk = _ukuran_pas(d, bawah, W - 190, 160)
+    lebar = d.textlength(bawah, font=f)
+    kotak = Image.new("RGBA", (int(lebar + 90), int(uk * 1.32)), (0, 0, 0, 0))
+    dk = ImageDraw.Draw(kotak)
+    dk.rounded_rectangle((0, 0, kotak.width - 1, kotak.height - 1), radius=26, fill=aksen + (255,))
+    dk.rounded_rectangle((0, kotak.height * 0.55, kotak.width - 1, kotak.height - 1), radius=26,
+                         fill=tuple(int(c * 0.82) for c in aksen) + (255,))
+    dk.rounded_rectangle((0, 0, kotak.width - 1, kotak.height - 1), radius=26, outline=(255, 255, 255), width=6)
+    dk.text((45, uk * 0.06), bawah, font=f, fill=(255, 255, 255), stroke_width=max(4, uk // 30),
+            stroke_fill=tuple(int(c * 0.45) for c in aksen))
+    kotak = kotak.rotate(-3, resample=Image.BICUBIC, expand=True)
+    bayang = Image.new("RGBA", kotak.size, (0, 0, 0, 0))
+    bayang.putalpha(kotak.getchannel("A").filter(ImageFilter.GaussianBlur(14)).point(lambda v: int(v * 0.6)))
+    x = (W - kotak.width) // 2
+    kanvas.alpha_composite(bayang, (x + 10, y + 16))
+    kanvas.alpha_composite(kotak, (x, y))
+    return y + kotak.height
+
+
+def _label(kanvas, teks, aksen):
+    d = ImageDraw.Draw(kanvas)
+    f = _font(46)
+    lb = d.textlength(teks, font=f)
+    x, y = 56, 72
+    d.rounded_rectangle((x, y, x + lb + 86, y + 76), radius=38, fill=(0, 0, 0, 150), outline=aksen, width=4)
+    d.ellipse((x + 22, y + 26, x + 46, y + 50), fill=aksen)
+    d.text((x + 60, y + 9), teks, font=f, fill=(255, 255, 255))
+
+
+def _merek(kanvas):
+    d = ImageDraw.Draw(kanvas)
+    f = _font(38)
+    lb = d.textlength(NAMA_CHANNEL, font=f)
+    x, y = (W - lb) / 2 - 34, H - 118
+    d.rounded_rectangle((x, y, x + lb + 68, y + 62), radius=31, fill=(0, 0, 0, 140))
+    d.text((x + 34, y + 8), NAMA_CHANNEL, font=f, fill=(255, 255, 255, 230))
+
+
+def _butir(kanvas, kuat=10, seed=1):
+    """Butiran halus seperti poster film (menghilangkan kesan 'datar')."""
+    rnd = np.random.default_rng(seed)
+    n = rnd.normal(0, kuat, (H // 2, W // 2)).astype(np.float32)
+    n = np.asarray(Image.fromarray(np.clip(n + 128, 0, 255).astype(np.uint8)).resize((W, H)), np.float32) - 128
+    arr = np.asarray(kanvas).astype(np.float32)
+    arr[..., :3] += n[..., None]
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
+
+
+def _pilih_lawan(cerita, utama):
+    adegan = cerita.get("adegan") or []
+    if not adegan:
+        return None
+    puncak = adegan[min(max(0, int(cerita.get("puncak", 0) or 0)), len(adegan) - 1)]
+    nama_puncak = [t.get("nama") for t in (puncak.get("tokoh") or []) if isinstance(t, dict)]
+    semua = nama_puncak + [t.get("nama") for a in adegan for t in (a.get("tokoh") or []) if isinstance(t, dict)]
+    calon = [n for n in semua if n and n != utama and karakter.cari(n)]
+    hantu = [n for n in calon if karakter.cari(n).get("rupa", {}).get("hantu") or
+             (hasattr(karakter, "adalah_setan") and karakter.adalah_setan(karakter.cari(n)))]
+    return (hantu or calon or [None])[0]
+
+
+def buat(cerita, latar_img, out):
+    """Buat sampul untuk cerita. latar_img: gambar latar adegan klimaks (PIL). Hasil: path JPG."""
+    tema = cerita.get("tema") if cerita.get("tema") in GAYA else "horor"
+    aksen, cahaya, _ = GAYA[tema]
+    rnd = random.Random(str(cerita.get("judul")))
+    seram = tema in ("horor", "horor-lucu", "wonogiri")
+    kanvas = _latar(latar_img, tema).convert("RGBA")
+    utama = cerita.get("utama")
+    lawan = _pilih_lawan(cerita, utama)
+
+    # lawan / hantu: besar di kanan, agak gelap, menjulang di belakang tokoh utama
+    if lawan:
+        try:
+            im = _tokoh(lawan, "seram" if seram else "senang", 1550)
+            im = ImageEnhance.Brightness(im).enhance(0.82 if seram else 0.95)
+            im = _rim(im, (255, 60, 60) if seram else cahaya, tebal=4, glow=30)
+            kanvas.alpha_composite(im, (W - int(im.width * 0.80), int(H * 0.25)))
+            if seram:
+                _kabut(kanvas, H * 0.62, (170, 180, 210), 120, rnd)
+        except Exception as e:
+            print("Sampul: lawan dilewati:", e, flush=True)
+    # tokoh utama: close-up kepala & badan atas, ekspresi kaget/takut
+    if utama and karakter.cari(utama):
+        try:
+            ek = "takut" if seram else "kaget"
+            im = _tokoh(utama, ek, 1950, {"lk": 16, "lr": 16, "kepala": 7})
+            im = im.crop((0, 0, im.width, int(im.height * 0.66)))     # potong di pinggang
+            im = _rim(im, cahaya, tebal=6, glow=34)
+            x = int(W * 0.34 - im.width / 2)
+            kanvas.alpha_composite(im, (x, H - im.height + 30))
+        except Exception as e:
+            print("Sampul: tokoh utama dilewati:", e, flush=True)
+
+    # gradasi gelap di atas & bawah supaya teks selalu terbaca
+    grad = np.zeros((H, W), np.float32)
+    yy = np.arange(H, dtype=np.float32)[:, None]
+    grad += np.clip(1 - yy / (H * 0.42), 0, 1) ** 1.5 * 200
+    grad += np.clip((yy - H * 0.86) / (H * 0.14), 0, 1) * 140
+    gelap = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gelap.putalpha(Image.fromarray(np.clip(grad, 0, 255).astype(np.uint8)))
+    kanvas.alpha_composite(gelap)
+
+    label = LABEL_TEMA.get(tema, "CERITA")
+    if cerita.get("part"):
+        label += f" · PART {cerita['part']}"
+    _label(kanvas, label, aksen)
+    teks = str(cerita.get("teks_sampul") or cerita.get("teks_hook") or cerita.get("judul") or "")
+    teks = " ".join(teks.replace("...", "").replace("!", "").split()[:5])
+    _judul(kanvas, teks, aksen)
+    _merek(kanvas)
+    kanvas = _butir(kanvas, 7, seed=len(teks))
+
+    out = Path(out)
+    kanvas.convert("RGB").save(out, "JPEG", quality=93)
+    return out
