@@ -236,8 +236,11 @@ RESEP_SERU = """Resep cerita yang SERU (wajib diikuti):
    (contoh: "Jam dua belas malam, ada yang ngetok pintu kos Raka... padahal kamarnya di lantai tiga.").
 2. Perkenalan singkat situasi (maks 2 adegan), langsung masuk masalah.
 3. Konflik naik bertahap: tiap 2-3 adegan ada kejutan/kejadian baru yang lebih parah.
-4. BANYAK DIALOG: minimal 45% adegan berisi omongan langsung antar tokoh (bukan narasi),
-   saling sahut, ada reaksi lebay, teriakan, bisikan, celetukan lucu.
+4. DIALOG ADALAH BINTANGNYA: minimal 65% adegan berisi omongan langsung tokoh (bukan narasi),
+   saling sahut cepat, reaksi lebay, teriakan, bisikan, celetukan lucu. Narator hanya penghubung
+   singkat (maks 1 kalimat pendek per adegan, jangan 2 adegan narasi berturut-turut).
+4b. Setiap tokoh WAJIB bicara sesuai "CIRI BICARA"-nya (logat & kalimat andalan); kalimat andalan
+   tiap tokoh muncul minimal 1x, dan sebaiknya jadi bagian lucu/twist.
 5. Detail yang relate dan spesifik (nama makanan, merek umum, kebiasaan orang Indonesia).
 6. Klimaks: momen paling tegang / paling kacau.
 7. Ending TWIST atau PUNCHLINE yang tak terduga, lalu 1 kalimat penutup yang bikin orang
@@ -457,6 +460,30 @@ Balas HANYA JSON: {{"nyambung": true/false, "masalah": ["adegan 5: ...", "..."]}
         return cerita
 
 
+def _premis_terbaik(tema, ide, utama, pemeran, hindari, lapor=print):
+    """Brainstorm 4 premis lalu pilih yang paling menarik (hook kuat, twist tak terduga, relate)."""
+    prompt = f"""Kamu kepala penulis channel animasi TikTok Indonesia yang videonya selalu viral.
+Tema: {tema}. Tokoh utama: {utama['nama']}. Pemeran yang tersedia:
+{pemeran}
+Ide awal: {ide}
+Judul yang SUDAH pernah dipakai (jangan mirip): {hindari}
+
+Buat 4 premis cerita BERBEDA (masing-masing 2-3 kalimat): situasi awal yang relate dengan kehidupan
+orang Indonesia, tujuan tokoh utama, masalah yang makin kacau, dan TWIST ending yang tidak tertebak.
+Manfaatkan CIRI BICARA tokoh untuk lelucon. Nilai tiap premis 1-10 untuk: hook 3 detik pertama,
+kejutan, lucu/seram sesuai tema, dan bikin penonton komentar. Pilih yang total nilainya tertinggi.
+Balas HANYA JSON: {{"premis": [{{"isi": "...", "nilai": 34}}], "terpilih": "isi premis terbaik"}}"""
+    try:
+        hasil = _baca_json(_tanya_gemini(prompt, lapor))
+        pilih = str(hasil.get("terpilih") or "").strip() if isinstance(hasil, dict) else ""
+        if pilih:
+            lapor("💡 Premis cerita terbaik dipilih dari 4 ide")
+            return pilih[:600]
+    except Exception as e:
+        print("Premis dilewati:", e, flush=True)
+    return None
+
+
 def _jadikan_legenda(prompt, utama):
     """Ubah prompt biasa jadi prompt legenda (pemeran dibuat AI, dibawakan narator)."""
     awal = prompt.index("Daftar pemeran")
@@ -542,8 +569,20 @@ def _tanya_gemini(prompt, lapor=print, gambar=None):
             if r.status_code == 400 and hemat_pikir and "think" in r.text.lower():
                 hemat_pikir = False      # model ini tidak kenal pengaturan itu -> ulang tanpa
                 continue
+            if r.status_code == 402:
+                try:
+                    import biaya
+                    biaya.tandai_habis()
+                except Exception:
+                    pass
+                raise RuntimeError("Saldo Gemini habis (402 Payment Required). Isi ulang di AI Studio.")
             if r.status_code == 200:
                 _model_aktif = model
+                try:
+                    import biaya
+                    biaya.catat_gemini(model, r.json().get("usageMetadata"))
+                except Exception as e:
+                    print("Catat biaya gagal:", e, flush=True)
                 bagian = r.json()["candidates"][0]["content"]["parts"]
                 print(f"Naskah selesai dalam {time.time() - mulai:.0f} detik ({model})", flush=True)
                 return "".join(p.get("text", "") for p in bagian if not p.get("thought"))
@@ -642,6 +681,10 @@ def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=No
                     f"tokoh utama, kejadian penting, dan akhir ceritanya.")
     else:
         blok_ide = f"Ide awal (kembangkan dengan kreatif, boleh diubah asal tetap seru): {ide}"
+    if tema not in ("legenda", "wonogiri") and not lanjutan and getattr(config, "PREMIS_AI", True):
+        premis = _premis_terbaik(tema, ide, utama, pemeran, hindari, lapor)
+        if premis:
+            blok_ide += f"\nPREMIS TERPILIH (WAJIB dipakai sebagai inti cerita): {premis}"
     gaya_tema = GAYA_TEMA[tema]
     if custom:
         gaya_tema = (f"cerita bertema KHUSUS \"{custom['nama']}\": {custom['deskripsi']}\n"

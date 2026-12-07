@@ -570,6 +570,11 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
     def _mnt(d):
         m, d = divmod(int(d), 60)
         return f"{m}m{d:02d}d" if m else f"{d}d"
+    try:
+        import biaya
+        biaya.catat_video()
+    except Exception:
+        pass
     lapor("⏱️ Lama tiap tahap: " + " · ".join(f"{n} {_mnt(_waktu[k])}" for k, n in
           (("naskah", "📝 naskah"), ("suara", "🎙️ suara"), ("latar", "🖼️ latar"), ("animasi", "🎬 animasi"))
           if k in _waktu) + f" · total {_mnt(time.time() - t_mulai)}")

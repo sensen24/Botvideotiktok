@@ -200,6 +200,10 @@ def _info_429(r):
     return harian, tunggu
 
 
+class SaldoHabis(KuotaHabis):
+    """Saldo prepay Gemini $0 (HTTP 402)."""
+
+
 _kunci_tts = __import__("threading").Semaphore(3 if config.GEMINI_BERBAYAR else 1)   # gratis: 1 sekaligus
 _tts_terakhir = [0.0]
 
@@ -225,9 +229,21 @@ def _gemini_sekali(prompt, voice, speaker_config=None):
                                   headers={"x-goog-api-key": config.GEMINI_API_KEY})
                 if r.status_code == 200:
                     catat_pakai("suara")
+                    try:
+                        import biaya
+                        biaya.catat_gemini(model, r.json().get("usageMetadata"))
+                    except Exception as e:
+                        print("Catat biaya gagal:", e, flush=True)
                     bagian = r.json()["candidates"][0]["content"]["parts"]
                     return base64.b64decode(next(p["inlineData"]["data"] for p in bagian if "inlineData" in p))
                 teks = r.text
+                if r.status_code == 402:      # saldo prepay Gemini habis
+                    try:
+                        import biaya
+                        biaya.tandai_habis()
+                    except Exception:
+                        pass
+                    raise SaldoHabis("Saldo Gemini habis (402 Payment Required). Isi ulang di AI Studio.")
                 if r.status_code == 429:
                     harian, tunggu = _info_429(r)
                     if harian:
@@ -696,6 +712,11 @@ def _cloudflare(prompt, seed, path):
     if r.status_code != 200:
         raise RuntimeError(f"Cloudflare {r.status_code}: {r.text[:200]}")
     path.write_bytes(base64.b64decode(r.json()["result"]["image"]))
+    try:
+        import biaya
+        biaya.catat_cf(4 * 4.8 + config.CF_STEPS * 9.6)   # flux-1-schnell 1024x1024: 4 petak + per langkah
+    except Exception as e:
+        print("Catat biaya CF gagal:", e, flush=True)
     catat_pakai("latar")
 
 

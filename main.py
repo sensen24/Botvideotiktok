@@ -192,9 +192,32 @@ def lapor(teks):
     kirim(html.escape(teks))
 
 
+CARA_BAYAR = (
+    "💳 <b>CARA BAYAR</b>\n"
+    "━━━━━━━━━━━━━━\n"
+    "<b>🎙️ Gemini (suara + naskah) — isi saldo dulu (prepay)</b>\n"
+    "1. Buka <b>aistudio.google.com</b> › menu <b>Billing</b> (atau API Keys › <b>Set up billing</b>)\n"
+    "2. Tambah kartu Visa/Mastercard (kartu debit/kredit yang bisa transaksi luar negeri)\n"
+    "3. Isi saldo minimal <b>$10</b>. Bisa nyalakan <b>auto-reload</b> supaya terisi otomatis saat menipis\n"
+    "4. Di Telegram ketik <code>/saldo 10</code> (sesuai jumlah isi) supaya bot bisa menghitung sisa\n"
+    "5. Atur <b>Monthly spend cap</b> di AI Studio › Spend supaya tagihan tidak kebablasan\n"
+    "Kalau saldo $0, Google menolak semua permintaan → bot langsung memberi tahu.\n\n"
+    "<b>🖼️ Cloudflare (gambar latar) — langganan bulanan</b>\n"
+    "1. Buka <b>dash.cloudflare.com</b> › Manage Account › <b>Billing</b> › tambah metode bayar "
+    "(Visa/Mastercard/PayPal)\n"
+    "2. Workers &amp; Pages › <b>Plans</b> › pilih <b>Workers Paid ($5/bulan)</b>\n"
+    "3. Tagihan otomatis tiap tanggal kamu berlangganan. Ketik <code>/tagihancf 7</code> (ganti 7 dengan "
+    "tanggalnya) supaya bot mengingatkan 2 hari sebelumnya\n\n"
+    "<b>⚙️ Railway › Variables</b>: <code>GEMINI_BERBAYAR=1</code> dan <code>CF_BERBAYAR=1</code>\n"
+    "Cek pemakaian kapan saja: <code>/biaya</code>"
+)
+
+
 def jelaskan_error(e):
     """Ubah error teknis jadi penjelasan yang mudah dimengerti."""
     t = str(e).lower()
+    if "402" in t or "saldo gemini habis" in t or "payment required" in t:
+        return "Saldo Gemini habis. Isi ulang di aistudio.google.com › Billing, lalu ketik /saldo <jumlah>."
     if "429" in t or "quota" in t or "resource_exhausted" in t:
         return "Kuota AI Gemini sedang habis/terbatas. Reset ±15.00 WIB, atau aktifkan billing."
     if "503" in t or "overload" in t or "unavailable" in t or "sibuk" in t:
@@ -854,6 +877,12 @@ def pantau_kuota():
         time.sleep(60)
         menit += 1
         try:
+            import biaya
+            for p_ in biaya.peringatan():   # saldo menipis / habis / tagihan Cloudflare
+                kirim(p_, [[{"text": "💳 Lihat biaya", "callback_data": "biaya"}]])
+        except Exception as e:
+            print("Peringatan biaya:", e, flush=True)
+        try:
             if menit % 30 == 5:           # tiap 30 menit: rekam stok suara kalau kuota masih ada
                 isi_stok_otomatis()
         except Exception as e:
@@ -905,7 +934,8 @@ BANTUAN = ("❓ <b>PANDUAN DRAGON STUDIO</b>\n" + GARIS + "\n\n"
            "<code>/kuota</code> — kapan suara & latar siap (waktu terbaik bikin video)\n"
            "<code>/isibank 30</code> — buat 30 latar AI cadangan (pakai saat kuota AI gambar masih ada)\n"
            "<code>/stoksuara 5</code> — rekam 5 naskah + suara Gemini untuk stok · <code>/stok</code> — lihat stok\n"
-           "<code>/suaracadangan</code> — boleh/tidak pakai suara biasa saat kuota Gemini habis\n\n"
+           "<code>/suaracadangan</code> — boleh/tidak pakai suara biasa saat kuota Gemini habis\n"
+           "<code>/biaya</code> — saldo & perkiraan kapan habis · <code>/carabayar</code> — cara isi saldo\n\n"
            "📺 <b>Seri</b>: tekan <b>Lanjut Part 2</b> di bawah video untuk cerita bersambung.\n\n"
            "✨ <b>Kreasi</b>\n"
            "📸 Kirim foto wajah ke bot → otomatis jadi karakter kartun\n"
@@ -981,6 +1011,9 @@ def proses(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None, ulang=0):
         if panel and panel.id:
             api("editMessageText", chat_id=config.ADMIN_CHAT_ID, message_id=panel.id,
                 text=panel._teks().replace("⏳", "⏸️", 1) + "\n\n⏸️ Ditunda: menunggu suara Gemini", parse_mode="HTML")
+        import biaya
+        if biaya.saldo_habis():
+            e = "Saldo Gemini HABIS. Isi ulang di aistudio.google.com › Billing, lalu ketik /saldo <jumlah isi ulang>."
         kirim("🎙️ <b>Video ditunda supaya suaranya tetap khas (Gemini)</b>\n" + html.escape(str(e)) + "\n\n"
               + teks_status_kuota() + "\n\nBikin video lagi setelah suara Gemini 🟢 siap, atau pakai suara cadangan "
               "(suara biasa, kurang ekspresif).",
@@ -1196,7 +1229,8 @@ def tangani_teks(teks):
         menu_facebook()
     elif cmd in ("/kuota", "/siap"):
         kirim("🔋 <b>KESIAPAN SUARA & LATAR</b>\n" + GARIS + "\n" + teks_status_kuota(),
-              [[{"text": "🔄 Cek suara Gemini langsung", "callback_data": "cekgemini"}]])
+              [[{"text": "🔄 Cek suara Gemini langsung", "callback_data": "cekgemini"}],
+               [{"text": "💳 Biaya & saldo", "callback_data": "biaya"}]])
     elif cmd == "/isibank":   # isi bank latar AI sebanyak N (default 20) selagi kuota AI gambar ada
         import latar_bank
         import pipeline as _pl
@@ -1212,6 +1246,32 @@ def tangani_teks(teks):
         kirim(f"🎙️ Mulai merekam {n} naskah + suara Gemini{(' tema ' + tema_s) if tema_s else ''} "
               f"(stok sekarang {stok_suara.jumlah()}). Berhenti sendiri kalau kuota suara habis.")
         threading.Thread(target=_pl.isi_stok, args=(n, tema_s, kirim), daemon=True).start()
+    elif cmd in ("/saldo", "/biaya", "/tagihancf"):
+        import biaya
+        import media
+        angka = str(arg).replace("$", "").replace(",", ".").strip()
+        if cmd == "/saldo" and angka:
+            try:
+                biaya.atur_saldo(float(angka))
+                media._kuota.pop("suara_habis_sampai", None)   # saldo sudah diisi -> suara boleh dicoba lagi
+                media._simpan_kuota()
+                media._gemini_tts_mati = False
+                kirim(f"✅ Saldo Gemini dicatat <b>${float(angka):.2f}</b>.")
+            except ValueError:
+                kirim("Contoh: <code>/saldo 10</code> (dalam dolar, sesuai saldo di AI Studio).")
+        elif cmd == "/tagihancf" and angka:
+            try:
+                biaya.atur_tagihan_cf(int(float(angka)))
+                kirim(f"✅ Tagihan Cloudflare dicatat tiap tanggal <b>{int(float(angka))}</b>. "
+                      "Bot mengingatkan 2 hari sebelumnya.")
+            except ValueError:
+                kirim("Contoh: <code>/tagihancf 7</code> (tanggal kamu mulai berlangganan Workers Paid).")
+        kirim("💳 <b>BIAYA & SALDO</b>\n" + GARIS + "\n" + biaya.laporan() + "\n\n"
+              "• <code>/saldo 10</code> — catat saldo Gemini setelah isi ulang\n"
+              "• <code>/tagihancf 7</code> — tanggal tagihan Cloudflare\n"
+              "• <code>/carabayar</code> — cara isi saldo / bayar")
+    elif cmd == "/carabayar":
+        kirim(CARA_BAYAR)
     elif cmd == "/cekgemini":
         tangani_tombol({"id": "0", "data": "cekgemini", "message": {"message_id": 0}})
     elif cmd == "/suaracadangan":
@@ -1312,6 +1372,8 @@ def tangani_tombol(cq):
         menu_jadwal()
     elif data == "st:buka":
         menu_status()
+    elif data == "biaya":
+        tangani_teks("/biaya")
     elif data == "cekgemini":
         import media
         kirim("🔄 Mengecek suara Gemini langsung ke Google...")
