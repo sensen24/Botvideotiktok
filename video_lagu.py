@@ -63,6 +63,9 @@ def deskripsi_youtube(lagu):
 
 
 def buat(kategori=None, ide=None, lapor=print):
+    if not _lagu.siap():   # cek dulu sebelum memakai Gemini, supaya tidak buang biaya
+        raise RuntimeError("Belum ada kunci ElevenLabs. Isi ELEVENLABS_API_KEY di Railway > Variables, lalu tunggu "
+                           "bot restart (±1 menit).")
     kerja = config.DATA_DIR / f"kerja_lagu_{int(time.time())}"
     kerja.mkdir(parents=True, exist_ok=True)
     waktu = {}

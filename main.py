@@ -154,7 +154,13 @@ class Panel:
              ("✅ Naskah", 20, "Naskah siap"), ("📝", 24, "Membuat suara tokoh"), ("🎙️", 45, "Suara selesai"),
              ("🏞️", 50, "Melukis latar tempat"), ("🎬 Menganimasikan", 58, "Menganimasikan adegan")]
 
-    def __init__(self, label):
+    TAHAP_LAGU = [("✍️", 5, "Menulis lirik lagu"), ("🎼", 15, "Lirik lagu siap"),
+                  ("🎤 Merekam", 20, "Merekam nyanyian (ElevenLabs) & melukis latar"), ("🖼️ Latar", 40, "Latar siap"),
+                  ("🎤 Nyanyian siap", 50, "Nyanyian siap"), ("🖼️ Thumbnail", 53, "Thumbnail dibuat"),
+                  ("🎚️", 56, "Menganalisis ketukan lagu"), ("🎬 Menganimasikan", 58, "Menganimasikan")]
+
+    def __init__(self, label, lagu=False):
+        self.lagu = lagu
         self.label, self.mulai, self.persen, self.tahap = label, time.time(), 0, "Menyiapkan…"
         self.judul, self.catatan, self.terakhir_edit = "", [], 0
         r = kirim(self._teks())
@@ -170,7 +176,7 @@ class Panel:
         t += f"\n{bar} <b>{self.persen}%</b>\n{'✅' if selesai else '⏳'} {html.escape(self.tahap)}\n"
         t += f"⏱️ {detik // 60}m {detik % 60:02d}d"
         if not selesai:
-            t += " · estimasi total 3–10 menit"
+            t += " · estimasi total " + ("10–25 menit" if self.lagu else "3–10 menit")
         if self.catatan:
             t += "\n\n" + "\n".join(html.escape(c) for c in self.catatan[-4:])
         return t
@@ -182,14 +188,23 @@ class Panel:
             self.catatan.append(teks[:120]); ganti = True
         if teks.startswith("📝 Naskah:"):
             self.judul = teks.split(":", 1)[1].split("(")[0].strip()
-        if teks.startswith("🎬 Adegan"):
+        if teks.startswith("🎼 Lagu:"):
+            import re as _re
+            self.judul = _re.sub(r"<[^>]+>", "", teks.split(":", 1)[1].split("·")[0]).strip()
+        if teks.startswith("🎬 Animasi") and teks.rstrip().endswith("%"):
+            try:
+                n = int(teks.split()[-1].rstrip("%"))
+                self.persen, self.tahap = 58 + int(38 * n / 100), f"Menganimasikan {n}%"
+            except Exception:
+                pass
+        elif teks.startswith("🎬 Adegan"):
             try:
                 a, b = teks.split()[2].split("/")
                 self.persen, self.tahap = 58 + int(38 * int(a) / int(b)), f"Menganimasikan adegan {a}/{b}"
             except Exception:
                 pass
         else:
-            for awal, persen, nama in self.TAHAP:
+            for awal, persen, nama in (self.TAHAP_LAGU if self.lagu else self.TAHAP):
                 if teks.startswith(awal):
                     self.persen, self.tahap, ganti = max(self.persen, persen), nama, True
                     break
@@ -1223,7 +1238,7 @@ def proses(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None, ulang=0):
             tokoh = None
         label += (f" · {tokoh}" if tokoh else "") + (" (jadwal)" if dari_jadwal else "") + \
                  (" · percobaan ke-2" if ulang else "")
-        panel = Panel(label)
+        panel = Panel(label, lagu=bool(lagu_mod and (tema == "anak" or tema in lagu_mod.KATEGORI)))
         global cadangan_sekali
         pipeline.izinkan_cadangan = bool(setelan().get("suara_cadangan")) or cadangan_sekali
         cadangan_sekali = False
@@ -1274,7 +1289,7 @@ def proses(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None, ulang=0):
         if panel and panel.id:
             api("editMessageText", chat_id=config.ADMIN_CHAT_ID, message_id=panel.id,
                 text=panel._teks().replace("⏳", "❌", 1) + f"\n\n❌ Berhenti di {panel.persen}%", parse_mode="HTML")
-        if ulang == 0 and "Kuota AI" not in sebab:
+        if ulang == 0 and not any(x in sebab for x in ("Kuota AI", "Kunci", "Kredit", "Saldo")):
             kirim(f"⚠️ {sebab}\n🔁 Mencoba ulang otomatis sekali…")
             lanjut_ulang = True
         else:
