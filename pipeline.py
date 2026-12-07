@@ -463,6 +463,15 @@ def _render_video(cerita, data, latar, kerja, suara_full, lagu, out, lapor, samp
 
 
 def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
+    # PROYEK LAGU ANAK: tema "anak" (lagu acak) atau kategori lagu -> animasi lagu anak
+    try:
+        import lagu as _lagu
+        kategori_lagu = tuple(_lagu.KATEGORI)
+    except ImportError:
+        kategori_lagu = ()
+    if tema == "anak" or tema in kategori_lagu:
+        import video_lagu
+        return video_lagu.buat(None if tema == "anak" else tema, nama_tokoh, lapor)
     if lanjutan:  # mode seri: tema & tokoh utama sama dengan part sebelumnya
         tema = lanjutan.get("tema") or tema
         nama_tokoh = lanjutan.get("utama") or nama_tokoh

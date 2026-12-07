@@ -208,7 +208,7 @@ def cari(nama, tanpa_sementara=False):
     if nama in ("narator", "narrator", "pendongeng"):
         return NARATOR
     semua = KARAKTER + ([] if tanpa_sementara else SEMENTARA)
-    for k in semua:
+    for k in semua + list(globals().get("ANAK", [])):   # tokoh lagu anak dicari terpisah (bukan pemeran cerita)
         if nama == k["nama"].lower():
             return k
     for k in semua:   # nama lama tokoh yang sudah diganti pengguna tetap dikenali
@@ -303,7 +303,7 @@ def jadikan_realis(k, i=0):
     r = k["rupa"]
     w = r.setdefault("wajah", {})
     if r.get("hantu") or w.get("mulut_seram") or w.get("mulut_hantu") or \
-            str(w.get("mata", "")).startswith(("seram", "realis", "melotot", "hantu")):
+            str(w.get("mata", "")).startswith(("seram", "realis", "melotot", "hantu", "imut")):
         return
     mata = w.get("mata", "titik")
     w["bukaan"] = BUKAAN.get(mata, 11.0)
@@ -329,3 +329,61 @@ def terapkan_realis():
 
 
 terapkan_realis()
+
+
+# ================================================================ PEMERAN LAGU ANAK
+# Tokoh kartun anak bergaya imut (mata besar berkilau). "vokal" = gaya suara nyanyian untuk ElevenLabs Music.
+ANAK = [
+    {"nama": "Kiki", "sifat": "anak perempuan 6 tahun, ceria, suka menyanyi dan menari",
+     "vokal": "sweet bright little girl voice (about 6 years old)",
+     "suara": ["id-ID-GadisNeural", "+30Hz", "+0%"], "gemini": ["Leda", "anak perempuan ceria"],
+     "rupa": {"wajah": {"bentuk": "bulat_besar", "mata": "imut", "alis": "tipis", "hidung": "titik", "mulut": 0.8,
+                        "bulu_mata": True, "iris": "#7A4A22"},
+              "kulit": "#EDBE95", "pipi": [255, 130, 150], "rambut": "kuncir_dua", "warna_rambut": "#3A2216",
+              "ikat": "#FF5E8A", "pakaian": "kaos", "baju": "#FFD23F", "rok": "#FF7AA8", "celana": "#FF7AA8",
+              "sepatu": "#FF5E8A"}},
+    {"nama": "Bima", "sifat": "anak laki-laki 7 tahun, aktif, suka melompat dan bercanda",
+     "vokal": "cheerful energetic young boy voice (about 7 years old)",
+     "suara": ["id-ID-ArdiNeural", "+40Hz", "+5%"], "gemini": ["Puck", "anak laki-laki aktif"],
+     "rupa": {"wajah": {"bentuk": "bulat_besar", "mata": "imut", "alis": "naik", "hidung": "titik", "mulut": 0.8,
+                        "gigi": True, "iris": "#5A3418"},
+              "kulit": "#D9A273", "pipi": [245, 140, 120], "rambut": "poni_anak", "warna_rambut": "#1E1410",
+              "pakaian": "kaos_garis", "baju": "#3DA5FF", "celana": "#2C3E50", "sepatu": "#FFFFFF"}},
+    {"nama": "Lala", "sifat": "anak perempuan 5 tahun, lucu, polos, suka binatang",
+     "vokal": "tiny cute high-pitched little girl voice (about 5 years old)",
+     "suara": ["id-ID-GadisNeural", "+45Hz", "+0%"], "gemini": ["Aoede", "anak kecil lucu"],
+     "rupa": {"wajah": {"bentuk": "bulat_besar", "mata": "imut", "alis": "tipis", "hidung": "titik", "mulut": 0.8,
+                        "bulu_mata": True, "iris": "#4A2A14"},
+              "kulit": "#C98E62", "pipi": [250, 120, 140], "rambut": "bob", "warna_rambut": "#24160E",
+              "bando": "#9B59B6", "pakaian": "kaos", "baju": "#2ECC71", "rok": "#9B59B6", "celana": "#9B59B6",
+              "sepatu": "#F1C40F"}},
+    {"nama": "Dafa", "sifat": "anak laki-laki 5 tahun, gembul, doyan makan, lucu",
+     "vokal": "playful chubby little boy voice, slightly husky and funny",
+     "suara": ["id-ID-ArdiNeural", "+30Hz", "+0%"], "gemini": ["Fenrir", "anak gembul lucu"],
+     "rupa": {"wajah": {"bentuk": "lebar", "mata": "imut", "alis": "tebal", "hidung": "titik", "mulut": 0.9,
+                        "iris": "#3E2412"},
+              "kulit": "#E0A877", "pipi": [250, 130, 110], "rambut": "mangkok", "warna_rambut": "#2A1A10",
+              "gendut": True, "pakaian": "kaos", "baju": "#FF6B3D", "celana": "#1F6FB2", "sepatu": "#2D3436"}},
+    {"nama": "Kak Nina", "sifat": "kakak perempuan 17 tahun, ramah, pemandu acara, suka mengajak bernyanyi",
+     "vokal": "warm friendly young woman voice, kids TV presenter, clear and gentle",
+     "suara": ["id-ID-GadisNeural", "+0Hz", "+0%"], "gemini": ["Kore", "kakak ramah pemandu acara anak"],
+     "rupa": {"wajah": {"bentuk": "telur", "mata": "imut", "alis": "tipis", "hidung": "titik", "mulut": 0.9,
+                        "bulu_mata": True, "iris": "#5B3820"},
+              "kulit": "#E6B28A", "pipi": [245, 140, 150], "rambut": "panjang", "warna_rambut": "#2B1A10",
+              "bando": "#FF8FB1", "pakaian": "kaos", "baju": "#8E7CFF", "rok": "#FFB347", "celana": "#FFB347",
+              "sepatu": "#FFFFFF"}},
+]
+for _k in ANAK:   # TIDAK dimasukkan ke KARAKTER supaya cerita horor/lucu tidak memakai tokoh anak ini
+    _k["tampilan"] = _k["sifat"]
+
+
+def cari_anak(nama):
+    n = str(nama or "").lower().strip()
+    for k in ANAK:
+        if n == k["nama"].lower() or (len(n) >= 3 and n in k["nama"].lower()):
+            return k
+    return None
+
+
+def daftar_anak_teks():
+    return "\n".join(f"- {k['nama']}: {k['sifat']}" for k in ANAK)

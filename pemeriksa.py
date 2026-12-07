@@ -98,7 +98,7 @@ def cek_video(path, min_detik=None):
         berat.append("tidak ada gambar video")
     else:
         w, h = vid.get("width"), vid.get("height")
-        (oke if (w, h) == (1080, 1920) else ringan).append(f"resolusi {w}×{h}")
+        (oke if (w, h) in ((1080, 1920), (1920, 1080)) else ringan).append(f"resolusi {w}×{h}")
     if not aud:
         berat.append("tidak ada suara sama sekali")
     if durasi < min_detik:

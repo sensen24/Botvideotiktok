@@ -37,11 +37,48 @@ def info_halaman():
     return _cek(r, "cek halaman").get("name", "?")
 
 
-def upload(path_video, caption):
-    """Upload + terbitkan Reels. Hasil: teks laporan untuk Telegram."""
+def _ukuran(path_video):
+    import json as _j
+    import subprocess
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                              "stream=width,height:format=duration", "-of", "json", str(path_video)],
+                             capture_output=True, text=True, timeout=60).stdout
+        d = _j.loads(out)
+        st = d["streams"][0]
+        return int(st["width"]), int(st["height"]), float(d["format"]["duration"])
+    except Exception:
+        return 1080, 1920, 60.0
+
+
+def upload_video(path_video, caption, judul=""):
+    """Video biasa (horizontal / lebih dari 90 detik) ke Page: muncul di tab Video & bisa dapat iklan in-stream."""
+    page, token = config.FB_PAGE_ID, config.FB_PAGE_TOKEN
+    data = {"access_token": token, "description": caption[:5000]}
+    if judul:
+        data["title"] = judul[:250]
+    sampul = path_video.with_name(path_video.name + ".sampul.jpg")
+    files = {"source": (path_video.name, open(path_video, "rb"), "video/mp4")}
+    if sampul.exists():
+        files["thumb"] = (sampul.name, open(sampul, "rb"), "image/jpeg")
+    try:
+        r = requests.post(f"https://graph-video.facebook.com/v25.0/{page}/videos", data=data, files=files, timeout=1800)
+    finally:
+        for f in files.values():
+            f[1].close()
+    vid = _cek(r, "upload video").get("id")
+    return (f"✅ <b>Terkirim ke Facebook</b> (video panjang, sedang diproses).\n"
+            f"🔗 https://www.facebook.com/{page}/videos/{vid}")
+
+
+def upload(path_video, caption, judul=""):
+    """Upload ke Facebook: video vertikal pendek -> Reels, video horizontal/panjang -> Video biasa."""
     if not siap():
         return ("⚠️ Facebook belum diatur. Isi <b>FB_PAGE_ID</b> dan <b>FB_PAGE_TOKEN</b> "
                 "di Railway › Variables.")
+    w, h, dur = _ukuran(path_video)
+    if w > h or dur > 90:
+        return upload_video(path_video, caption, judul)
     page, token = config.FB_PAGE_ID, config.FB_PAGE_TOKEN
     # 1) mulai sesi upload
     data = _cek(requests.post(f"{API}/{page}/video_reels", timeout=60,
@@ -57,6 +94,16 @@ def upload(path_video, caption):
     _cek(requests.post(f"{API}/{page}/video_reels", timeout=60, data={
         "access_token": token, "video_id": video_id, "upload_phase": "finish",
         "video_state": "PUBLISHED", "description": caption[:2000]}), "terbitkan")
+    # 3b) pasang sampul (thumbnail) kalau ada
+    sampul = path_video.with_name(path_video.name + ".sampul.jpg")
+    if sampul.exists():
+        try:
+            with open(sampul, "rb") as f:
+                requests.post(f"{API}/{video_id}/thumbnails", timeout=60,
+                              data={"access_token": token, "is_preferred": "true"},
+                              files={"source": (sampul.name, f, "image/jpeg")})
+        except Exception as e:
+            print("Sampul Facebook gagal:", e, flush=True)
     # 4) tunggu diproses (maks ±3 menit)
     status = "diproses"
     for _ in range(18):

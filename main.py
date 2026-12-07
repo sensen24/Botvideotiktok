@@ -15,6 +15,14 @@ import tiktok
 import facebook
 import pemeriksa
 try:
+    import youtube
+except Exception as _e:  # noqa
+    youtube = None
+try:
+    import lagu as lagu_mod
+except Exception as _e:  # noqa
+    lagu_mod = None
+try:
     import kreasi
 except Exception as _e:  # noqa
     kreasi = None
@@ -61,8 +69,18 @@ SETELAN = config.DATA_DIR / "pengaturan.json"
 kunci_buat = threading.Lock()
 kunci_upload = threading.Lock()
 
-TEMA_NAMA = {"horor": "👻 Horor", "lucu": "😂 Lucu", "horor-lucu": "🤡 Horor Lucu",
-             "legenda": "📜 Legenda", "wonogiri": "🏚️ Horor Wonogiri", "fakta": "🌍 Fakta Unik"}
+TEMA_CERITA = {"horor": "👻 Horor", "lucu": "😂 Lucu", "horor-lucu": "🤡 Horor Lucu",
+               "legenda": "📜 Legenda", "wonogiri": "🏚️ Horor Wonogiri", "fakta": "🌍 Fakta Unik"}
+TEMA_LAGU = dict(lagu_mod.NAMA_KATEGORI) if lagu_mod else {}   # kategori lagu anak
+TEMA_NAMA = {**TEMA_CERITA, **TEMA_LAGU, **({"anak": "🎲 Lagu acak"} if lagu_mod else {})}
+PROYEK_NAMA = {"cerita": "🎬 Cerita Kartun", "lagu": "🎵 Lagu Anak"}
+
+
+def mode_lagu():
+    """Proyek aktif: 'lagu' (animasi lagu anak) atau 'cerita' (kartun horor/lucu untuk TikTok)."""
+    if not lagu_mod:
+        return False
+    return (setelan().get("proyek") or getattr(config, "PROYEK", "cerita")) == "lagu"
 def nama_tema(kode, bawaan="🎲 Tema acak"):
     if kode in TEMA_NAMA:
         return TEMA_NAMA[kode]
@@ -195,7 +213,15 @@ def lapor(teks):
 CARA_BAYAR = (
     "💳 <b>CARA BAYAR</b>\n"
     "━━━━━━━━━━━━━━\n"
-    "<b>🎙️ Gemini (suara + naskah) — isi saldo dulu (prepay)</b>\n"
+    "<b>🎤 ElevenLabs Music (nyanyian lagu) — langganan bulanan</b>\n"
+    "1. Daftar di <b>elevenlabs.io</b> › Subscription › pilih <b>Starter</b> atau <b>Creator</b> "
+    "(paket gratis TIDAK boleh untuk YouTube/Facebook yang dimonetisasi)\n"
+    "2. Bayar pakai Visa/Mastercard yang bisa transaksi luar negeri\n"
+    "3. Profile › <b>API Keys</b> › buat kunci (beri izin Music) → isi <code>ELEVENLABS_API_KEY</code> di Railway\n"
+    "4. Sisa kredit dibaca langsung dari akunmu: ketik <code>/biaya</code>. Bot memberi tahu kalau kredit habis\n"
+    "Lagu 3–4 menit kira-kira memakai kredit setara 3–4 menit musik; bot menghitung rata-rata kredit per lagu "
+    "setelah beberapa video.\n\n"
+    "<b>🎙️ Gemini (penulis lirik) — isi saldo dulu (prepay)</b>\n"
     "1. Buka <b>aistudio.google.com</b> › menu <b>Billing</b> (atau API Keys › <b>Set up billing</b>)\n"
     "2. Tambah kartu Visa/Mastercard (kartu debit/kredit yang bisa transaksi luar negeri)\n"
     "3. Isi saldo minimal <b>$10</b>. Bisa nyalakan <b>auto-reload</b> supaya terisi otomatis saat menipis\n"
@@ -216,6 +242,12 @@ CARA_BAYAR = (
 def jelaskan_error(e):
     """Ubah error teknis jadi penjelasan yang mudah dimengerti."""
     t = str(e).lower()
+    if "elevenlabs" in t and ("kredit" in t or "credits" in t or "quota" in t):
+        return "Kredit ElevenLabs habis. Isi ulang / naikkan paket di elevenlabs.io › Subscription."
+    if "elevenlabs" in t and ("401" in t or "403" in t or "kunci" in t):
+        return "Kunci ElevenLabs salah/belum diisi. Cek ELEVENLABS_API_KEY di Railway › Variables."
+    if "elevenlabs" in t:
+        return "Perekaman lagu di ElevenLabs gagal (biasanya sementara)."
     if "402" in t or "saldo gemini habis" in t or "payment required" in t:
         return "Saldo Gemini habis. Isi ulang di aistudio.google.com › Billing, lalu ketik /saldo <jumlah>."
     if "429" in t or "quota" in t or "resource_exhausted" in t:
@@ -266,16 +298,25 @@ def kirim_sampul(path, cerita):
     sampul = path.with_name(path.name + ".sampul.jpg")
     if not sampul.exists():
         return
-    teks = (f"🖼️ <b>Sampul & judul siap upload</b>\n\n<b>Judul:</b>\n<code>{html.escape(cerita.get('judul', ''))}</code>\n\n"
-            f"<b>Caption:</b>\n<code>{html.escape(cerita.get('caption', ''))[:800]}</code>\n\n"
-            "Upload lewat tombol bot → sampul dipasang otomatis.\n"
-            "Upload manual di TikTok → pilih cover = frame paling akhir video.")
+    if cerita.get("jenis_video") == "lagu":
+        teks = (f"🖼️ <b>Thumbnail & judul siap upload</b>\n\n<b>Judul YouTube:</b>\n"
+                f"<code>{html.escape(cerita.get('judul_video', ''))}</code>\n\n"
+                f"<b>Tag:</b> <code>{html.escape(', '.join(cerita.get('tag', [])))[:300]}</code>\n\n"
+                "Deskripsi + lirik lengkap dikirim di pesan berikutnya. Upload lewat tombol bot → thumbnail "
+                "& tanda <b>Dibuat untuk anak-anak</b> dipasang otomatis.")
+    else:
+        teks = (f"🖼️ <b>Sampul & judul siap upload</b>\n\n<b>Judul:</b>\n<code>{html.escape(cerita.get('judul', ''))}</code>\n\n"
+                f"<b>Caption:</b>\n<code>{html.escape(cerita.get('caption', ''))[:800]}</code>\n\n"
+                "Upload lewat tombol bot → sampul dipasang otomatis.\n"
+                "Upload manual di TikTok → pilih cover = frame paling akhir video.")
     try:
         with open(sampul, "rb") as f:
             requests.post(f"{TG}/sendPhoto", timeout=120, files={"photo": (sampul.name, f, "image/jpeg")},
                           data={"chat_id": config.ADMIN_CHAT_ID, "caption": teks[:1000], "parse_mode": "HTML"})
     except Exception as e:
         print("Kirim sampul gagal:", e, flush=True)
+    if cerita.get("deskripsi_youtube"):
+        kirim("📝 <b>Deskripsi YouTube</b> (salin):\n<code>" + html.escape(cerita["deskripsi_youtube"])[:3800] + "</code>")
 
 
 def kirim_video(path, caption, tombol):
@@ -292,11 +333,16 @@ def kirim_video(path, caption, tombol):
             return
     thumb = path.with_suffix(".thumb.jpg")
     sampul = asli.with_name(asli.name + ".sampul.jpg")
+    try:
+        w, h, _ = facebook._ukuran(path)
+    except Exception:
+        w, h = 1080, 1920
+    ts = "320:180" if w > h else "320:568"
     if sampul.exists():   # thumbnail Telegram = sampul video
-        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(sampul), "-vf", "scale=320:568", str(thumb)])
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(sampul), "-vf", f"scale={ts}", str(thumb)])
     else:
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "1.5", "-i", str(path), "-frames:v", "1",
-                        "-vf", "scale=320:568", str(thumb)])
+                        "-vf", f"scale={ts}", str(thumb)])
     try:
         lama = int(float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
                                          "-of", "default=nw=1:nk=1", str(path)],
@@ -309,7 +355,7 @@ def kirim_video(path, caption, tombol):
     try:
         r = requests.post(f"{TG}/sendVideo", timeout=300, files=files,
                           data={"chat_id": config.ADMIN_CHAT_ID, "caption": caption[:1000],
-                                "width": 1080, "height": 1920, "duration": lama,
+                                "width": w, "height": h, "duration": lama,
                                 "supports_streaming": "true",
                                 "reply_markup": json.dumps({"inline_keyboard": tombol})})
         if not r.json().get("ok"):
@@ -323,7 +369,7 @@ def kirim_video(path, caption, tombol):
 
 
 # ================================================================ MENU
-MENU_BAWAH = {
+MENU_CERITA = {
     "keyboard": [
         [{"text": "🎬 Buat Video"}],
         [{"text": "👻 Horor"}, {"text": "😂 Lucu"}, {"text": "🤡 Horor Lucu"}],
@@ -331,13 +377,34 @@ MENU_BAWAH = {
         [{"text": "🌍 Fakta Unik"}],
         [{"text": "🎭 Karakter"}, {"text": "⏰ Jadwal"}],
         [{"text": "📤 TikTok"}, {"text": "📘 Facebook"}, {"text": "📊 Status"}, {"text": "❓ Bantuan"}],
+        [{"text": "🔁 Ganti ke Lagu Anak"}],
     ],
     "resize_keyboard": True,
     "is_persistent": True,
     "input_field_placeholder": "Pilih menu di bawah 👇",
 }
 
+MENU_LAGU = {
+    "keyboard": [
+        [{"text": "🎬 Buat Lagu Anak"}],
+        [{"text": "📚 Belajar Seru"}, {"text": "🪥 Kebiasaan Baik"}, {"text": "🐘 Hewan Lucu"}],
+        [{"text": "🇮🇩 Nusantara"}, {"text": "🌈 Alam & Cuaca"}, {"text": "🚌 Kendaraan"}],
+        [{"text": "🌙 Lagu Tidur"}, {"text": "🎭 Karakter"}, {"text": "⏰ Jadwal"}],
+        [{"text": "▶️ YouTube"}, {"text": "📘 Facebook"}, {"text": "📊 Status"}, {"text": "❓ Bantuan"}],
+        [{"text": "🔁 Ganti ke Cerita Kartun"}],
+    ],
+    "resize_keyboard": True,
+    "is_persistent": True,
+    "input_field_placeholder": "Pilih menu di bawah 👇",
+}
+
+MENU_BAWAH = MENU_CERITA
+
 def tombol_video(path, cerita):
+    if cerita.get("jenis_video") == "lagu":
+        return [[{"text": "▶️ Upload ke YouTube", "callback_data": f"y:{path.name}"[:64]},
+                 {"text": "📘 Upload ke Facebook", "callback_data": f"f:{path.name}"[:64]}],
+                [{"text": "🔁 Lagu baru (kategori sama)", "callback_data": f"t:{cerita.get('kategori') or 'acak'}"[:64]}]]
     tombol = [[{"text": "📤 Upload ke TikTok", "callback_data": f"u:{path.name}"[:64]},
                {"text": "📘 Upload ke Facebook", "callback_data": f"f:{path.name}"[:64]}]]
     if cerita.get("part", 1) < 3 and cerita.get("tema") not in ("legenda", "fakta"):  # cerita utuh, tanpa part
@@ -384,9 +451,12 @@ def url_app():
         suara = "cadangan" if (media._gemini_tts_mati or media.habis("suara")) else "gemini"
     except Exception:
         suara = "gemini"
-    q = {"jadwal": ",".join(s["jadwal"]), "aktif": int(bool(s["jadwal_aktif"])), "auto": int(bool(s["auto_post"])),
+    q = {"jadwal": ",".join(s["jadwal"]), "aktif": int(bool(s["jadwal_aktif"])),
+         "auto": int(bool(s.get("auto_yt") if mode_lagu() else s["auto_post"])),
+         "pr": "lagu" if mode_lagu() else "cerita", "yt": int(bool(youtube and youtube.sudah_login())),
          "seri": int(bool(s.get("mode_seri"))), "total": total, "hari": hari, "sibuk": int(kunci_buat.locked()),
-         "tiktok": int(tiktok.sudah_login()), "berikut": jadwal_berikut(s), "suara": suara,
+         "tiktok": int(tiktok.sudah_login()),
+         "berikut": jadwal_berikut(s), "suara": suara,
          "privasi": s.get("privasi", ""), "antri": len(antrian), "t": int(time.time())}
     try:
         k = media.status_kuota()
@@ -412,7 +482,7 @@ def url_app():
 
 
 def menu_bawah():
-    m = json.loads(json.dumps(MENU_BAWAH))
+    m = json.loads(json.dumps(MENU_LAGU if mode_lagu() else MENU_CERITA))
     if getattr(config, "MINIAPP_URL", ""):
         m["keyboard"].insert(0, [{"text": "📱 Buka App Dragon Studio", "web_app": {"url": url_app()}}])
     return m
@@ -428,7 +498,14 @@ def tangani_app(teks):
     if d.get("a") == "buat":
         tema = d.get("tema") if tema_valid(d.get("tema")) else None
         tokoh = None
-        if tema in ("legenda", "wonogiri", "fakta") and story:
+        if lagu_mod and tema in lagu_mod.KATEGORI:
+            daftar = lagu_mod.KATEGORI[tema][2]
+            judul = str(d.get("judul") or "")
+            if judul:
+                tokoh = judul[:120]
+            elif isinstance(d.get("idx"), int):
+                tokoh = daftar[d["idx"] % len(daftar)]
+        elif tema in ("legenda", "wonogiri", "fakta") and story:
             daftar = story.IDE[tema]
             judul = str(d.get("judul") or "")
             cocok = [i for i in daftar if judul and i.lower().startswith(judul.lower()[:18])]
@@ -441,6 +518,8 @@ def tangani_app(teks):
         kirim(f"📱 Dari aplikasi: {nama_tema(tema)} · "
               f"<b>{html.escape(tokoh or 'giliran')}</b>")
         jalankan(tema, tokoh)
+    elif d.get("a") == "proyek" and d.get("p") in PROYEK_NAMA:
+        ganti_proyek(d["p"])
     elif d.get("a") == "minta_foto":
         minta_foto()
     elif d.get("a") == "nama" and kreasi:
@@ -475,7 +554,7 @@ def tangani_app(teks):
             caption = cap_file.read_text() if cap_file.exists() else cerita.get("caption", "")
             kirim_video(path, f"🎬 {cerita.get('judul', '')}\n\n{caption}", tombol_video(path, cerita))
         elif d["a"] == "upload":
-            upload_bg(path)
+            (upload_yt_bg if cerita.get("jenis_video") == "lagu" else upload_bg)(path)
         elif d["a"] == "upload_fb":
             upload_fb_bg(path)
         else:
@@ -493,23 +572,31 @@ def tangani_app(teks):
             except ValueError:
                 pass
         simpan(jadwal=sorted(set(jam))[:12] or setelan()["jadwal"], jadwal_aktif=bool(d.get("aktif")),
-               auto_post=bool(d.get("auto")), mode_seri=bool(d.get("seri")))
+               mode_seri=bool(d.get("seri")))
+        simpan(**({"auto_yt": bool(d.get("auto"))} if mode_lagu() else {"auto_post": bool(d.get("auto"))}))
         s = setelan()
         kirim("💾 <b>Pengaturan disimpan dari aplikasi</b>\n"
               f"⏰ Jadwal: <b>{', '.join(s['jadwal'])}</b> ({'aktif' if s['jadwal_aktif'] else 'mati'})\n"
-              f"📤 Auto upload: <b>{'ON' if s['auto_post'] else 'OFF'}</b> · 📺 Seri: "
+              f"📤 Auto upload: <b>{'ON' if (s.get('auto_yt') if mode_lagu() else s['auto_post']) else 'OFF'}</b> · 📺 Seri: "
               f"<b>{'ON' if s.get('mode_seri') else 'OFF'}</b>", keyboard_bawah=True)
 
 
 PERINTAH = [
     ("start", "🏠 Menu utama"),
-    ("buat", "🎬 Buat video baru"),
+    ("proyek", "🔁 Pilih proyek: Cerita Kartun / Lagu Anak"),
+    ("buat", "🎬 Buat video baru (proyek aktif)"),
     ("horor", "👻 Video horor"),
     ("lucu", "😂 Video lucu"),
     ("hororlucu", "🤡 Video horor lucu"),
     ("legenda", "📜 Legenda Indonesia"),
     ("wonogiri", "🏚️ Horor Wonogiri (mitos asli)"),
     ("fakta", "🌍 Fakta unik dunia"),
+    ("lagu", "🎵 Lagu dengan ide sendiri, contoh: /lagu naik sepeda"),
+    ("belajar", "📚 Lagu belajar (angka, warna, huruf)"),
+    ("kebiasaan", "🪥 Lagu kebiasaan baik"),
+    ("hewan", "🐘 Lagu hewan"),
+    ("nusantara", "🇮🇩 Lagu nusantara"),
+    ("tidur", "🌙 Lagu tidur"),
     ("karakter", "🎭 Daftar karakter"),
     ("fototokoh", "📸 Buat karakter dari foto"),
     ("gantinama", "✏️ Ganti nama tokoh"),
@@ -517,6 +604,9 @@ PERINTAH = [
     ("kreasi", "🗂️ Kelola kreasi saya"),
     ("jadwal", "⏰ Atur jadwal otomatis"),
     ("tiktok", "📤 Akun & upload TikTok"),
+    ("youtube", "▶️ Akun & upload YouTube"),
+    ("facebook", "📘 Upload Facebook"),
+    ("biaya", "💳 Sisa kredit ElevenLabs & biaya"),
     ("status", "📊 Status bot"),
     ("bantuan", "❓ Cara pakai"),
     ("log", "🧾 Lihat catatan error"),
@@ -526,9 +616,9 @@ PERINTAH = [
 def pasang_menu():
     api("setMyCommands", commands=[{"command": c, "description": d} for c, d in PERINTAH])
     api("setChatMenuButton", chat_id=int(config.ADMIN_CHAT_ID), menu_button={"type": "commands"})
-    api("setMyDescription", description="Bot pembuat video animasi kartun horor & lucu otomatis, "
-                                        "lengkap dengan upload ke TikTok.")
-    api("setMyShortDescription", short_description="🎬 Video animasi kartun otomatis → TikTok")
+    api("setMyDescription", description="Bot pembuat video otomatis dengan 2 proyek: cerita kartun horor & lucu "
+                                        "(TikTok) dan animasi lagu anak (YouTube & Facebook).")
+    api("setMyShortDescription", short_description="🎬 Kartun TikTok & 🎵 lagu anak YouTube, otomatis")
 
 
 GARIS = "━━━━━━━━━━━━━━━━━━"
@@ -560,6 +650,41 @@ def catat_video_jadi():
 
 
 def menu_utama():
+    (menu_utama_lagu if mode_lagu() else menu_utama_cerita)()
+
+
+def ganti_proyek(p):
+    simpan(proyek=p)
+    kirim(f"🔁 Proyek aktif: <b>{PROYEK_NAMA[p]}</b>\n" + ("Menu, jadwal acak, dan auto upload sekarang untuk "
+          "<b>lagu anak</b> (YouTube & Facebook)." if p == "lagu" else "Menu, jadwal acak, dan auto upload sekarang untuk "
+          "<b>cerita kartun</b> (TikTok & Facebook)."), keyboard_bawah=True)
+    menu_utama()
+
+
+def menu_utama_lagu():
+    s = setelan()
+    total, hari_ini = statistik()
+    status = "⏳ Sedang membuat video" if kunci_buat.locked() else "🟢 Siap"
+    yt = bool(youtube and youtube.sudah_login())
+    kirim("🐉 <b>DRAGON STUDIO</b> · Animasi Lagu Anak\n"
+          f"{GARIS}\n"
+          f"Status: <b>{status}</b>\n"
+          f"Video dibuat: <b>{hari_ini}</b> hari ini · <b>{total}</b> total\n"
+          f"Jadwal: <b>{jadwal_berikut(s)}</b>\n"
+          f"YouTube: <b>{'🟢 terhubung' if yt else '⚪ belum login'}</b> · auto {'ON' if s.get('auto_yt') else 'OFF'}\n"
+          f"Facebook: <b>{'🟢 siap' if facebook.siap() else '⚪ belum diatur'}</b> · auto {'ON' if s.get('auto_fb') else 'OFF'}\n"
+          f"{GARIS}\n"
+          "Pilih menu di bawah 👇", keyboard_bawah=True)
+    kirim("⚡ <b>Aksi cepat</b>", [
+        [{"text": "🎲 Buat lagu acak sekarang", "callback_data": "k:anak:acak"}],
+        [{"text": "📚 Belajar", "callback_data": "t:belajar"}, {"text": "🪥 Kebiasaan", "callback_data": "t:kebiasaan"},
+         {"text": "🐘 Hewan", "callback_data": "t:hewan"}],
+        [{"text": "🇮🇩 Nusantara", "callback_data": "t:nusantara"}, {"text": "🌙 Lagu Tidur", "callback_data": "t:tidur"}],
+        [{"text": "⏰ Jadwal", "callback_data": "j:buka"}, {"text": "📊 Status", "callback_data": "st:buka"}],
+        [{"text": "🔁 Ganti ke proyek Cerita Kartun", "callback_data": "pr:cerita"}]])
+
+
+def menu_utama_cerita():
     s = setelan()
     total, hari_ini = statistik()
     status = "⏳ Sedang membuat video" if kunci_buat.locked() else "🟢 Siap"
@@ -578,11 +703,25 @@ def menu_utama():
         [{"text": "👻 Horor", "callback_data": "t:horor"}, {"text": "😂 Lucu", "callback_data": "t:lucu"},
          {"text": "🏚️ Wonogiri", "callback_data": "t:wonogiri"}],
         [{"text": "🌍 Fakta Unik", "callback_data": "t:fakta"}],
-        [{"text": "⏰ Jadwal", "callback_data": "j:buka"}, {"text": "📊 Status", "callback_data": "st:buka"}]])
+        [{"text": "⏰ Jadwal", "callback_data": "j:buka"}, {"text": "📊 Status", "callback_data": "st:buka"}],
+        [{"text": "🔁 Ganti ke proyek Lagu Anak", "callback_data": "pr:lagu"}]])
 
 
-def tombol_tema():
-    baris = [[{"text": n, "callback_data": f"t:{k}"}] for k, n in TEMA_NAMA.items()]
+def tombol_tema(lagu=None):
+    if lagu is None:
+        lagu = mode_lagu()
+    if lagu and lagu_mod:
+        baris, isi = [], []
+        for k, n in TEMA_NAMA.items():
+            isi.append({"text": n, "callback_data": f"t:{k}"})
+            if len(isi) == 2:
+                baris.append(isi)
+                isi = []
+        if isi:
+            baris.append(isi)
+        return baris + [[{"text": "🎲 Lagu acak", "callback_data": "k:anak:acak"}],
+                        [{"text": "✍️ Ide lagu sendiri", "callback_data": "lagu:ide"}]]
+    baris = [[{"text": n, "callback_data": f"t:{k}"}] for k, n in TEMA_CERITA.items()]
     if kreasi:
         for kode, t in kreasi.daftar_tema().items():
             baris.append([{"text": f"{t['emoji']} {t['nama']} ✨", "callback_data": f"t:{kode}"[:64]}])
@@ -610,11 +749,24 @@ def tombol_legenda(tema="legenda"):
     return baris
 
 
+def tombol_ide_lagu(tema):
+    baris = []
+    for i, ide in enumerate(lagu_mod.KATEGORI[tema][2]):
+        baris.append([{"text": f"🎵 {ide}"[:60], "callback_data": f"k:{tema}:{i}"}])
+    baris.append([{"text": "🎲 Acak (kategori ini)", "callback_data": f"k:{tema}:acak"}])
+    baris.append([{"text": "⬅️ Kembali", "callback_data": "menu:buat"}])
+    return baris
+
+
 def tombol_karakter(tema):
+    if lagu_mod and tema in lagu_mod.KATEGORI:
+        return tombol_ide_lagu(tema)
     if tema in ("legenda", "wonogiri", "fakta"):
         return tombol_legenda(tema)
     baris, isi = [], []
     for k in karakter.KARAKTER:
+        if k in getattr(karakter, "ANAK", []):
+            continue
         isi.append({"text": k["nama"], "callback_data": f"k:{tema}:{k['nama']}"[:64]})
         if len(isi) == 2:
             baris.append(isi)
@@ -627,6 +779,13 @@ def tombol_karakter(tema):
 
 
 def menu_karakter():
+    if mode_lagu():
+        teks = "🎭 <b>Tokoh Penyanyi</b>\n\n" + "\n".join(
+            f"• <b>{html.escape(k['nama'])}</b> — {html.escape(k['sifat'])}" for k in karakter.ANAK)
+        teks += ("\n\nAI memilih 2–4 tokoh yang paling cocok untuk tiap lagu. Tiap tokoh punya warna suara "
+                 "nyanyi sendiri (anak perempuan, anak laki-laki, balita, kakak pemandu).")
+        kirim(teks)
+        return
     buatan = [k for k in karakter.KARAKTER if k.get("buatan")]
     teks = f"🎭 <b>{len(karakter.KARAKTER)} Karakter</b>\n\n" + "\n".join(
         f"• <b>{html.escape(k['nama'])}</b>{' ✨' if k.get('buatan') else ''} — {html.escape(k['sifat'])}"
@@ -791,27 +950,32 @@ def menu_jadwal(pesan_id=None):
     s = setelan()
     tema_j = s.get("jadwal_tema") or {}
     khusus = s.get("jadwal_khusus") or {}
+    lagu_on = mode_lagu()
+    auto = s.get("auto_yt") if lagu_on else s["auto_post"]
     teks = ("⏰ <b>Jadwal Otomatis</b> (WIB)\n\n"
             f"Jam: <b>{', '.join(f'{j} ({nama_tema(tema_j[j], tema_j[j])})' if j in tema_j else j for j in s['jadwal']) or '-'}</b>\n"
             + (f"Khusus: <b>{', '.join(f'{k} ({nama_tema(v, v)})' for k, v in khusus.items())}</b>\n" if khusus else "")
-            + 
-            f"Status: <b>{'✅ Aktif' if s['jadwal_aktif'] else '⛔ Mati'}</b>\n"
-            f"Auto upload TikTok: <b>{'✅ ON' if s['auto_post'] else '⛔ OFF'}</b>\n"
-            f"Mode seri: <b>{'✅ ON' if s.get('mode_seri') else '⛔ OFF'}</b> "
-            "(jadwal melanjutkan cerita jadi Part 1, 2, 3)\n\n"
-            "Ubah jam: kirim <code>/jadwal 08:00,12:00,19:00</code>")
+            + f"Status: <b>{'✅ Aktif' if s['jadwal_aktif'] else '⛔ Mati'}</b>\n"
+            f"Auto upload {'YouTube' if lagu_on else 'TikTok'}: <b>{'✅ ON' if auto else '⛔ OFF'}</b>\n"
+            + ("" if lagu_on else f"Mode seri: <b>{'✅ ON' if s.get('mode_seri') else '⛔ OFF'}</b> "
+               "(jadwal melanjutkan cerita jadi Part 1, 2, 3)\n")
+            + "\nUbah jam: kirim <code>/jadwal 06:00,16:00</code>")
     tombol = [
         [{"text": "⛔ Matikan jadwal" if s["jadwal_aktif"] else "✅ Aktifkan jadwal",
           "callback_data": "j:toggle"}],
-        [{"text": "📤 Auto upload: OFF" if s["auto_post"] else "📤 Auto upload: ON",
-          "callback_data": "j:auto"}],
-        [{"text": "⭐ Pakai jadwal rekomendasi (+tema)", "callback_data": "j:rek"}],
-        [{"text": "🕗 2x sehari (12, 19)", "callback_data": "j:set:12:00,19:00"},
-         {"text": "🕗 3x sehari", "callback_data": "j:set:08:00,12:00,19:00"}],
-        [{"text": "🕗 5x sehari", "callback_data": "j:set:07:00,10:00,13:00,17:00,20:00"}],
-        [{"text": "📺 Mode seri: ON (Part 1-3)" if s.get("mode_seri") else "📺 Mode seri: OFF",
-          "callback_data": "j:seri"}],
+        [{"text": "📤 Auto upload: OFF" if auto else "📤 Auto upload: ON", "callback_data": "j:auto"}],
+        [{"text": "⭐ Pakai jadwal rekomendasi (+kategori)", "callback_data": "j:rek"}],
     ]
+    if lagu_on:
+        tombol += [[{"text": "🕗 1x sehari (16)", "callback_data": "j:set:15:30"},
+                    {"text": "🕗 2x sehari (6, 16)", "callback_data": "j:set:05:30,15:30"}],
+                   [{"text": "🕗 3x sehari (6, 16, 18.30)", "callback_data": "j:set:05:30,15:30,18:00"}]]
+    else:
+        tombol += [[{"text": "🕗 2x sehari (12, 19)", "callback_data": "j:set:12:00,19:00"},
+                    {"text": "🕗 3x sehari", "callback_data": "j:set:08:00,12:00,19:00"}],
+                   [{"text": "🕗 5x sehari", "callback_data": "j:set:07:00,10:00,13:00,17:00,20:00"}],
+                   [{"text": "📺 Mode seri: ON (Part 1-3)" if s.get("mode_seri") else "📺 Mode seri: OFF",
+                     "callback_data": "j:seri"}]]
     (edit(pesan_id, teks, tombol) if pesan_id else kirim(teks, tombol))
 
 
@@ -882,6 +1046,8 @@ def teks_status_kuota():
 
 def isi_stok_otomatis(paksa=False):
     """Rekam stok suara sampai target, selagi kuota suara Gemini ada (jalan di belakang)."""
+    if mode_lagu():
+        return   # proyek lagu anak tidak memakai stok suara cerita
     import media
     import stok_suara
     import pipeline as _pl
@@ -939,6 +1105,28 @@ def menu_status():
     s = setelan()
     total, hari_ini = statistik()
     sibuk = (f"⏳ membuat video (mulai {s.get('sedang_proses') or '?'})" if kunci_buat.locked() else "🟢 siap")
+    if mode_lagu():
+        try:
+            import biaya
+            musik = biaya.laporan_musik()
+        except Exception as e:
+            musik = f"🎤 ElevenLabs: {html.escape(str(e)[:100])}"
+        yt = bool(youtube and youtube.sudah_login())
+        kirim("📊 <b>STATUS BOT</b>\n"
+              f"{GARIS}\n"
+              f"🤖 Bot: <b>{sibuk}</b>\n"
+              f"📥 Antrian: <b>{len(antrian)}</b>\n"
+              f"🎞️ Video: <b>{hari_ini}</b> hari ini · <b>{total}</b> total\n"
+              f"{musik}\n"
+              f"{GARIS}\n"
+              f"⏰ Jadwal: {', '.join(s['jadwal']) or '-'} ({'aktif' if s['jadwal_aktif'] else 'mati'})\n"
+              f"⏭️ Berikutnya: {jadwal_berikut(s)}\n"
+              f"{GARIS}\n"
+              f"▶️ YouTube: {'🟢 terhubung' if yt else '⚪ belum login'} · auto {'ON' if s.get('auto_yt') else 'OFF'} · "
+              f"{s.get('privasi_yt', 'private')}\n"
+              f"📘 Facebook: {'🟢 siap' if facebook.siap() else '⚪ belum diatur'} · auto {'ON' if s.get('auto_fb') else 'OFF'}",
+              [[{"text": "🔄 Refresh", "callback_data": "st:buka"}, {"text": "🧾 Log", "callback_data": "lihat_log"}]])
+        return
     teks_kuota = teks_status_kuota()
     seri = s.get("seri_terakhir") or {}
     kirim("📊 <b>STATUS BOT</b>\n"
@@ -959,7 +1147,7 @@ def menu_status():
           [[{"text": "🔄 Refresh", "callback_data": "st:buka"}, {"text": "🧾 Log", "callback_data": "lihat_log"}]])
 
 
-BANTUAN = ("❓ <b>PANDUAN DRAGON STUDIO</b>\n" + GARIS + "\n\n"
+BANTUAN_CERITA = ("❓ <b>PANDUAN DRAGON STUDIO</b>\n" + GARIS + "\n\n"
            "1️⃣ Tekan <b>🎬 Buat Video</b> → pilih tema → pilih karakter.\n"
            "2️⃣ Tunggu 3–10 menit, video dikirim ke sini.\n"
            "3️⃣ Tekan <b>📤 Upload ke TikTok</b> di bawah video, atau nyalakan auto upload.\n\n"
@@ -979,6 +1167,22 @@ BANTUAN = ("❓ <b>PANDUAN DRAGON STUDIO</b>\n" + GARIS + "\n\n"
            "📸 Kirim foto wajah ke bot → otomatis jadi karakter kartun\n"
            "<code>/gantinama Raka ke Joko</code> — ganti nama tokoh\n"
            "<code>/tema</code> — buat tema cerita sendiri · <code>/kreasi</code> — kelola")
+
+BANTUAN_LAGU = ("❓ <b>PANDUAN DRAGON STUDIO · LAGU ANAK</b>\n" + GARIS + "\n\n"
+           "1️⃣ Tekan <b>🎬 Buat Lagu Anak</b> → pilih kategori → pilih ide (atau 🎲 acak).\n"
+           "2️⃣ AI menulis lagu baru, ElevenLabs menyanyikannya, lalu tokoh kartun bernyanyi & menari.\n"
+           "3️⃣ Tunggu ±10–25 menit. Video 3–4 menit (1920×1080) + thumbnail + judul + deskripsi + lirik dikirim ke sini.\n"
+           "4️⃣ Tekan <b>▶️ Upload ke YouTube</b> / <b>📘 Upload ke Facebook</b>, atau nyalakan auto upload.\n\n"
+           "Perintah cepat:\n<code>/lagu naik sepeda</code> — lagu dengan ide sendiri\n"
+           "<code>/belajar</code> <code>/kebiasaan</code> <code>/hewan</code> <code>/nusantara</code> <code>/tidur</code> — pilih kategori\n"
+           "<code>/jadwal 06:00,16:00</code> — ubah jam jadwal · <code>/jadwalrek</code> — jadwal rekomendasi\n"
+           "<code>/youtube</code> — login & upload YouTube · <code>/facebook</code> — upload Facebook\n"
+           "<code>/biaya</code> — sisa kredit ElevenLabs & biaya · <code>/status</code> · <code>/log</code>\n\n"
+           "🔑 <b>Railway › Variables yang dibutuhkan</b>\n"
+           "<code>ELEVENLABS_API_KEY</code> — nyanyian (paket Starter ke atas, boleh komersial)\n"
+           "<code>GEMINI_API_KEY</code> — penulis lirik · <code>CF_ACCOUNT_ID</code>/<code>CF_API_TOKEN</code> — latar\n"
+           "<code>YT_CLIENT_ID</code>/<code>YT_CLIENT_SECRET</code> — upload YouTube\n"
+           "<code>NAMA_CHANNEL_ANAK</code> — nama channel di video & thumbnail")
 
 
 # ================================================================ PROSES
@@ -1033,7 +1237,9 @@ def proses(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None, ulang=0):
         simpan(video_terakhir=str(path), seri_terakhir=meta_seri(cerita, path))
         catat_video_jadi()
         caption_tt = cerita["caption"]
-        if cerita.get("judul") and cerita["judul"].split(" - Part")[0][:20] not in caption_tt:
+        if cerita.get("jenis_video") == "lagu":
+            pass
+        elif cerita.get("judul") and cerita["judul"].split(" - Part")[0][:20] not in caption_tt:
             caption_tt = f"{cerita['judul']}\n{caption_tt}"     # judul menarik di baris pertama caption
         (path.parent / (path.name + ".caption")).write_text(caption_tt)
         tombol = tombol_video(path, cerita)
@@ -1044,7 +1250,9 @@ def proses(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None, ulang=0):
         except Exception as e:
             lolos, laporan = True, f"🧪 Pemeriksa dilewati ({str(e)[:80]})"
         kirim(laporan)
-        if lolos and setelan()["auto_post"]:
+        if lolos and cerita.get("jenis_video") == "lagu" and setelan().get("auto_yt"):
+            upload_yt(path)
+        elif lolos and setelan()["auto_post"] and cerita.get("jenis_video") != "lagu":
             upload(path)
         if lolos and setelan().get("auto_fb"):
             upload_fb_bg(path)
@@ -1106,6 +1314,67 @@ def upload(path):
         kunci_upload.release()
 
 
+def upload_yt(path):
+    if not (youtube and youtube.sudah_login()):
+        kirim("⚠️ YouTube belum login. Buka menu ▶️ YouTube → 🔑 Login.")
+        return
+    if not kunci_upload.acquire(blocking=False):
+        kirim("⏳ Masih ada upload yang berjalan.")
+        return
+    try:
+        try:
+            c = json.loads((path.parent / (path.name + ".json")).read_text())
+        except Exception:
+            c = {}
+        kirim("▶️ Upload ke YouTube… (video 3–4 menit, bisa beberapa menit)")
+        kirim(youtube.upload(path, c.get("judul_video") or c.get("judul") or path.stem,
+                             c.get("deskripsi_youtube") or c.get("caption", ""), c.get("tag") or [],
+                             setelan().get("privasi_yt", "private"), path.with_name(path.name + ".sampul.jpg")))
+    except Exception as e:
+        traceback.print_exc()
+        kirim(f"❌ Upload YouTube gagal: {html.escape(str(e)[:600])}")
+    finally:
+        kunci_upload.release()
+
+
+def upload_yt_bg(path):
+    threading.Thread(target=upload_yt, args=(path,), daemon=True).start()
+
+
+def menu_youtube():
+    s = setelan()
+    if not youtube:
+        kirim("⚠️ File youtube.py belum di-upload ke GitHub.")
+        return
+    if youtube.sudah_login():
+        try:
+            status = f"🟢 terhubung ke channel <b>{html.escape(youtube.nama_channel())}</b>"
+        except Exception as e:
+            status = f"🔴 login bermasalah: <code>{html.escape(str(e)[:150])}</code>"
+    elif youtube.siap():
+        status = "⚪ belum login"
+    else:
+        status = "⚪ belum diatur (isi YT_CLIENT_ID & YT_CLIENT_SECRET)"
+    priv = {"private": "🔒 Private", "unlisted": "🔗 Unlisted", "public": "🌍 Publik"}.get(s.get("privasi_yt", "private"))
+    kirim("▶️ <b>YOUTUBE</b>\n" + GARIS + f"\nStatus: {status}\nPrivasi upload: <b>{priv}</b>\n"
+          f"Auto upload setelah video jadi: <b>{'✅ ON' if s.get('auto_yt') else '⛔ OFF'}</b>\n"
+          "Semua video otomatis ditandai <b>Dibuat untuk anak-anak</b>.\n\n"
+          "<b>Cara mengatur (sekali saja):</b>\n"
+          "1. Buka console.cloud.google.com → buat project → aktifkan <b>YouTube Data API v3</b>.\n"
+          "2. OAuth consent screen → External → isi nama app & email → tambahkan emailmu sebagai Test user.\n"
+          "3. Credentials → Create OAuth client ID → jenis <b>TVs and Limited Input devices</b>.\n"
+          "4. Isi di Railway › Variables: <code>YT_CLIENT_ID</code> dan <code>YT_CLIENT_SECRET</code>.\n"
+          "5. Tekan 🔑 Login di bawah, masukkan kode di google.com/device.\n\n"
+          "ℹ️ Aturan Google: project yang belum diaudit hanya bisa upload sebagai <b>Private</b>. Ubah ke Publik "
+          "di YouTube Studio, atau ajukan audit gratis lewat formulir <i>YouTube API Services Audit</i> supaya "
+          "bisa langsung publik.",
+          [[{"text": "🔑 Login YouTube" if not youtube.sudah_login() else "🚪 Keluar akun",
+             "callback_data": "yt:login" if not youtube.sudah_login() else "yt:keluar"}],
+           [{"text": f"Privasi: {priv}", "callback_data": "yt:privasi"},
+            {"text": "▶️ Auto YT: OFF" if s.get("auto_yt") else "▶️ Auto YT: ON", "callback_data": "yt:auto"}],
+           [{"text": "📤 Upload video terakhir", "callback_data": "yt:up"}]])
+
+
 def upload_fb(path):
     if not facebook.siap():
         kirim("⚠️ Facebook belum diatur. Isi <b>FB_PAGE_ID</b> dan <b>FB_PAGE_TOKEN</b> di Railway › Variables, "
@@ -1114,8 +1383,12 @@ def upload_fb(path):
     try:
         cap_file = path.parent / (path.name + ".caption")
         caption = cap_file.read_text() if cap_file.exists() else ""
-        kirim("📘 Upload ke Facebook Reels…")
-        kirim(facebook.upload(path, caption))
+        try:
+            judul = json.loads((path.parent / (path.name + ".json")).read_text()).get("judul_video", "")
+        except Exception:
+            judul = ""
+        kirim("📘 Upload ke Facebook…")
+        kirim(facebook.upload(path, caption, judul))
     except Exception as e:
         traceback.print_exc()
         kirim(f"❌ Upload Facebook gagal: <code>{html.escape(str(e)[:300])}</code>")
@@ -1135,7 +1408,7 @@ def menu_facebook():
             status = f"🔴 token bermasalah: <code>{html.escape(str(e)[:150])}</code>"
     else:
         status = "⚪ belum diatur"
-    kirim("📘 <b>FACEBOOK REELS</b>\n" + GARIS + f"\nStatus: {status}\n"
+    kirim("📘 <b>FACEBOOK</b> (video lagu 3–4 menit diunggah sebagai Video biasa, bukan Reels)\n" + GARIS + f"\nStatus: {status}\n"
           f"Auto upload setelah video jadi: <b>{'✅ ON' if s.get('auto_fb') else '⛔ OFF'}</b>\n\n"
           "Cara mengatur (sekali saja):\n"
           "1. Buat <b>Halaman/Page</b> Facebook (Reels lewat API hanya bisa ke Page).\n"
@@ -1155,28 +1428,40 @@ def upload_bg(path):
 # ================================================================ JADWAL
 # Jadwal rekomendasi: jam MULAI bikin video (±15 menit sebelum jam tayang ramai penonton Indonesia).
 # Jam ramai TikTok/Reels Indonesia: istirahat siang, pulang kerja, dan malam sebelum tidur.
-JADWAL_REKOMENDASI = {
+# Lagu anak: anak menonton saat sarapan, pulang sekolah/sore, dan menjelang tidur; akhir pekan pagi paling ramai.
+JADWAL_REK_CERITA = {
     "harian": {"06:45": "fakta", "11:45": "lucu", "18:15": "horor-lucu", "20:45": "horor"},
     "khusus": {"kamis 20:45": "wonogiri",        # malam Jumat: konten horor paling dicari
                "sabtu 08:45": "legenda", "minggu 08:45": "legenda"},   # akhir pekan pagi: tontonan keluarga
 }
+JADWAL_REK_LAGU = {
+    "harian": {"05:45": "kebiasaan", "15:45": "belajar", "18:15": "tidur"},
+    "khusus": {"sabtu 07:45": "nusantara", "minggu 07:45": "hewan",
+               "rabu 11:45": "kendaraan", "jumat 11:45": "alam"},
+}
+
+
+def jadwal_rek():
+    return JADWAL_REK_LAGU if mode_lagu() else JADWAL_REK_CERITA
 HARI = ["senin", "selasa", "rabu", "kamis", "jumat", "sabtu", "minggu"]
 
 
 def teks_jadwal_rekomendasi():
-    nama = {"lucu": "😂 Lucu", "horor-lucu": "🤡 Horor Lucu", "horor": "👻 Horor", "wonogiri": "🏚️ Horor Wonogiri",
-            "legenda": "📜 Legenda", "fakta": "🌍 Fakta Unik"}
+    nama = dict(TEMA_NAMA)
     def tayang(j):
-        t = datetime.strptime(j, "%H:%M") + timedelta(minutes=15)
+        t = datetime.strptime(j, "%H:%M") + timedelta(minutes=30 if mode_lagu() else 15)
         return t.strftime("%H:%M")
-    baris = ["⭐ <b>JADWAL REKOMENDASI</b> (jam tayang WIB)", "",
+    baris = [f"⭐ <b>JADWAL REKOMENDASI {'LAGU ANAK' if mode_lagu() else 'CERITA KARTUN'}</b> (jam tayang WIB)", "",
              "<b>Setiap hari:</b>"]
-    baris += [f"• {tayang(j)} — {nama[t]}" for j, t in sorted(JADWAL_REKOMENDASI["harian"].items())]
+    baris += [f"• {tayang(j)} — {nama[t]}" for j, t in sorted(jadwal_rek()["harian"].items())]
     baris += ["", "<b>Khusus:</b>"]
     baris += [f"• {k.split()[0].capitalize()} {tayang(k.split()[1])} — {nama[t]}"
-              + (" (menggantikan Horor, malam Jumat)" if t == "wonogiri" else " (tambahan, tontonan keluarga)")
-              for k, t in JADWAL_REKOMENDASI["khusus"].items()]
-    baris += ["", "<i>Bot mulai membuat video ±15 menit sebelumnya, lalu upload otomatis (kalau Auto upload ON).</i>"]
+              + ((" (menggantikan Horor, malam Jumat)" if t == "wonogiri" else " (tambahan, tontonan keluarga)")
+                 if not mode_lagu() else " (tambahan)")
+              for k, t in jadwal_rek()["khusus"].items()]
+    baris += ["", "<i>Video lagu ±15–25 menit dibuat, jadi bot mulai lebih awal; upload otomatis kalau Auto YT/FB ON. "
+              "Konsisten 1–3 video sehari lebih baik daripada banyak sekaligus.</i>" if mode_lagu() else
+              "<i>Bot mulai membuat video ±15 menit sebelumnya, lalu upload otomatis (kalau Auto upload ON).</i>"]
     return "\n".join(baris)
 
 
@@ -1192,8 +1477,12 @@ def cek_jadwal():
     if (jam in s["jadwal"] or hari_jam in khusus) and s["terakhir_jadwal"] != kunci:
         simpan(terakhir_jadwal=kunci)
         tema = khusus.get(hari_jam) or (s.get("jadwal_tema") or {}).get(jam)
+        if tema and not tema_valid(tema):
+            tema = None
+        if tema is None and mode_lagu():
+            tema = "anak"   # jam tanpa kategori -> lagu acak
         seri = s.get("seri_terakhir") or {}
-        if s.get("mode_seri") and seri and int(seri.get("part", 1)) < 3 and seri.get("tema") not in ("legenda", "fakta") \
+        if s.get("mode_seri") and seri and tema != "anak" and not (lagu_mod and tema in lagu_mod.KATEGORI) and int(seri.get("part", 1)) < 3 and seri.get("tema") not in ("legenda", "fakta") \
                 and (not tema or seri.get("tema") == tema):
             jalankan(dari_jadwal=True, lanjutan=seri)   # lanjutkan cerita bersambung
         else:
@@ -1227,7 +1516,7 @@ def tangani_teks(teks):
             kirim(f"❌ {html.escape(str(e)[:500])}")
         return
 
-    if kreasi and MENUNGGU and t not in [b["text"] for row in MENU_BAWAH["keyboard"] for b in row] \
+    if kreasi and MENUNGGU and t not in [b["text"] for m_ in (MENU_CERITA, MENU_LAGU) for row in m_["keyboard"] for b in row] \
             and tangani_menunggu(t):
         return
     bagian = t.split(maxsplit=1)
@@ -1244,8 +1533,36 @@ def tangani_teks(teks):
             else:
                 tokoh.append(kata)
         jalankan(tema, " ".join(tokoh) or None)
+    elif cmd == "/proyek" or low in ("🔁 ganti ke lagu anak", "🔁 ganti ke cerita kartun"):
+        if "lagu anak" in low:
+            ganti_proyek("lagu")
+        elif "cerita kartun" in low:
+            ganti_proyek("cerita")
+        else:
+            kirim(f"Proyek aktif sekarang: <b>{PROYEK_NAMA['lagu' if mode_lagu() else 'cerita']}</b>\nPilih proyek:",
+                  [[{"text": PROYEK_NAMA["cerita"] + " (TikTok)", "callback_data": "pr:cerita"}],
+                   [{"text": PROYEK_NAMA["lagu"] + " (YouTube)", "callback_data": "pr:lagu"}]])
+    elif cmd == "/lagu" and arg:
+        jalankan("anak", arg[:150])
+    elif cmd == "/lagu":
+        MENUNGGU.clear()
+        MENUNGGU["aksi"] = "ide_lagu"
+        kirim("✍️ Kirim <b>ide lagu</b>-mu. Contoh: <i>naik sepeda keliling kampung</i>, <i>makan sayur bayam</i>",
+              [[{"text": "✖️ Batal", "callback_data": "kr:batal"}]])
+    elif MENUNGGU.get("aksi") == "ide_lagu" and not t.startswith("/"):
+        MENUNGGU.clear()
+        kirim(f"🎵 Oke, bikin lagu: <b>{html.escape(t[:150])}</b>")
+        jalankan("anak", t[:150])
+    elif lagu_mod and (cmd.lstrip("/") in lagu_mod.KATEGORI or low in [n.lower() for n in TEMA_LAGU.values()]):
+        kode = cmd.lstrip("/") if cmd.lstrip("/") in lagu_mod.KATEGORI else \
+            next(k for k, n in TEMA_LAGU.items() if n.lower() == low)
+        kirim(f"{TEMA_NAMA[kode]}\nPilih ide lagu (lirik & melodi dibuat baru oleh AI):", tombol_ide_lagu(kode))
+    elif cmd in ("/youtube", "/yt") or low == "▶️ youtube":
+        menu_youtube()
+    elif low == "🎬 buat lagu anak" or (cmd == "/buat" and mode_lagu()):
+        kirim("🎬 <b>Buat lagu anak baru</b>\nPilih kategori:", tombol_tema(True))
     elif cmd == "/buat" or low == "🎬 buat video":
-        kirim("🎬 <b>Buat video baru</b>\nPilih tema:", tombol_tema())
+        kirim("🎬 <b>Buat video baru</b>\nPilih tema:", tombol_tema(False))
     elif cmd == "/horor" or low == "👻 horor":
         kirim("👻 Pilih tokoh utama:", tombol_karakter("horor"))
     elif cmd == "/lucu" or low == "😂 lucu":
@@ -1372,7 +1689,7 @@ def tangani_teks(teks):
         isi = "\n".join(list(LOG)[-40:]) or "(belum ada catatan)"
         kirim("🧾 <b>Log terakhir</b> (jam server UTC):\n<pre>" + html.escape(isi[-3600:]) + "</pre>")
     elif cmd in ("/bantuan", "/help") or low == "❓ bantuan":
-        kirim(BANTUAN)
+        kirim((BANTUAN_LAGU if mode_lagu() else BANTUAN_CERITA) + "\n\n🔁 Ganti proyek: <code>/proyek</code>")
     else:
         kirim("Pilih menu di bawah 👇", keyboard_bawah=True)
 
@@ -1383,15 +1700,61 @@ def tangani_tombol(cq):
     api("answerCallbackQuery", callback_query_id=cq["id"])
 
     if data == "menu:buat":
-        edit(pid, "🎬 <b>Buat video baru</b>\nPilih tema:", tombol_tema())
+        edit(pid, "🎬 <b>Buat lagu anak baru</b>\nPilih kategori:" if mode_lagu() else
+             "🎬 <b>Buat video baru</b>\nPilih tema:", tombol_tema())
+    elif data.startswith("pr:") and data[3:] in PROYEK_NAMA:
+        ganti_proyek(data[3:])
+    elif data == "lagu:ide":
+        tangani_teks("/lagu")
+    elif data.startswith("y:"):
+        path = config.DATA_DIR / "hasil" / data[2:]
+        if path.exists():
+            upload_yt_bg(path)
+        else:
+            kirim("⚠️ File video sudah terhapus (bot menyimpan 8 video terakhir).")
+    elif data == "yt:login":
+        try:
+            youtube.mulai_login(kirim)
+        except Exception as e:
+            kirim(f"⚠️ {html.escape(str(e))}")
+    elif data == "yt:keluar":
+        youtube.keluar()
+        menu_youtube()
+    elif data == "yt:auto":
+        simpan(auto_yt=not setelan().get("auto_yt"))
+        menu_youtube()
+    elif data == "yt:privasi":
+        urut = ["private", "unlisted", "public"]
+        p_ = setelan().get("privasi_yt", "private")
+        simpan(privasi_yt=urut[(urut.index(p_) + 1) % 3 if p_ in urut else 0])
+        menu_youtube()
+    elif data == "yt:up":
+        p = setelan()["video_terakhir"]
+        if p and (path := config.DATA_DIR / "hasil" / p.split("/")[-1]).exists():
+            upload_yt_bg(path)
+        else:
+            kirim("⚠️ Belum ada video. Buat dulu lewat 🎬 Buat Lagu Anak.")
     elif data.startswith("t:"):
         tema = data[2:]
-        edit(pid, f"{nama_tema(tema)}\n"
-                  f"{'Pilih cerita:' if tema in ('legenda', 'wonogiri', 'fakta') else 'Pilih tokoh utama:'}", tombol_karakter(tema))
+        if lagu_mod and tema in lagu_mod.KATEGORI:
+            edit(pid, f"{nama_tema(tema)}\nPilih ide lagu (lirik & melodi dibuat baru oleh AI):", tombol_ide_lagu(tema))
+        else:
+            edit(pid, f"{nama_tema(tema)}\n"
+                      f"{'Pilih cerita:' if tema in ('legenda', 'wonogiri', 'fakta') else 'Pilih tokoh utama:'}", tombol_karakter(tema))
     elif data.startswith("k:") and data.count(":") >= 2:
         _, tema, tokoh = data.split(":", 2)
         tema = None if tema == "acak" else tema
         tokoh = None if tokoh == "acak" else tokoh
+        if lagu_mod and tema in lagu_mod.KATEGORI and tokoh and tokoh.isdigit():
+            daftar = lagu_mod.KATEGORI[tema][2]
+            tokoh = daftar[int(tokoh) % len(daftar)]
+            edit(pid, f"✅ Siap! {nama_tema(tema)} · lagu: <b>{html.escape(tokoh)}</b>")
+            jalankan(tema, tokoh)
+            return
+        if lagu_mod and tema in ("anak",) + tuple(lagu_mod.KATEGORI):
+            edit(pid, f"✅ Siap! {nama_tema(tema, '🎲 Lagu acak')} · ide lagu dipilih acak")
+            jalankan(tema, None)
+            return
         if tema in ("legenda", "wonogiri", "fakta") and tokoh and tokoh.isdigit() and story:
             pilih = story.IDE[tema][int(tokoh) % len(story.IDE[tema])]
             tokoh = pilih.split(" | ")[0]
@@ -1400,6 +1763,9 @@ def tangani_tombol(cq):
         jalankan(tema, tokoh)
     elif data == "j:toggle":
         simpan(jadwal_aktif=not setelan()["jadwal_aktif"])
+        menu_jadwal(pid)
+    elif data == "j:auto" and mode_lagu():
+        simpan(auto_yt=not setelan().get("auto_yt"))
         menu_jadwal(pid)
     elif data in ("j:auto", "j:auto_tt"):
         simpan(auto_post=not setelan()["auto_post"])
@@ -1487,8 +1853,8 @@ def tangani_tombol(cq):
         except Exception:
             kirim("⚠️ Data cerita sebelumnya sudah terhapus (bot menyimpan 10 video terakhir).")
     elif data == "j:rek":
-        simpan(jadwal=sorted(JADWAL_REKOMENDASI["harian"]), jadwal_tema=dict(JADWAL_REKOMENDASI["harian"]),
-               jadwal_khusus=dict(JADWAL_REKOMENDASI["khusus"]), jadwal_aktif=True)
+        simpan(jadwal=sorted(jadwal_rek()["harian"]), jadwal_tema=dict(jadwal_rek()["harian"]),
+               jadwal_khusus=dict(jadwal_rek()["khusus"]), jadwal_aktif=True)
         kirim(teks_jadwal_rekomendasi() + "\n\n✅ Jadwal ini sudah dipasang.")
         menu_jadwal(pid)
     elif data.startswith("j:set:"):
@@ -1551,7 +1917,8 @@ def main():
     print("Bot jalan...")
     api("deleteWebhook")
     pasang_menu()
-    kirim("✅ <b>Bot video kartun aktif (v3 legenda).</b>\nTekan tombol di bawah 👇", keyboard_bawah=True)
+    kirim(f"✅ <b>Bot aktif.</b> Proyek: <b>{PROYEK_NAMA['lagu' if mode_lagu() else 'cerita']}</b> "
+          "(ganti lewat /proyek)\nTekan tombol di bawah 👇", keyboard_bawah=True)
     terhenti = setelan().get("sedang_proses")
     if terhenti:
         simpan(sedang_proses="")

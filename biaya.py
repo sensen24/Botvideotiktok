@@ -107,6 +107,50 @@ def catat_cf(neuron):
     return usd
 
 
+HARGA_MUSIK_MENIT = _f("HARGA_MUSIK_MENIT", 0.15)   # ElevenLabs Music via API (USD per menit)
+
+
+def catat_musik(detik, kredit_terpakai=None):
+    """Catat 1 lagu ElevenLabs (perkiraan USD dari durasi + kredit asli yang terpakai kalau terbaca)."""
+    usd = detik / 60 * HARGA_MUSIK_MENIT
+    with _kunci:
+        h = _d.setdefault("harian", {}).setdefault(_hari(), {})
+        h["musik"] = h.get("musik", 0) + usd
+        b = _d.setdefault("bulanan", {}).setdefault(_bulan(), {})
+        b["musik"] = b.get("musik", 0) + usd
+        if kredit_terpakai and kredit_terpakai > 0:
+            riwayat = _d.setdefault("kredit_per_lagu", [])
+            riwayat.append(int(kredit_terpakai))
+            del riwayat[:-10]
+        _simpan()
+    return usd
+
+
+def laporan_musik():
+    """Sisa kredit ElevenLabs (dibaca langsung dari akun) + perkiraan cukup untuk berapa lagu."""
+    try:
+        import lagu
+        k = lagu.kredit()
+    except Exception:
+        k = None
+    hari_ini = _d.get("harian", {}).get(_hari(), {})
+    bln = _d.get("bulanan", {}).get(_bulan(), {})
+    if not k:
+        return ("🎤 <b>ElevenLabs Music</b>: belum bisa membaca kredit (cek ELEVENLABS_API_KEY).\n"
+                f"   Perkiraan biaya bulan ini: {_rp(bln.get('musik', 0))}")
+    pakai, batas, reset, tier = k
+    sisa = max(0, batas - pakai)
+    riwayat = _d.get("kredit_per_lagu") or []
+    per_lagu = sum(riwayat) / len(riwayat) if riwayat else None
+    baris = [f"🎤 <b>ElevenLabs Music</b> (paket {tier or '?'}): sisa <b>{sisa:,}</b> dari {batas:,} kredit".replace(",", ".")]
+    if per_lagu:
+        baris.append(f"   ≈ cukup untuk <b>{int(sisa // per_lagu)} lagu</b> lagi (±{per_lagu:,.0f} kredit/lagu)".replace(",", "."))
+    if reset:
+        baris.append("   Kredit terisi lagi: <b>" + datetime.fromtimestamp(reset, WIB).strftime("%d %b %Y") + "</b>")
+    baris.append(f"   Lagu hari ini: {_rp(hari_ini.get('musik', 0))} · bulan ini: {_rp(bln.get('musik', 0))}")
+    return "\n".join(baris)
+
+
 def catat_video():
     with _kunci:
         h = _d.setdefault("harian", {}).setdefault(_hari(), {})
@@ -210,10 +254,17 @@ def laporan():
                          "bot mengingatkan sebelum tagihan.")
         baris.append(f"   Neuron hari ini: {hari_ini.get('neuron', 0):,.0f} / {GRATIS_NEURON_HARIAN:,} gratis"
                      f" · kelebihan bulan ini: {_rp(bln.get('cf', 0))}".replace(",", "."))
+    try:
+        baris.insert(0, laporan_musik())
+    except Exception as e:
+        print("Laporan musik gagal:", e, flush=True)
     if not baris:
         return "Mode berbayar belum aktif (isi GEMINI_BERBAYAR=1 / CF_BERBAYAR=1 di Railway)."
     baris.append("<i>Angka bot adalah perkiraan dari jumlah token. Saldo asli ada di AI Studio › Billing.</i>")
     return "\n".join(baris)
+
+
+_cek_el = 0.0
 
 
 def peringatan():
@@ -241,6 +292,24 @@ def peringatan():
                 sudah[kunci_cf] = time.time()
                 pesan.append(f"🔔 Tagihan <b>Cloudflare Workers Paid</b> ${CF_BULANAN:.0f} jatuh tempo "
                              f"<b>{tag.strftime('%d %b')}</b> ({n} hari lagi). Pastikan kartu/PayPal ada saldonya.")
+        global _cek_el
+        try:   # kredit ElevenLabs tinggal sedikit (dicek tiap 30 menit)
+            import lagu
+            k = None
+            if lagu.siap() and time.time() - _cek_el > 1800:
+                _cek_el = time.time()
+                k = lagu.kredit()
+            riwayat = _d.get("kredit_per_lagu") or []
+            per = sum(riwayat) / len(riwayat) if riwayat else None
+            if k and per:
+                sisa_lagu = int(max(0, k[1] - k[0]) // per)
+                kunci_k = f"el_{k[2]}"
+                if sisa_lagu <= 3 and not sudah.get(kunci_k):
+                    sudah[kunci_k] = time.time()
+                    pesan.append(f"⚠️ <b>Kredit ElevenLabs tinggal ±{sisa_lagu} lagu</b>. Naikkan paket / beli kredit "
+                                 "di elevenlabs.io › Subscription supaya video terjadwal tidak gagal.")
+        except Exception as e:
+            print("Cek kredit ElevenLabs gagal:", e, flush=True)
         if pesan:
             _simpan()
     return pesan

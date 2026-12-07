@@ -13,6 +13,11 @@ ADMIN_CHAT_ID = env("ADMIN_CHAT_ID")  # chat id kamu, hanya kamu yang bisa perin
 
 # --- AI naskah (Google Gemini, ada kuota gratis di aistudio.google.com) ---
 GEMINI_API_KEY = env("GEMINI_API_KEY")
+ELEVENLABS_API_KEY = env("ELEVENLABS_API_KEY")   # nyanyian lagu anak (ElevenLabs Music)
+NAMA_CHANNEL_ANAK = env("NAMA_CHANNEL_ANAK", "")   # nama channel lagu anak (watermark & sampul)
+PROYEK = env("PROYEK", "cerita").lower()   # proyek awal: "cerita" (kartun TikTok) / "lagu" (lagu anak); bisa diganti lewat /proyek
+YT_CLIENT_ID = env("YT_CLIENT_ID")          # Google OAuth client (jenis: TV & perangkat input terbatas)
+YT_CLIENT_SECRET = env("YT_CLIENT_SECRET")
 GEMINI_MODEL = env("GEMINI_MODEL", "gemini-3.5-flash")  # kalau tidak ada, bot cari otomatis
 
 # --- AI gambar ---
