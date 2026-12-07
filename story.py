@@ -19,6 +19,7 @@ GAYA_TEMA = {
         "angka atau klaim lain yang tidak ada. Buka dengan pertanyaan hook ('Kalian tahu nggak...?'), bongkar "
         "faktanya sedikit demi sedikit biar penasaran, tambah 1-2 fakta pendukung dari bahan yang sama, dan "
         "tutup dengan punchline lucu + pertanyaan ke penonton. Seru, santai, cocok untuk semua umur. "
+        "DILARANG memakai tokoh hantu/setan (Kunti, Pocong, Tuyul, Genderuwo, dll): pakai tokoh manusia saja. "
         "Biar MENARIK: 3 detik pertama wajib bikin kaget (hook), bandingkan angka dengan benda sehari-hari "
         "(seukuran motor, segede bola, selama nunggu angkot), ada momen 'HAH?! SERIUS?!' di tengah, dan "
         "tutup dengan ajakan 'Kirim ke temanmu yang belum tahu!' atau 'Kamu baru tahu juga? Komen!'"
@@ -753,6 +754,38 @@ Pilih warna yang khas: pakaian adat (kebaya, beskap, batik, songket), raksasa Bu
 Narasi dibacakan "Narator" (pendongeng, sudut pandang orang ketiga), dialog dibacakan tokohnya."""
 
 
+def ada_setan(cerita):
+    for a in cerita.get("adegan", []):
+        for nama in [a.get("bicara")] + [t.get("nama") if isinstance(t, dict) else t for t in a.get("tokoh") or []]:
+            k = karakter.cari(nama)
+            if k and karakter.adalah_setan(k):
+                return True
+    return False
+
+
+def buang_setan(cerita, cadangan):
+    """Fakta unik: buang tokoh hantu/setan. Dialog hantu dipindah ke tokoh manusia yang ada di cerita."""
+    manusia = []
+    for a in cerita.get("adegan", []):
+        for t in a.get("tokoh") or []:
+            k = karakter.cari(t.get("nama"))
+            if k and not karakter.adalah_setan(k) and not k.get("narator") and k["nama"] not in manusia:
+                manusia.append(k["nama"])
+    manusia = manusia or [cadangan]
+    for i, a in enumerate(cerita.get("adegan", [])):
+        kb = karakter.cari(a.get("bicara"))
+        if kb and karakter.adalah_setan(kb):
+            a["bicara"] = manusia[i % len(manusia)]
+        sisa = [t for t in a.get("tokoh") or [] if not (karakter.cari(t.get("nama")) and
+                                                       karakter.adalah_setan(karakter.cari(t.get("nama"))))]
+        if a["bicara"] != "Narator" and not any(t.get("nama") == a["bicara"] for t in sisa):
+            sisa.append({"nama": a["bicara"], "posisi": "tengah", "ekspresi": "senang", "aksi": "diam"})
+        if not sisa:
+            sisa = [{"nama": manusia[0], "posisi": "tengah", "ekspresi": "senang", "aksi": "diam"}]
+        a["tokoh"] = sisa
+    return cerita
+
+
 def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=None, lanjutan=None):
     tema = tema or random.choice(config.TEMA)
     custom = None
@@ -767,7 +800,7 @@ def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=No
         tema = "horor"
     hindari = ", ".join(_baca_riwayat()[-25:]) or "-"
     utama = utama or karakter.pilih_utama()
-    pemeran = karakter.daftar_teks()
+    pemeran = karakter.daftar_teks(tanpa_setan=(tema == "fakta"))   # fakta unik: tanpa tokoh hantu/setan
 
     ide = _pilih_fakta() if tema == "fakta" else random.choice(IDE[tema])
     if tema in ("legenda", "wonogiri", "fakta") and legenda:
@@ -1007,6 +1040,8 @@ Balas HANYA JSON:
                 if isinstance(t.get(kunci), str):
                     t[kunci] = t[kunci].strip().lower().replace(" ", "-").replace("_", "-")
     cerita["adegan"] = adegan
+    if tema == "fakta":
+        buang_setan(cerita, pengisi)
     cerita["latar"] = {
         l.get("kode"): {"gambar": l.get("gambar", ""), "luar": bool(l.get("luar")),
                         "langit": str(l.get("langit") or "").lower()}

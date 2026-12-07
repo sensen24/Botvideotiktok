@@ -500,6 +500,8 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
         except Exception as e:
             print("Stok suara dilewati:", e, flush=True)
             cerita = None
+    if cerita and cerita.get("tema") == "fakta" and story.ada_setan(cerita):
+        cerita = None   # stok lama fakta yang masih memakai tokoh hantu tidak dipakai
     if cerita and cerita.get("tema") == "legenda":
         karakter.daftarkan_sementara(cerita.get("pemeran") or [])   # tokoh khusus cerita ini
     if cerita:

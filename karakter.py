@@ -268,9 +268,9 @@ CIRI_BICARA = {
 }
 
 
-def daftar_teks():
+def daftar_teks(tanpa_setan=False):
     baris = []
-    for n, k in enumerate(KARAKTER):
+    for n, k in enumerate([k for k in KARAKTER if not (tanpa_setan and adalah_setan(k))]):
         ciri = k.get("ciri_bicara") or CIRI_BICARA.get(k["nama"])
         baris.append(f"{n+1}. {k['nama']} — {k['sifat']}" + (f" | CIRI BICARA: {ciri}" if ciri else ""))
     return "\n".join(baris)
