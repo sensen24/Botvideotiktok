@@ -74,6 +74,14 @@ KARAKTER = [
                         "ciri": ("jenggot_lancip", "kumis_tipis", "tahi_lalat")},
               "kulit": "#A86B45", "rambut": "peci", "warna_rambut": "#F4F1E8", "tasbih": True, "sorban": "#FFFFFF",
               "pakaian": "koko", "baju": "#E6D8B8", "celana": "#2E4D3F", "sarung": "#2F6B4F", "sepatu": "#5D4037"}},
+    {"nama": "Mbah Suro", "gemini": ("Charon", "dukun kampung tua Jawa: suara berat serak, pelan dan misterius, suka bergumam, tapi gampang panik dan latah"),
+     "sifat": "dukun kampung nyentrik yang sok sakti; ritualnya aneh (kemenyan, kembang tujuh rupa, jampi-jampi karangan sendiri), ramalannya sering meleset dan malah bikin masalah makin kacau (jangan pakai doa atau ayat agama asli)",
+     "suara": ("jv-ID-DimasNeural", "-22Hz", "-14%"),
+     "rupa": {"wajah": {"bentuk": "lonjong", "mata": "tajam", "alis": "tebal", "hidung": "mancung", "mulut": 0.9,
+                        "ciri": ("jenggot_panjang", "keriput", "kantung_mata")},
+              "kulit": "#8D5A3B", "rambut": "blangkon", "warna_rambut": "#6B3E1F", "kumis": True, "warna_kumis": "#E6E6E2",
+              "dupa": True, "akik": True, "pakaian": "beskap", "baju": "#1E1B18", "celana": "#3E2A1C",
+              "sarung": "#6B4423", "sepatu": "#3E2723"}},
     {"nama": "Kuyang", "sifat": "hantu kepala terbang dari Kalimantan, rambut panjang, ekor cahaya merah, mengincar ibu hamil dan bayi",
      "gemini": ("Despina", "hantu perempuan berbisik serak, mendesis, lalu tertawa melengking panjang"),
      "efek_suara": "kuyang", "suara": ("ms-MY-YasminNeural", "+8Hz", "-15%"), "bisa_utama": False,
@@ -135,7 +143,7 @@ SEMENTARA = []   # tokoh khusus cerita legenda (dibuat AI, berlaku untuk 1 video
 
 SUARA_GEMINI = {   # untuk tokoh legenda: suara yang belum dipakai tokoh tetap didahulukan
     # hanya suara yang TIDAK dipakai tokoh tetap, jadi tokoh legenda tidak pernah sama suaranya
-    "pria": ["Charon", "Schedar", "Zubenelgenubi", "Sadachbia"],
+    "pria": ["Schedar", "Zubenelgenubi", "Sadachbia"],
     "wanita": ["Aoede", "Sulafat", "Callirrhoe", "Autonoe", "Erinome", "Pulcherrima"],
 }
 RAMBUT = ("jabrik", "pendek", "panjang", "mangkok", "sanggul", "peci", "jilbab", "botak", "blangkon", "kunti",
@@ -250,6 +258,7 @@ CIRI_BICARA = {
     "Nek Warsih": "logat Jawa medok (le, nduk, wis, ojo); andalan: \"Wis tak bilangin, ojo ngeyel...\"",
     "Mas Gendeng": "ngomong ngelantur tapi sering paling benar; ketawa \"Hehehe...\" dan pantun aneh",
     "Ustad Gopur": "sok berwibawa; andalan: \"Jurus pamungkas Gopur!\" lalu gagal dan kabur paling duluan",
+    "Mbah Suro": "logat Jawa medok, bergumam misterius; andalan: \"Hmmm... Mbah wis weruh kabeh...\" lalu ramalannya salah total",
     "Genderuwo": "suara berat, jarang bicara, menggeram \"Hmmmm...\"",
     "Wewe Gombel": "nenek manis yang menyeramkan; andalan: \"Cu... sini sama Nenek...\"",
     "Kuyang": "melengking, suka mengancam tapi gampang panik",
@@ -268,6 +277,7 @@ def daftar_teks():
 
 
 WATAK_NARATOR = {
+    "fakta": "pembawa acara pengetahuan yang antusias, ceria, dan bikin penasaran, seperti host acara sains anak",
     "horor": "pendongeng horor bersuara dalam dan misterius, kadang berbisik, membuat merinding",
     "lucu": "narator komedi yang heboh dan jenaka seperti pembawa acara lawak, banyak penekanan lucu",
     "horor-lucu": "narator dramatis yang sok seram tapi kocak, suka berlebihan lalu menahan tawa",

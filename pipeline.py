@@ -87,7 +87,7 @@ def _waktu_kata(kata_warna, batas, lama_bicara):
 def _kejadian_sfx(cerita, data):
     """Tentukan kapan efek suara diputar, berdasarkan isi tiap adegan."""
     ev, mulai = [], 0.0
-    horor = cerita["tema"] != "lucu"
+    horor = cerita["tema"] not in ("lucu", "fakta")
     for i, (a, d) in enumerate(zip(cerita["adegan"], data)):
         lama = d["lama"]
         if a.get("teaser"):
@@ -130,7 +130,7 @@ def _buat_latar(cerita, kerja, lapor):
         langit = {"malam": "night sky with stars", "senja": "orange purple dusk sky",
                   "siang": "bright blue daytime sky", "mendung": "dark stormy cloudy sky",
                   "subuh": "pale misty dawn sky"}.get(info.get("langit"), "")
-        seram = cerita.get("tema") not in ("lucu", "legenda") and info.get("langit") in ("malam", "subuh", "", None)
+        seram = cerita.get("tema") not in ("lucu", "legenda", "fakta") and info.get("langit") in ("malam", "subuh", "", None)
         import tempat as _tempat
         tempat_khusus = _tempat.cocokkan(f"{kode} {desk}", bool(info.get("luar")))
         if cerita.get("tema") == "legenda":
@@ -164,8 +164,9 @@ def _buat_latar(cerita, kerja, lapor):
                   f"{', ' + langit if info.get('luar') and langit else ''}, {cahaya}. Beautiful animated film "
                   "background art, strong depth with foreground, midground and background layers, atmospheric "
                   "perspective, rich storytelling props, striking color palette, highly detailed. Empty scene, "
-                  "no people, no characters, no animals, no text, eye-level view, ground visible at the bottom, "
-                  "vertical composition")
+                  + ("no people, no humans, no text, " if cerita.get("tema") == "fakta" else
+                     "no people, no characters, no animals, no text, ")
+                  + "eye-level view, ground visible at the bottom, vertical composition")
         rencana.append((kode, info, desk, path, prompt))
 
     # gambar AI semua tempat dibuat bersamaan (2 sekaligus) supaya lebih cepat
@@ -235,7 +236,7 @@ def _naskah_dan_suara(tema, utama, nama_tokoh, lanjutan, kerja, lapor, wajib_gem
     for coba in range(3):
         t0 = time.time()
         cerita = story.buat_cerita(tema, jumlah_adegan=16 + coba * 2, utama=utama, lapor=lapor,
-                                   legenda=nama_tokoh if tema in ("legenda", "wonogiri") and not lanjutan
+                                   legenda=nama_tokoh if tema in ("legenda", "wonogiri", "fakta") and not lanjutan
                                    else None, lanjutan=lanjutan)
         lapor(f"📝 Naskah: {cerita['judul']} ({cerita['tema']}, tokoh utama {cerita['utama']}, "
               f"{len(cerita['adegan'])} adegan)")
@@ -345,6 +346,7 @@ def _naskah_dan_suara(tema, utama, nama_tokoh, lanjutan, kerja, lapor, wajib_gem
 def _konteks(cerita):
     """Satu kalimat suasana cerita untuk pengisi suara (tema + judul + ringkasan singkat)."""
     suasana = {"horor": "cerita horor yang mencekam", "lucu": "cerita komedi yang kocak",
+               "fakta": "video fakta unik yang seru, ceria, dan bikin penasaran",
                "horor-lucu": "cerita horor-komedi: seram tapi lucu", "legenda": "dongeng legenda Indonesia",
                "wonogiri": "cerita horor misteri dari Wonogiri"}
     t = suasana.get(cerita.get("tema"), f"cerita {cerita.get('tema', '')}")
@@ -408,7 +410,7 @@ def _render_potongan(tugas):
     return len(idx)
 
 
-def _render_video(cerita, data, latar, kerja, suara_full, lagu, out, lapor):
+def _render_video(cerita, data, latar, kerja, suara_full, lagu, out, lapor, sampul_path=None):
     """Animasikan semua adegan. Dibagi ke beberapa proses sekaligus (sesuai jumlah CPU server)
     supaya jauh lebih cepat, lalu potongannya digabung tanpa encode ulang."""
     global _RENDER
@@ -450,7 +452,13 @@ def _render_video(cerita, data, latar, kerja, suara_full, lagu, out, lapor):
         for t in tugas:
             selesai += _render_potongan(t)
             lapor(f"🎬 Adegan {selesai}/{n_adegan} selesai")
-    animasi.gabung_segmen([t[1] for t in tugas], suara_full, lagu, out)
+    segmen = [t[1] for t in tugas]
+    if sampul_path:
+        try:
+            segmen.append(animasi.segmen_gambar(sampul_path, kerja / "potong_sampul.mp4", 0.5))
+        except Exception as e:
+            print("Segmen sampul gagal:", e, flush=True)
+    animasi.gabung_segmen(segmen, suara_full, lagu, out)
     _RENDER = None
 
 
@@ -464,7 +472,7 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
         utama = karakter.cari(lanjutan["utama"])   # seri: tokoh utama tetap sama
     elif tema == "legenda":
         utama = karakter.KARAKTER[0]
-    elif tema == "wonogiri":
+    elif tema in ("wonogiri", "fakta"):
         utama = karakter.pilih_utama(None)   # nama_tokoh = pilihan tempat, bukan nama tokoh
     else:
         utama = karakter.pilih_utama(nama_tokoh)
@@ -563,8 +571,21 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
                               seed=int(time.time()))
         except Exception as e:
             print("Musik gagal:", e, flush=True)
+    # SAMPUL: gambar menarik (tokoh kaget + teks besar) untuk thumbnail TikTok/Facebook
+    sampul_path = None
+    try:
+        import sampul
+        ip = min(max(0, int(cerita.get("puncak", 0) or 0)), len(cerita["adegan"]) - 1)
+        kode = cerita["adegan"][ip].get("latar")
+        bg = (latar.get(kode) or next(iter(latar.values())))["lebar"]
+        sampul_path = sampul.buat(cerita, bg, hasil_dir / (nama + ".sampul.jpg"))
+        lapor("🖼️ Sampul video dibuat")
+    except Exception as e:
+        print("Sampul gagal:", e, flush=True)
     t_anim = time.time()
-    _render_video(cerita, data, latar, kerja, suara_full, lagu, out, lapor)
+    _render_video(cerita, data, latar, kerja, suara_full, lagu, out, lapor, sampul_path)
+    if sampul_path:   # sampul ditempel 0,5 detik di akhir video -> dipakai sebagai cover TikTok
+        cerita["sampul_ms"] = int(sum(d["n_frame"] for d in data) / animasi.FPS * 1000) + 200
     _waktu["animasi"] = time.time() - t_anim
 
     def _mnt(d):
@@ -591,6 +612,7 @@ def _bersihkan(folder, simpan=10):
     for v in vids[:-simpan]:
         v.unlink(missing_ok=True)
         Path(str(v) + ".json").unlink(missing_ok=True)
+        Path(str(v) + ".sampul.jpg").unlink(missing_ok=True)
 
 
 def isi_bank(jumlah=20, lapor=print):

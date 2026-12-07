@@ -4,7 +4,7 @@ import json
 import threading
 import time
 import traceback
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import requests
@@ -62,7 +62,7 @@ kunci_buat = threading.Lock()
 kunci_upload = threading.Lock()
 
 TEMA_NAMA = {"horor": "👻 Horor", "lucu": "😂 Lucu", "horor-lucu": "🤡 Horor Lucu",
-             "legenda": "📜 Legenda", "wonogiri": "🏚️ Horor Wonogiri"}
+             "legenda": "📜 Legenda", "wonogiri": "🏚️ Horor Wonogiri", "fakta": "🌍 Fakta Unik"}
 def nama_tema(kode, bawaan="🎲 Tema acak"):
     if kode in TEMA_NAMA:
         return TEMA_NAMA[kode]
@@ -261,6 +261,23 @@ def _kecilkan_untuk_telegram(path, target_mb=45):
         return None
 
 
+def kirim_sampul(path, cerita):
+    """Kirim sampul + judul + caption siap salin (untuk upload manual di TikTok/Facebook)."""
+    sampul = path.with_name(path.name + ".sampul.jpg")
+    if not sampul.exists():
+        return
+    teks = (f"🖼️ <b>Sampul & judul siap upload</b>\n\n<b>Judul:</b>\n<code>{html.escape(cerita.get('judul', ''))}</code>\n\n"
+            f"<b>Caption:</b>\n<code>{html.escape(cerita.get('caption', ''))[:800]}</code>\n\n"
+            "Upload lewat tombol bot → sampul dipasang otomatis.\n"
+            "Upload manual di TikTok → pilih cover = frame paling akhir video.")
+    try:
+        with open(sampul, "rb") as f:
+            requests.post(f"{TG}/sendPhoto", timeout=120, files={"photo": (sampul.name, f, "image/jpeg")},
+                          data={"chat_id": config.ADMIN_CHAT_ID, "caption": teks[:1000], "parse_mode": "HTML"})
+    except Exception as e:
+        print("Kirim sampul gagal:", e, flush=True)
+
+
 def kirim_video(path, caption, tombol):
     """Kirim video tegak 9:16 penuh (ukuran & thumbnail dikirim supaya Telegram tidak salah tampil)."""
     import subprocess
@@ -273,9 +290,13 @@ def kirim_video(path, caption, tombol):
             kirim("⚠️ Video lebih dari 50MB dan gagal dikecilkan, tidak bisa dikirim lewat Telegram. "
                   "Tombol upload TikTok/Facebook tetap bisa dipakai.", tombol)
             return
-    thumb = path.with_suffix(".jpg")
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "1.5", "-i", str(path), "-frames:v", "1",
-                    "-vf", "scale=320:568", str(thumb)])
+    thumb = path.with_suffix(".thumb.jpg")
+    sampul = asli.with_name(asli.name + ".sampul.jpg")
+    if sampul.exists():   # thumbnail Telegram = sampul video
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(sampul), "-vf", "scale=320:568", str(thumb)])
+    else:
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", "1.5", "-i", str(path), "-frames:v", "1",
+                        "-vf", "scale=320:568", str(thumb)])
     try:
         lama = int(float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
                                          "-of", "default=nw=1:nk=1", str(path)],
@@ -307,6 +328,7 @@ MENU_BAWAH = {
         [{"text": "🎬 Buat Video"}],
         [{"text": "👻 Horor"}, {"text": "😂 Lucu"}, {"text": "🤡 Horor Lucu"}],
         [{"text": "📜 Legenda Indonesia"}, {"text": "🏚️ Horor Wonogiri"}],
+        [{"text": "🌍 Fakta Unik"}],
         [{"text": "🎭 Karakter"}, {"text": "⏰ Jadwal"}],
         [{"text": "📤 TikTok"}, {"text": "📘 Facebook"}, {"text": "📊 Status"}, {"text": "❓ Bantuan"}],
     ],
@@ -318,7 +340,7 @@ MENU_BAWAH = {
 def tombol_video(path, cerita):
     tombol = [[{"text": "📤 Upload ke TikTok", "callback_data": f"u:{path.name}"[:64]},
                {"text": "📘 Upload ke Facebook", "callback_data": f"f:{path.name}"[:64]}]]
-    if cerita.get("part", 1) < 3 and cerita.get("tema") != "legenda":  # legenda sudah cerita utuh
+    if cerita.get("part", 1) < 3 and cerita.get("tema") not in ("legenda", "fakta"):  # cerita utuh, tanpa part
         tombol.append([{"text": f"📺 Lanjut Part {cerita.get('part', 1) + 1}",
                         "callback_data": f"seri:{path.name}"[:64]}])
     tombol.append([{"text": "🔁 Buat cerita baru (tema sama)", "callback_data": f"t:{cerita.get('tema_custom') or cerita.get('tema') or 'acak'}"[:64]}])
@@ -406,7 +428,7 @@ def tangani_app(teks):
     if d.get("a") == "buat":
         tema = d.get("tema") if tema_valid(d.get("tema")) else None
         tokoh = None
-        if tema in ("legenda", "wonogiri") and story:
+        if tema in ("legenda", "wonogiri", "fakta") and story:
             daftar = story.IDE[tema]
             judul = str(d.get("judul") or "")
             cocok = [i for i in daftar if judul and i.lower().startswith(judul.lower()[:18])]
@@ -458,7 +480,7 @@ def tangani_app(teks):
             upload_fb_bg(path)
         else:
             seri = meta_seri(cerita, path)
-            if int(seri.get("part") or 1) >= 3 or seri.get("tema") == "legenda":
+            if int(seri.get("part") or 1) >= 3 or seri.get("tema") in ("legenda", "fakta"):
                 kirim("ℹ️ Cerita ini sudah tamat (Part 3) atau legenda utuh. Buat cerita baru ya.")
                 return
             kirim(f"📺 Oke, lanjut <b>{html.escape(seri['judul_seri'] or '')} - Part {int(seri['part']) + 1}</b>")
@@ -487,6 +509,7 @@ PERINTAH = [
     ("hororlucu", "🤡 Video horor lucu"),
     ("legenda", "📜 Legenda Indonesia"),
     ("wonogiri", "🏚️ Horor Wonogiri (mitos asli)"),
+    ("fakta", "🌍 Fakta unik dunia"),
     ("karakter", "🎭 Daftar karakter"),
     ("fototokoh", "📸 Buat karakter dari foto"),
     ("gantinama", "✏️ Ganti nama tokoh"),
@@ -554,6 +577,7 @@ def menu_utama():
         [{"text": "🎬 Buat video sekarang", "callback_data": "menu:buat"}],
         [{"text": "👻 Horor", "callback_data": "t:horor"}, {"text": "😂 Lucu", "callback_data": "t:lucu"},
          {"text": "🏚️ Wonogiri", "callback_data": "t:wonogiri"}],
+        [{"text": "🌍 Fakta Unik", "callback_data": "t:fakta"}],
         [{"text": "⏰ Jadwal", "callback_data": "j:buka"}, {"text": "📊 Status", "callback_data": "st:buka"}]])
 
 
@@ -568,17 +592,26 @@ def tombol_tema():
 
 def tombol_legenda(tema="legenda"):
     baris = []
-    ikon = "📜" if tema == "legenda" else "🏚️"
+    ikon = {"legenda": "📜", "fakta": "🌍"}.get(tema, "🏚️")
+    isi = []
     for i, ide in enumerate(story.IDE[tema] if story else []):
         nama = ide.split(" | ")[0].split(" - ")[0].split(" (")[0]
+        if tema == "fakta":   # banyak fakta: 2 tombol per baris
+            isi.append({"text": f"{ikon} {nama}"[:34], "callback_data": f"k:{tema}:{i}"})
+            if len(isi) == 2:
+                baris.append(isi)
+                isi = []
+            continue
         baris.append([{"text": f"{ikon} {nama}"[:60], "callback_data": f"k:{tema}:{i}"}])
+    if isi:
+        baris.append(isi)
     baris.append([{"text": "🎲 Acak", "callback_data": f"k:{tema}:acak"}])
     baris.append([{"text": "⬅️ Kembali", "callback_data": "menu:buat"}])
     return baris
 
 
 def tombol_karakter(tema):
-    if tema in ("legenda", "wonogiri"):
+    if tema in ("legenda", "wonogiri", "fakta"):
         return tombol_legenda(tema)
     baris, isi = [], []
     for k in karakter.KARAKTER:
@@ -756,8 +789,12 @@ def tangani_menunggu(t):
 
 def menu_jadwal(pesan_id=None):
     s = setelan()
+    tema_j = s.get("jadwal_tema") or {}
+    khusus = s.get("jadwal_khusus") or {}
     teks = ("⏰ <b>Jadwal Otomatis</b> (WIB)\n\n"
-            f"Jam: <b>{', '.join(s['jadwal']) or '-'}</b>\n"
+            f"Jam: <b>{', '.join(f'{j} ({nama_tema(tema_j[j], tema_j[j])})' if j in tema_j else j for j in s['jadwal']) or '-'}</b>\n"
+            + (f"Khusus: <b>{', '.join(f'{k} ({nama_tema(v, v)})' for k, v in khusus.items())}</b>\n" if khusus else "")
+            + 
             f"Status: <b>{'✅ Aktif' if s['jadwal_aktif'] else '⛔ Mati'}</b>\n"
             f"Auto upload TikTok: <b>{'✅ ON' if s['auto_post'] else '⛔ OFF'}</b>\n"
             f"Mode seri: <b>{'✅ ON' if s.get('mode_seri') else '⛔ OFF'}</b> "
@@ -768,6 +805,7 @@ def menu_jadwal(pesan_id=None):
           "callback_data": "j:toggle"}],
         [{"text": "📤 Auto upload: OFF" if s["auto_post"] else "📤 Auto upload: ON",
           "callback_data": "j:auto"}],
+        [{"text": "⭐ Pakai jadwal rekomendasi (+tema)", "callback_data": "j:rek"}],
         [{"text": "🕗 2x sehari (12, 19)", "callback_data": "j:set:12:00,19:00"},
          {"text": "🕗 3x sehari", "callback_data": "j:set:08:00,12:00,19:00"}],
         [{"text": "🕗 5x sehari", "callback_data": "j:set:07:00,10:00,13:00,17:00,20:00"}],
@@ -995,8 +1033,11 @@ def proses(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None, ulang=0):
         simpan(video_terakhir=str(path), seri_terakhir=meta_seri(cerita, path))
         catat_video_jadi()
         caption_tt = cerita["caption"]
+        if cerita.get("judul") and cerita["judul"].split(" - Part")[0][:20] not in caption_tt:
+            caption_tt = f"{cerita['judul']}\n{caption_tt}"     # judul menarik di baris pertama caption
         (path.parent / (path.name + ".caption")).write_text(caption_tt)
         tombol = tombol_video(path, cerita)
+        kirim_sampul(path, cerita)
         kirim_video(path, f"🎬 {cerita['judul']}\n\n{caption_tt}", tombol)
         try:   # pekerja pemeriksa: cek bug video sebelum diunggah
             lolos, laporan = pemeriksa.cek_video(path)
@@ -1112,6 +1153,33 @@ def upload_bg(path):
 
 
 # ================================================================ JADWAL
+# Jadwal rekomendasi: jam MULAI bikin video (±15 menit sebelum jam tayang ramai penonton Indonesia).
+# Jam ramai TikTok/Reels Indonesia: istirahat siang, pulang kerja, dan malam sebelum tidur.
+JADWAL_REKOMENDASI = {
+    "harian": {"06:45": "fakta", "11:45": "lucu", "18:15": "horor-lucu", "20:45": "horor"},
+    "khusus": {"kamis 20:45": "wonogiri",        # malam Jumat: konten horor paling dicari
+               "sabtu 08:45": "legenda", "minggu 08:45": "legenda"},   # akhir pekan pagi: tontonan keluarga
+}
+HARI = ["senin", "selasa", "rabu", "kamis", "jumat", "sabtu", "minggu"]
+
+
+def teks_jadwal_rekomendasi():
+    nama = {"lucu": "😂 Lucu", "horor-lucu": "🤡 Horor Lucu", "horor": "👻 Horor", "wonogiri": "🏚️ Horor Wonogiri",
+            "legenda": "📜 Legenda", "fakta": "🌍 Fakta Unik"}
+    def tayang(j):
+        t = datetime.strptime(j, "%H:%M") + timedelta(minutes=15)
+        return t.strftime("%H:%M")
+    baris = ["⭐ <b>JADWAL REKOMENDASI</b> (jam tayang WIB)", "",
+             "<b>Setiap hari:</b>"]
+    baris += [f"• {tayang(j)} — {nama[t]}" for j, t in sorted(JADWAL_REKOMENDASI["harian"].items())]
+    baris += ["", "<b>Khusus:</b>"]
+    baris += [f"• {k.split()[0].capitalize()} {tayang(k.split()[1])} — {nama[t]}"
+              + (" (menggantikan Horor, malam Jumat)" if t == "wonogiri" else " (tambahan, tontonan keluarga)")
+              for k, t in JADWAL_REKOMENDASI["khusus"].items()]
+    baris += ["", "<i>Bot mulai membuat video ±15 menit sebelumnya, lalu upload otomatis (kalau Auto upload ON).</i>"]
+    return "\n".join(baris)
+
+
 def cek_jadwal():
     s = setelan()
     if not s["jadwal_aktif"]:
@@ -1119,13 +1187,17 @@ def cek_jadwal():
     now = datetime.now(ZoneInfo(config.ZONA_WAKTU))
     jam = now.strftime("%H:%M")
     kunci = now.strftime("%Y-%m-%d ") + jam
-    if jam in s["jadwal"] and s["terakhir_jadwal"] != kunci:
+    hari_jam = f"{HARI[now.weekday()]} {jam}"
+    khusus = s.get("jadwal_khusus") or {}
+    if (jam in s["jadwal"] or hari_jam in khusus) and s["terakhir_jadwal"] != kunci:
         simpan(terakhir_jadwal=kunci)
+        tema = khusus.get(hari_jam) or (s.get("jadwal_tema") or {}).get(jam)
         seri = s.get("seri_terakhir") or {}
-        if s.get("mode_seri") and seri and int(seri.get("part", 1)) < 3 and seri.get("tema") != "legenda":
+        if s.get("mode_seri") and seri and int(seri.get("part", 1)) < 3 and seri.get("tema") not in ("legenda", "fakta") \
+                and (not tema or seri.get("tema") == tema):
             jalankan(dari_jadwal=True, lanjutan=seri)   # lanjutkan cerita bersambung
         else:
-            jalankan(dari_jadwal=True)
+            jalankan(tema=tema, dari_jadwal=True)
 
 
 # ================================================================ HANDLER
@@ -1184,6 +1256,9 @@ def tangani_teks(teks):
     elif cmd == "/wonogiri" or low == "🏚️ horor wonogiri":
         kirim("🏚️ <b>Horor Wonogiri</b>\nCerita seram berdasarkan mitos & tempat angker asli Wonogiri. "
               "Pilih tempat:", tombol_legenda("wonogiri"))
+    elif cmd == "/fakta" or low == "🌍 fakta unik":
+        kirim("🌍 <b>Fakta Unik</b>\nFakta dunia yang bikin melongo, dibawakan lewat obrolan tokoh. Pilih fakta:",
+              tombol_legenda("fakta"))
     elif cmd == "/hororlucu" or low == "🤡 horor lucu":
         kirim("🤡 Pilih tokoh utama:", tombol_karakter("horor-lucu"))
     elif cmd == "/karakter" or low == "🎭 karakter":
@@ -1270,6 +1345,8 @@ def tangani_teks(teks):
               "• <code>/saldo 10</code> — catat saldo Gemini setelah isi ulang\n"
               "• <code>/tagihancf 7</code> — tanggal tagihan Cloudflare\n"
               "• <code>/carabayar</code> — cara isi saldo / bayar")
+    elif cmd in ("/jadwalrek", "/rekomendasi"):
+        kirim(teks_jadwal_rekomendasi(), [[{"text": "⭐ Pasang jadwal ini", "callback_data": "j:rek"}]])
     elif cmd == "/carabayar":
         kirim(CARA_BAYAR)
     elif cmd == "/cekgemini":
@@ -1310,12 +1387,12 @@ def tangani_tombol(cq):
     elif data.startswith("t:"):
         tema = data[2:]
         edit(pid, f"{nama_tema(tema)}\n"
-                  f"{'Pilih cerita:' if tema in ('legenda', 'wonogiri') else 'Pilih tokoh utama:'}", tombol_karakter(tema))
+                  f"{'Pilih cerita:' if tema in ('legenda', 'wonogiri', 'fakta') else 'Pilih tokoh utama:'}", tombol_karakter(tema))
     elif data.startswith("k:") and data.count(":") >= 2:
         _, tema, tokoh = data.split(":", 2)
         tema = None if tema == "acak" else tema
         tokoh = None if tokoh == "acak" else tokoh
-        if tema in ("legenda", "wonogiri") and tokoh and tokoh.isdigit() and story:
+        if tema in ("legenda", "wonogiri", "fakta") and tokoh and tokoh.isdigit() and story:
             pilih = story.IDE[tema][int(tokoh) % len(story.IDE[tema])]
             tokoh = pilih.split(" | ")[0]
         edit(pid, f"✅ Siap! {nama_tema(tema)} · "
@@ -1409,6 +1486,11 @@ def tangani_tombol(cq):
             jalankan(lanjutan=seri)
         except Exception:
             kirim("⚠️ Data cerita sebelumnya sudah terhapus (bot menyimpan 10 video terakhir).")
+    elif data == "j:rek":
+        simpan(jadwal=sorted(JADWAL_REKOMENDASI["harian"]), jadwal_tema=dict(JADWAL_REKOMENDASI["harian"]),
+               jadwal_khusus=dict(JADWAL_REKOMENDASI["khusus"]), jadwal_aktif=True)
+        kirim(teks_jadwal_rekomendasi() + "\n\n✅ Jadwal ini sudah dipasang.")
+        menu_jadwal(pid)
     elif data.startswith("j:set:"):
         jam = []
         for j in data[6:].split(","):
@@ -1417,7 +1499,7 @@ def tangani_tombol(cq):
             except ValueError:
                 pass
         if jam:
-            simpan(jadwal=sorted(set(jam)))
+            simpan(jadwal=sorted(set(jam)), jadwal_tema={}, jadwal_khusus={})   # jam manual: tema acak
         menu_jadwal(pid)
     elif data == "tt:login":
         login_tiktok()

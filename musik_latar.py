@@ -100,7 +100,7 @@ def legenda(lama, rng):
 
 def buat(path, lama, tema, seed=0):
     rng = np.random.default_rng(seed)
-    gaya = {"lucu": lucu, "legenda": legenda}.get(tema, horor)
+    gaya = {"lucu": lucu, "fakta": lucu, "legenda": legenda}.get(tema, horor)
     mono = gaya(lama + 1, rng)
     # sedikit gema biar terasa luas
     tunda = int(SR * 0.23)

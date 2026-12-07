@@ -29,6 +29,7 @@ FPS = 24
 FONT = f"{config.FONT_DIR}/DejaVuSans-Bold.ttf"
 KUNING, MERAH = (255, 214, 64), (255, 77, 77)
 POSISI = {"kiri": 0.27, "tengah": 0.5, "kanan": 0.73, "luar-kiri": -0.25, "luar-kanan": 1.25}
+TEMA_CERAH = ("lucu", "fakta")   # tema tanpa nuansa seram
 AKSI = ("diam", "jalan", "lari", "masuk", "keluar", "jatuh", "lompat", "melayang", "gemetar",
         "lambai", "tunjuk", "kaget", "joget", "naik_motor", "bonceng")
 
@@ -312,7 +313,7 @@ def latar_cadangan(kode, tema, luar=None, desk="", langit=None):
     k = str(kode).lower()
     rnd = random.Random(k)
     jenis_langit = langit if langit in ("malam", "senja", "siang", "mendung", "subuh") else \
-        ("siang" if tema == "lucu" else "malam")
+        ("siang" if tema in TEMA_CERAH else "malam")
     malam = jenis_langit in ("malam", "subuh")
     seram = tema in ("horor", "horor-lucu", "wonogiri") and malam   # suasana angker hanya untuk horor malam
     if luar is None:
@@ -1024,7 +1025,7 @@ def lapisan_depan(seed, tema, luar=True):
     W2 = int(LW * 1.6)
     im = Image.new("RGBA", (W2, LH), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    warna = (14, 22, 18, 255) if tema != "lucu" else (34, 70, 40, 255)
+    warna = (14, 22, 18, 255) if tema not in TEMA_CERAH else (34, 70, 40, 255)
     if luar:
         for _ in range(r.randint(3, 5)):          # gumpalan semak di bawah
             cx = r.uniform(0, W2)
@@ -1337,13 +1338,13 @@ class Suasana:
     def __init__(self, tema, meta, seed):
         r = random.Random(seed)
         luar, langit = bool(meta.get("luar")), (meta.get("langit") or "")
-        seram = tema != "lucu" and langit in ("malam", "subuh", "")
+        seram = tema not in TEMA_CERAH and langit in ("malam", "subuh", "")
         if luar and seram:
             self.jenis = "kunang"
         elif luar and langit in ("siang", "senja", "mendung"):
             self.jenis = "daun"
         elif luar:
-            self.jenis = "kunang" if tema != "lucu" else "daun"
+            self.jenis = "kunang" if tema not in TEMA_CERAH else "daun"
         else:
             self.jenis = "debu"
         self.kelip = (not luar) and seram
@@ -1666,7 +1667,7 @@ class Perender:
         meta = latar.get("meta", {})
         langit = None
         if meta.get("luar") and not dekat:
-            jenis = meta.get("langit") or ("malam" if self.tema != "lucu" else "siang")
+            jenis = meta.get("langit") or ("malam" if self.tema not in TEMA_CERAH else "siang")
             if petir or "hujan" in efek:
                 jenis = "mendung" if jenis != "malam" else "malam"
             langit = Langit(jenis, hash((a.get("latar"), no)) & 0xFFFF)
@@ -1679,7 +1680,7 @@ class Perender:
                 suasana = Suasana(self.tema, meta, hash((a.get("latar"), no)) & 0xFFFF)
             except Exception as e:
                 print("Suasana latar dilewati:", e, flush=True)
-        ada_hantu = self.tema != "lucu" and any(
+        ada_hantu = self.tema not in TEMA_CERAH and any(
             (karakter.cari(o.get("nama")) or {}).get("rupa", {}).get("hantu") for o in tokoh)
         if ada_hantu and not hasattr(self, "_gelap_hantu"):
             yy, xx = np.mgrid[0:LH, 0:LW]
@@ -1790,7 +1791,7 @@ class Perender:
                 im, ax, ay = boneka.tokoh(k["nama"], gk["ekspresi"] or ek, buka, kedip, tinggi, gk["pose"], lirik)
                 seram = bool(rupa.get("hantu")) or str(rupa.get("wajah", {}).get("mata", "")).startswith("seram")
                 alpha_t, tint_t = gk["alpha"], tint
-                if seram and self.tema != "lucu":
+                if seram and self.tema not in TEMA_CERAH:
                     # aura berdenyut + kadang "glitch" (bergeser & tembus pandang) seperti gangguan sinyal
                     denyut = 0.65 + 0.35 * math.sin(t * 5 + t_i)
                     au, aax, aay = aura_hantu(k["nama"], tinggi)

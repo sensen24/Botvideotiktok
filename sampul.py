@@ -23,10 +23,11 @@ import karakter
 W, H = 1080, 1920
 URL_FONT = "https://github.com/google/fonts/raw/main/ofl/anton/Anton-Regular.ttf"
 NAMA_CHANNEL = config.env("NAMA_CHANNEL", "CERITA WARGA PIXEL")
-LABEL_TEMA = {"horor": "HOROR", "lucu": "KOMEDI", "horor-lucu": "HOROR KOMEDI", "legenda": "LEGENDA",
+LABEL_TEMA = {"fakta": "FAKTA UNIK", "horor": "HOROR", "lucu": "KOMEDI", "horor-lucu": "HOROR KOMEDI", "legenda": "LEGENDA",
               "wonogiri": "MISTERI WONOGIRI"}
 # (warna aksen, warna cahaya tokoh, warna bayangan grading)
-GAYA = {"horor": ((214, 28, 40), (90, 170, 255), (10, 30, 60)),
+GAYA = {"fakta": ((0, 150, 255), (120, 230, 255), (5, 35, 70)),
+        "horor": ((214, 28, 40), (90, 170, 255), (10, 30, 60)),
         "wonogiri": ((214, 28, 40), (120, 200, 170), (12, 30, 28)),
         "horor-lucu": ((140, 60, 255), (255, 90, 170), (30, 12, 60)),
         "lucu": ((255, 140, 0), (255, 220, 90), (60, 25, 0)),

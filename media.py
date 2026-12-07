@@ -388,7 +388,7 @@ def terapkan_efek(path, k, gaya="", ekspresi=""):
             break
     if tema_cerita in ("horor", "wonogiri") and f <= 1.0:
         f *= 0.98                     # suasana horor: sedikit lebih berat & gelap
-    elif tema_cerita == "lucu" and f >= 1.0:
+    elif tema_cerita in ("lucu", "fakta") and f >= 1.0:
         f *= 1.02                     # suasana kocak: sedikit lebih ringan
     if abs(f - 1) > 0.005:
         saring.append(_geser_nada(round(f, 3)))
