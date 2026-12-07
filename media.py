@@ -169,7 +169,8 @@ def _cari_model_tts():
             if "tts" in m["name"] and "generateContent" in m.get("supportedGenerationMethods", [])]
     if not nama:
         raise RuntimeError("Tidak ada model Gemini TTS")
-    nama.sort(key=lambda n: ("pro" in n, "lite" in n, [-int(x) for x in re.findall(r"\d+", n)[:2]]))
+    nama.sort(key=lambda n: (("pro" not in n) if config.GEMINI_BERBAYAR else ("pro" in n), "lite" in n,
+                             [-int(x) for x in re.findall(r"\d+", n)[:2]]))
     _tts_daftar = nama
     print("Model TTS:", nama, flush=True)
     return _tts_daftar
@@ -199,7 +200,7 @@ def _info_429(r):
     return harian, tunggu
 
 
-_kunci_tts = __import__("threading").Lock()   # 1 permintaan suara sekaligus (stok & video tidak rebutan)
+_kunci_tts = __import__("threading").Semaphore(3 if config.GEMINI_BERBAYAR else 1)   # gratis: 1 sekaligus
 _tts_terakhir = [0.0]
 
 
@@ -217,7 +218,7 @@ def _gemini_sekali(prompt, voice, speaker_config=None):
                 continue
             for coba in range(6):
                 jeda = time.time() - _tts_terakhir[0]
-                if jeda < 4:
+                if jeda < 4 and not config.GEMINI_BERBAYAR:
                     time.sleep(4 - jeda)
                 _tts_terakhir[0] = time.time()
                 r = requests.post(f"{GEMINI_BASE}/models/{model}:generateContent", json=body, timeout=180,
@@ -688,7 +689,9 @@ def _cloudflare(prompt, seed, path):
         if any(k in teks for k in ("4006", "daily", "neuron", "allocation", "quota")):
             _cf_habis_sampai = reset_latar()
             catat_habis("latar")
-            raise KuotaGambarHabis("Cloudflare: kuota gambar gratis hari ini habis (reset jam 07:00 WIB)")
+            raise KuotaGambarHabis("Cloudflare: kuota gambar hari ini habis (reset jam 07:00 WIB)"
+                                   + (" - padahal CF_BERBAYAR=1: cek paket Workers Paid di dashboard Cloudflare"
+                                      if config.CF_BERBAYAR else ""))
         raise RuntimeError(f"Cloudflare 429 (terlalu cepat): {r.text[:150]}")
     if r.status_code != 200:
         raise RuntimeError(f"Cloudflare {r.status_code}: {r.text[:200]}")
@@ -711,7 +714,7 @@ def _penyedia():
     """Latar belakang HANYA dibuat oleh Cloudflare Workers AI."""
     if not (config.CF_ACCOUNT_ID and config.CF_API_TOKEN):
         raise RuntimeError("Belum ada kunci Cloudflare. Isi CF_ACCOUNT_ID dan CF_API_TOKEN di Railway > Variables.")
-    if time.time() < _cf_habis_sampai or habis("latar"):
+    if not config.CF_BERBAYAR and (time.time() < _cf_habis_sampai or habis("latar")):
         raise KuotaGambarHabis("Cloudflare: kuota gambar gratis hari ini habis (reset jam 07:00 WIB)")
     return [("cloudflare", _cloudflare)]
 

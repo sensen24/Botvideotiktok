@@ -267,6 +267,30 @@ def _naskah_dan_suara(tema, utama, nama_tokoh, lanjutan, kerja, lapor, wajib_gem
         per_tokoh = {}
         for i, (_, _, k, _) in enumerate(siap):
             per_tokoh.setdefault(k["nama"], []).append(i)
+        if getattr(config, "GEMINI_BERBAYAR", False) and config.MESIN_SUARA == "gemini":
+            # BERBAYAR: tiap kalimat direkam sendiri (emosi per kalimat lebih pas, tanpa risiko salah potong),
+            # 3 kalimat sekaligus supaya cepat
+            def _satu(i):
+                teks_i, _, k_i, mp3_i = siap[i]
+                if not k_i.get("gemini") or not teks_i.strip() or media._gemini_tts_mati:
+                    return i, False
+                a_i = cerita["adegan"][i]
+                try:
+                    media.suara_gemini(teks_i, mp3_i, k_i["gemini"][0], k_i["gemini"][1],
+                                       media.arahan_bicara(a_i.get("gaya", ""), ekspresi[i], a_i.get("suasana", "")))
+                    return i, True
+                except media.KuotaHabis:
+                    media._gemini_tts_mati = True
+                    media.catat_habis("suara")
+                    return i, False
+                except Exception as e:
+                    print(f"Suara Gemini adegan {i} gagal:", e, flush=True)
+                    return i, False
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=3) as ex:
+                for i, v in ex.map(_satu, range(len(siap))):
+                    sudah[i] = v
+            per_tokoh = {}   # sisa yang gagal dicoba lagi satu per satu di bawah
         for nama, idx in per_tokoh.items():
             k = siap[idx[0]][2]
             ok = media.suara_tokoh_hemat(k, [siap[i][0] for i in idx], [siap[i][3] for i in idx], lapor,

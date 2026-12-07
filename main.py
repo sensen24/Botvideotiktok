@@ -794,7 +794,10 @@ def teks_status_kuota():
         j, m = divmod(x["menit"], 60)
         return f"{ikon} {nama}: 🔴 <b>habis</b> · siap lagi <b>{x['jam']} WIB</b> ({j} jam {m} mnt lagi)"
     su, la = k["suara"], k["latar"]
-    t = baris("🎙️", "Suara Gemini", su, su["jam"]) + "\n" + baris("🖼️", "Latar Cloudflare", la, la["jam"])
+    t = (("🎙️ Suara Gemini: 💳 <b>berbayar</b> · dipakai hari ini " + str(su["dipakai"]) + "×"
+          if getattr(config, "GEMINI_BERBAYAR", False) else baris("🎙️", "Suara Gemini", su, su["jam"]))
+         + "\n" + ("🖼️ Latar Cloudflare: 💳 <b>berbayar</b> · dipakai hari ini " + str(la["dipakai"]) + "×"
+                   if getattr(config, "CF_BERBAYAR", False) else baris("🖼️", "Latar Cloudflare", la, la["jam"])))
     try:
         import stok_suara
         n, per = stok_suara.jumlah(), stok_suara.ringkasan()
@@ -803,6 +806,10 @@ def teks_status_kuota():
               + (" → video tetap pakai suara Gemini walau kuota habis" if n else ""))
     except Exception:
         pass
+    if getattr(config, "GEMINI_BERBAYAR", False):
+        su = dict(su, siap=True)
+    if getattr(config, "CF_BERBAYAR", False):
+        la = dict(la, siap=True)
     if su["siap"] and la["siap"]:
         t += "\n✅ <b>Sekarang waktu yang bagus untuk bikin video.</b>"
     else:
@@ -818,6 +825,8 @@ def isi_stok_otomatis(paksa=False):
     import stok_suara
     import pipeline as _pl
     s = setelan()
+    if getattr(config, "GEMINI_BERBAYAR", False) and not paksa:
+        return            # berbayar: kuota tidak terbatas harian, stok otomatis tidak perlu
     if not (s.get("auto_stok") or paksa) or media.habis("suara") or _pl._kunci_stok.locked():
         return
     kurang = int(s.get("target_stok") or config.STOK_SUARA) - stok_suara.jumlah()

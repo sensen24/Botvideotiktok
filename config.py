@@ -20,7 +20,8 @@ GEMINI_MODEL = env("GEMINI_MODEL", "gemini-3.5-flash")  # kalau tidak ada, bot c
 IMAGE_PROVIDER = env("IMAGE_PROVIDER", "auto")
 CF_ACCOUNT_ID = env("CF_ACCOUNT_ID")
 CF_API_TOKEN = env("CF_API_TOKEN")
-CF_STEPS = int(env("CF_STEPS", "6"))  # 4-8, makin tinggi makin bagus tapi kuota cepat habis
+CF_BERBAYAR = env("CF_BERBAYAR", "0").lower() in ("1", "true", "ya", "on")   # Cloudflare Workers Paid
+CF_STEPS = int(env("CF_STEPS", "8" if CF_BERBAYAR else "6"))  # 4-8, makin tinggi makin bagus
 POLLINATIONS_TOKEN = env("POLLINATIONS_TOKEN")
 REPLICATE_API_TOKEN = env("REPLICATE_API_TOKEN")
 FB_PAGE_ID = env("FB_PAGE_ID")          # Facebook Page untuk upload Reels
@@ -35,6 +36,9 @@ KECEPATAN_SUARA = env("KECEPATAN_SUARA", "+0%")
 # "gemini" = suara ekspresif tiap karakter (pakai GEMINI_API_KEY), "edge" = suara biasa
 MESIN_SUARA = env("MESIN_SUARA", "gemini")
 GEMINI_TTS_MODEL = env("GEMINI_TTS_MODEL")  # kosong = dipilih otomatis
+# Gemini berbayar (billing aktif): tiap kalimat direkam sendiri (lebih ekspresif & akurat), 3 sekaligus,
+# pakai model TTS Pro dulu kalau ada
+GEMINI_BERBAYAR = env("GEMINI_BERBAYAR", "0").lower() in ("1", "true", "ya", "on")
 
 # --- Video ---
 MIN_DETIK = int(env("MIN_DETIK", "90"))
