@@ -30,7 +30,7 @@ FONT = f"{config.FONT_DIR}/DejaVuSans-Bold.ttf"
 KUNING, MERAH = (255, 214, 64), (255, 77, 77)
 POSISI = {"kiri": 0.27, "tengah": 0.5, "kanan": 0.73, "luar-kiri": -0.25, "luar-kanan": 1.25}
 AKSI = ("diam", "jalan", "lari", "masuk", "keluar", "jatuh", "lompat", "melayang", "gemetar",
-        "lambai", "tunjuk", "kaget", "joget")
+        "lambai", "tunjuk", "kaget", "joget", "naik_motor", "bonceng")
 
 
 def _mulus(x):
@@ -206,6 +206,23 @@ def gerak_tokoh(tk, rupa, aksi, t, p, bicara_ini, g, idx, varian=0, buka=0, posi
         else:
             h["pose"] = {"lk": 120, "lr": 120, "kepala": 0, "angguk": -3}
         h["ekspresi"] = "kaget"
+    elif aksi in ("naik_motor", "bonceng"):
+        # naik motor: melaju dari "dari" ke "ke" (bawaan: masuk dari luar layar), lalu berhenti, mesin tetap hidup
+        a_ = dari if dari is not None else (POSISI["luar-kiri"] if pos <= 0.5 else POSISI["luar-kanan"])
+        b_ = ke if ke is not None else pos
+        u = min(1.0, p / 0.38)
+        h["x"] = a_ + (b_ - a_) * _mulus(u)
+        jalan_ = u < 1.0
+        h["motor"] = {"arah": 1 if b_ >= a_ else -1, "jalan": jalan_, "putar_roda": (t * 900 if jalan_ else 0),
+                      "bonceng": aksi == "bonceng"}
+        getar = math.sin(t * 55) * (0.0025 if jalan_ else 0.0012)          # getaran mesin
+        h["dy"] = getar - (abs(math.sin(t * 7)) * 0.006 if jalan_ else 0)
+        h["pose"] = {"lk": 38, "lr": 38, "kk": 0, "kr": 0, "kepala": 2 * h["motor"]["arah"]}
+        if aksi == "bonceng":
+            h["pose"].update(lk=18, lr=18)
+        if bicara_ini:
+            h["pose"]["angguk"] = buka * 1.2
+        h["bayangan"] = False
     elif aksi == "joget":
         w = t * 2.4 * 2 * math.pi
         h["pose"] = {"lk": 100 + 50 * math.sin(w), "lr": 100 - 50 * math.sin(w),
@@ -1107,6 +1124,211 @@ def gambar_awan(seed, langit, lebar):
     return _awan_cache[kunci]
 
 
+# ================================================================ TANDA AIR (watermark)
+TANDA_AIR = config.env("TANDA_AIR", "1") != "0"
+_ta_cache = {}
+
+
+def _gambar_tanda_air():
+    """Label kecil: nama channel (+ @akun kalau diisi). Semi-transparan supaya tidak mengganggu."""
+    if "img" in _ta_cache:
+        return _ta_cache["img"]
+    nama = config.env("NAMA_CHANNEL", "CERITA WARGA PIXEL")
+    akun = config.env("AKUN_TIKTOK", "")
+    f1 = ImageFont.truetype(FONT, 22)
+    f2 = ImageFont.truetype(FONT, 17)
+    uk = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+    lebar = int(max(uk.textlength(nama, font=f1), uk.textlength(akun, font=f2) if akun else 0)) + 64
+    tinggi = 64 if akun else 44
+    im = Image.new("RGBA", (lebar, tinggi), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((0, 0, lebar - 1, tinggi - 1), radius=tinggi // 2 if not akun else 18, fill=(0, 0, 0, 95))
+    # ikon kecil (bulatan + segitiga play) supaya terlihat seperti logo
+    d.ellipse((10, tinggi / 2 - 13, 36, tinggi / 2 + 13), fill=(255, 200, 40, 235))
+    d.polygon([(19, tinggi / 2 - 7), (19, tinggi / 2 + 7), (30, tinggi / 2)], fill=(30, 20, 10, 255))
+    d.text((46, 8 if akun else 9), nama, font=f1, fill=(255, 255, 255, 215), stroke_width=1, stroke_fill=(0, 0, 0, 160))
+    if akun:
+        d.text((46, 36), akun, font=f2, fill=(255, 230, 150, 215))
+    _ta_cache["img"] = im
+    return im
+
+
+# posisi berpindah tiap 8 detik (susah dipotong/diburamkan), menghindari teks subtitle di 32% atas
+_POSISI_TA = [(0.97, 0.055), (0.03, 0.60), (0.97, 0.78), (0.03, 0.13), (0.97, 0.47), (0.03, 0.88)]
+
+
+def tempel_tanda_air(frame, f_global):
+    im = _gambar_tanda_air()
+    blok = FPS * 8
+    i, sisa = divmod(f_global, blok)
+    px, py = _POSISI_TA[i % len(_POSISI_TA)]
+    x = int(px * LW - (im.width if px > 0.5 else 0))
+    y = int(py * LH)
+    pudar = min(1.0, sisa / (FPS * 0.4), (blok - sisa) / (FPS * 0.4))   # muncul/hilang halus saat pindah
+    if pudar < 1.0:
+        k = round(pudar * 4) / 4
+        kunci = ("pudar", k)
+        if kunci not in _ta_cache:
+            c = im.copy()
+            c.putalpha(c.getchannel("A").point(lambda v: int(v * k)))
+            _ta_cache[kunci] = c
+        im = _ta_cache[kunci]
+        if k == 0:
+            return
+    frame.alpha_composite(im, (max(0, x), max(0, y)))
+
+
+# ================================================================ MOTOR (ojol)
+_motor_cache = {}
+
+
+def _gambar_motor(lebar, warna):
+    """Motor matic tampak samping (tanpa roda; roda digambar terpisah supaya bisa berputar)."""
+    kunci = (lebar, warna)
+    if kunci in _motor_cache:
+        return _motor_cache[kunci]
+    k = lebar / 400.0
+    W_, H_ = int(400 * k), int(250 * k)
+    im = Image.new("RGBA", (W_, H_), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    P = lambda pts: [(x * k, (y + 20) * k) for x, y in pts]
+    gelap = tuple(int(c * 0.55) for c in warna)
+    garis = (25, 25, 30)
+    d.polygon(P([(215, 70), (330, 70), (372, 104), (360, 150), (250, 150), (220, 118)]), fill=warna, outline=garis, width=max(2, int(4 * k)))   # bodi belakang
+    d.polygon(P([(110, 128), (236, 128), (240, 152), (112, 152)]), fill=(70, 70, 78), outline=garis, width=max(2, int(3 * k)))   # pijakan kaki
+    d.polygon(P([(70, 30), (110, 26), (126, 76), (142, 152), (100, 152), (56, 110)]), fill=warna, outline=garis, width=max(2, int(4 * k)))      # bodi depan
+    d.rounded_rectangle(P([(205, 52), (345, 52), (345, 76), (205, 76)])[0] + P([(345, 76)])[0], radius=int(12 * k), fill=(30, 28, 32))  # jok
+    d.line(P([(240, 100), (350, 100)]), fill=gelap, width=max(2, int(5 * k)))                               # garis bodi
+    d.polygon(P([(365, 84), (385, 92), (380, 110), (362, 104)]), fill=(220, 40, 40), outline=garis)         # lampu belakang
+    d.ellipse(P([(36, 52), (66, 82)]), fill=(255, 245, 190), outline=garis, width=max(1, int(3 * k)))     # lampu depan
+    d.line(P([(92, 30), (78, -0), (60, -6)]), fill=(40, 40, 45), width=max(3, int(9 * k)))                 # setang
+    d.line(P([(92, 30), (112, 2)]), fill=(40, 40, 45), width=max(2, int(6 * k)))
+    d.ellipse(P([(104, -10), (124, 6)]), fill=(150, 200, 230), outline=garis)                              # spion
+    d.rectangle(P([(300, 150), (372, 158)]), fill=(150, 150, 155), outline=garis)                           # knalpot
+    d.rectangle(P([(330, 112), (372, 126)]), fill=(250, 250, 250), outline=garis)                           # plat nomor
+    _motor_cache[kunci] = im
+    return im
+
+
+def _plat(m, k, arah):
+    """Tulisan plat nomor ditulis SETELAH gambar dibalik supaya tidak terbalik."""
+    kunci = ("plat", m.width, arah)
+    if kunci not in _motor_cache:
+        m = m.copy()
+        try:
+            f = ImageFont.truetype(FONT, max(8, int(11 * k)))
+            x = (334 if arah < 0 else 400 - 370) * k
+            ImageDraw.Draw(m).text((x, 132 * k), "B 4NG", font=f, fill=(20, 20, 20))
+        except Exception:
+            pass
+        _motor_cache[kunci] = m
+    return _motor_cache[kunci]
+
+
+def _gambar_roda(diam):
+    kunci = ("roda", diam)
+    if kunci not in _motor_cache:
+        im = Image.new("RGBA", (diam, diam), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.ellipse((0, 0, diam - 1, diam - 1), fill=(28, 28, 30))
+        d.ellipse((diam * 0.22, diam * 0.22, diam * 0.78, diam * 0.78), fill=(170, 170, 178), outline=(60, 60, 64), width=2)
+        for a in range(0, 360, 72):
+            r = math.radians(a)
+            d.line((diam / 2, diam / 2, diam / 2 + math.cos(r) * diam * 0.27, diam / 2 + math.sin(r) * diam * 0.27),
+                   fill=(70, 70, 76), width=max(2, diam // 16))
+        d.ellipse((diam * 0.42, diam * 0.42, diam * 0.58, diam * 0.58), fill=(90, 90, 96))
+        _motor_cache[kunci] = im
+    return _motor_cache[kunci]
+
+
+def tempel_motor(frame, x, kaki_y, tinggi, arah, putar_roda, warna, jalan, t):
+    """Tempel motor + roda berputar + asap knalpot. (x, kaki_y) = tengah bawah motor."""
+    lebar = int(tinggi * 1.08)
+    m = _gambar_motor(lebar, warna)
+    if arah > 0:   # gambar asli menghadap kiri; melaju ke kanan -> dibalik
+        m = m.transpose(Image.FLIP_LEFT_RIGHT)
+    k = lebar / 400.0
+    m = _plat(m, k, arah)
+    diam = int(104 * k)
+    roda = _gambar_roda(diam).rotate(-putar_roda * arah % 360, resample=Image.BICUBIC)
+    x0, y0 = int(x - m.width / 2), int(kaki_y - 244 * k)
+    bs = bayangan(lebar * 1.0)
+    frame.paste(bs, (int(x - bs.width / 2), int(kaki_y - bs.height / 2)), bs)
+    for rx in (85, 315):   # roda di belakang bodi (spakbor menutupi bagian atas roda)
+        cx = x0 + (rx if arah < 0 else 400 - rx) * k
+        frame.alpha_composite(roda, (int(cx - diam / 2), int(y0 + 192 * k - diam / 2)))
+    frame.alpha_composite(m, (x0, y0))
+    titik = lambda u, v: (x0 + (u if arah < 0 else 400 - u) * k, y0 + v * k)   # koordinat gambar motor -> layar
+    # asap knalpot
+    ex = x0 + (0.04 if arah > 0 else 0.96) * m.width        # knalpot di belakang
+    for j in range(3):
+        u = ((t * (2.2 if jalan else 1.0)) + j / 3) % 1
+        rr = int(6 + u * 22)
+        a = int(150 * (1 - u))
+        asap = Image.new("RGBA", (rr * 2, rr * 2), (0, 0, 0, 0))
+        ImageDraw.Draw(asap).ellipse((0, 0, rr * 2 - 1, rr * 2 - 1), fill=(200, 200, 205, a))
+        frame.alpha_composite(asap, (int(ex - arah * u * 60 - rr), int(y0 + 168 * k - u * 30 - rr)))
+    return {"titik": titik, "k": k, "arah": arah}
+
+
+_ukuran_badan = {}
+
+
+def tempel_pengendara(frame, im, ax, ay, rupa, geom, belakang=False, alpha=1.0, tint=None):
+    """Tokoh DUDUK di jok: badan atas (dipotong di pinggul) + paha ke depan + betis turun ke pijakan."""
+    if geom is None:
+        return
+    titik, k, arah = geom["titik"], geom["k"], geom["arah"]
+    bb = im.getbbox() or (0, 0, im.width, im.height)
+    tinggi_fig = ay - bb[1]
+    potong = int(ay - tinggi_fig * 0.17)                     # garis pinggul (kaki ±17% tinggi badan)
+    atas = im.crop((0, 0, im.width, potong + 4))
+    if tint:
+        atas = atas.point(_lut_tint(tuple(round(float(t_), 3) for t_ in tint)))
+    # titik pinggul, lutut, telapak (koordinat gambar motor 400x250)
+    if belakang:
+        pinggul, lutut, kaki = titik(318, 74), titik(266, 92), titik(262, 150)
+    else:
+        pinggul, lutut, kaki = titik(244, 80), titik(170, 88), titik(152, 146)
+    tebal = max(6, int(tinggi_fig * 0.075))
+    warna_c = rupa.get("sarung") or (rupa.get("baju") if rupa.get("gaun") else rupa.get("celana")) or "#2B3A55"
+    warna_s = rupa.get("sepatu") or "#3E2723"
+    try:
+        from PIL import ImageColor as _IC
+        wc = _IC.getrgb(warna_c) if isinstance(warna_c, str) else tuple(warna_c)
+        ws = _IC.getrgb(warna_s) if isinstance(warna_s, str) else tuple(warna_s)
+    except Exception:
+        wc, ws = (43, 58, 85), (62, 39, 35)
+    if tint:
+        wc = tuple(int(c * t_) for c, t_ in zip(wc[:3], tint))
+        ws = tuple(int(c * t_) for c, t_ in zip(ws[:3], tint))
+    lapis = Image.new("RGBA", frame.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(lapis)
+    gelap = tuple(int(c * 0.55) for c in wc[:3])
+    for geser, kali in ((-arah * tebal * 0.35, 0.8), (0, 1.0)):   # kaki jauh (lebih gelap) lalu kaki dekat
+        w_ = tuple(int(c * kali) for c in wc[:3])
+        P = lambda q: (q[0] + geser, q[1])
+        d.line([P(pinggul), P(lutut)], fill=gelap, width=tebal + 6, joint="curve")
+        d.line([P(lutut), P(kaki)], fill=gelap, width=tebal + 4, joint="curve")
+        d.line([P(pinggul), P(lutut)], fill=w_, width=tebal, joint="curve")
+        d.line([P(lutut), P(kaki)], fill=w_, width=tebal - 2, joint="curve")
+        d.ellipse((P(lutut)[0] - tebal / 2, P(lutut)[1] - tebal / 2, P(lutut)[0] + tebal / 2, P(lutut)[1] + tebal / 2), fill=w_)
+        fx, fy = P(kaki)
+        d.ellipse((fx - tebal * (0.9 if arah < 0 else 0.4) - tebal * 0.5, fy - tebal * 0.45,
+                   fx + tebal * (0.9 if arah > 0 else 0.4) + tebal * 0.5, fy + tebal * 0.45),
+                  fill=ws[:3], outline=(20, 15, 12), width=2)                       # sepatu/sandal
+    if alpha < 1:
+        lapis.putalpha(lapis.getchannel("A").point(lambda v: int(v * alpha)))
+    frame.alpha_composite(lapis)
+    # badan atas: pinggul tepat di jok
+    x_ = int(pinggul[0] - ax)
+    y_ = int(pinggul[1] - potong + tebal * 0.3)
+    if alpha < 1:
+        atas = atas.copy()
+        atas.putalpha(atas.getchannel("A").point(lambda v: int(v * alpha)))
+    frame.alpha_composite(atas, (x_, y_)) if x_ >= 0 and y_ >= 0 else frame.paste(atas, (x_, y_), atas)
+
+
 class Suasana:
     """Gerak suasana otomatis di setiap latar supaya tidak terlihat seperti foto diam:
     kunang-kunang (luar, malam, horor), debu melayang di cahaya (dalam ruangan),
@@ -1408,6 +1630,8 @@ class Perender:
         shot = {"close": "dekat", "medium": "sedang", "wide": "lebar"}.get(shot, shot)
         if shot not in SHOT:
             shot = URUT_SHOT[no % len(URUT_SHOT)]
+        if any(isinstance(o, dict) and o.get("aksi") in ("naik_motor", "bonceng") for o in (a.get("tokoh") or [])):
+            shot = "lebar"     # motor butuh ruang: selalu shot lebar
         dekat = shot == "dekat"
         bg = latar[shot]
         t_skala, t_kaki, t_sub = SHOT[shot]
@@ -1494,7 +1718,12 @@ class Perender:
             # --- karakter
             posisi_bicara = next((POSISI.get(o.get("posisi"), 0.5) for o in tokoh
                                   if bicara and karakter.cari(o.get("nama")) is bicara), None)
-            for t_i, tk in enumerate(tokoh):
+            pengendara = next((o for o in tokoh if o.get("aksi") == "naik_motor"), None)
+            tinggi_motor = LH * t_skala
+            motor_digambar, geom = False, None
+            urutan = sorted(range(len(tokoh)), key=lambda i: 0 if tokoh[i].get("aksi") == "bonceng" else 1)
+            for t_i in urutan:
+                tk = tokoh[t_i]
                 k = karakter.cari(tk["nama"])
                 rupa = k["rupa"]
                 aksi = tk.get("aksi") if tk.get("aksi") in AKSI else (
@@ -1505,6 +1734,10 @@ class Perender:
                     aksi = "melayang"
                 if dekat and aksi in ("jalan", "lari", "masuk", "keluar", "jatuh"):
                     aksi = "kaget" if aksi == "jatuh" else "diam"
+                if aksi == "bonceng" and not pengendara:
+                    aksi = "naik_motor"          # tidak ada pengendara -> dia sendiri yang menyetir
+                if aksi in ("naik_motor", "bonceng") and (rupa.get("hantu") or dekat):
+                    aksi = "diam"                # hantu tidak naik motor; close-up tidak muat motor
                 ek = tk.get("ekspresi") if tk.get("ekspresi") in boneka.EKSPRESI else "normal"
                 bicara_ini = bicara is k
                 buka = mulut[f] if bicara_ini and f < len(mulut) else 0
@@ -1517,6 +1750,11 @@ class Perender:
                     gk["pose"]["lr"] = 88 - math.sin(t * 3) * 3
                 if gk["alpha"] <= 0.01:
                     continue
+                if aksi == "bonceng" and pengendara is not None:   # duduk di motor yang sama dengan pengendara
+                    gp = gerak_tokoh(pengendara, {}, "naik_motor", t, p, False, g, 0)
+                    gk["x"] = gp["x"]
+                    gk["dy"] = gp["dy"]
+                    gk["motor"] = dict(gp["motor"], bonceng=True)
                 kecil = (rupa.get("skala") or 0.68) if rupa.get("kecil") and not dekat else 1.0   # anak / tuyul
                 if dekat and rupa.get("skala"):
                     kecil = 0.6   # tuyul tetap terlihat mungil walau close-up
@@ -1529,13 +1767,14 @@ class Perender:
                 if shot == "sedang" and len(tokoh) == 2 and aksi in ("diam", "lambai", "tunjuk", "kaget",
                                                                        "gemetar", "joget"):
                     x = LW * (0.30 if t_i == 0 else 0.70)
-                if aksi not in ("masuk", "keluar", "jalan", "lari", "jatuh") and (shot == "lebar" or len(tokoh) == 1):
+                if aksi not in ("masuk", "keluar", "jalan", "lari", "jatuh", "naik_motor", "bonceng") and (shot == "lebar" or len(tokoh) == 1):
                     batas = min(0.40, 0.165 * tinggi / LW + 0.03)   # setengah lebar badan + sedikit jarak
                     x = min(LW * (1 - batas), max(LW * batas, x))
                 kaki_y = LH * t_kaki
                 if rupa.get("skala") and shot == "dekat":
                     kaki_y = LH * 0.90   # tokoh mungil berdiri di tanah, seluruh badannya terlihat
                 y = kaki_y + gk["dy"] * tinggi
+                motor = gk.get("motor")
                 if gk["bayangan"] and (not dekat or rupa.get("skala")):
                     bw = tinggi * 0.42 * gk["skala"]
                     bs = bayangan(bw)
@@ -1560,7 +1799,21 @@ class Perender:
                         x += random.choice((-1, 1)) * random.uniform(8, 18)
                         alpha_t *= 0.55
                     tint_t = None  # hantu tidak ikut redup, justru terlihat pucat menyala
-                tempel_tokoh(frame, im, ax, ay, x, y, gk["putar"], gk["skala"], alpha_t, tint_t)
+                if motor and not motor["jalan"]:      # motor berhenti: pastikan seluruh motor masuk layar
+                    setengah = tinggi_motor * 1.08 / 2 + 8
+                    x = min(LW - setengah, max(setengah, x))
+                if motor:
+                    # DUDUK di motor: motor digambar sekali, lalu kaki (paha & betis menekuk) + badan atas
+                    if not motor_digambar:
+                        kp = karakter.cari(pengendara["nama"]) if pengendara else k
+                        warna_m = (46, 160, 80) if (kp or k)["rupa"].get("pakaian") == "jaket_ojol" else (200, 45, 45)
+                        geom = tempel_motor(frame, x, y, tinggi_motor, motor["arah"], motor["putar_roda"],
+                                            warna_m, motor["jalan"], t)
+                        motor_digambar = True
+                    tempel_pengendara(frame, im, ax, ay, rupa, geom, belakang=bool(motor.get("bonceng")),
+                                      alpha=alpha_t, tint=tint_t)
+                else:
+                    tempel_tokoh(frame, im, ax, ay, x, y, gk["putar"], gk["skala"], alpha_t, tint_t)
 
             # --- suasana mencekam saat hantu muncul: pinggir layar gelap + kedip lampu sesekali
             if ada_hantu:
@@ -1659,6 +1912,8 @@ class Perender:
             if gelap > 0:
                 frame.alpha_composite(Image.new("RGBA", (LW, LH), (0, 0, 0, int(255 * min(1, gelap)))))
 
+            if TANDA_AIR:
+                tempel_tanda_air(frame, self.f_global)
             tulis((frame if frame.mode == "RGBA" else frame.convert("RGBA")).tobytes())
             self.f_global += 1
 
@@ -1710,6 +1965,14 @@ def mulai_segmen(out):
     return subprocess.Popen(cmd, stdin=subprocess.PIPE)
 
 
+def segmen_gambar(gambar, out, detik=0.5):
+    """Potongan video diam dari 1 gambar (dipakai untuk sampul di akhir video)."""
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-loop", "1", "-i", str(gambar), "-t", str(detik),
+                    "-r", str(FPS), "-vf", "scale=1080:1920:flags=lanczos,setsar=1", "-c:v", "libx264",
+                    "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", str(out)], check=True, timeout=120)
+    return out
+
+
 def gabung_segmen(segmen, audio, musik, out):
     """Gabung potongan video + suara (+ musik dengan ducking) jadi video akhir."""
     daftar = out.with_suffix(".segmen.txt")
@@ -1720,10 +1983,13 @@ def gabung_segmen(segmen, audio, musik, out):
                 "[1:a]asplit=2[s1][s2];[2:a]volume=0.30[m0];"
                 "[m0][s1]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=450[md];"
                 "[s2][md]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
-                "alimiter=limit=0.89:attack=5:release=60:level=false[a]",
+                "alimiter=limit=0.89:attack=5:release=60:level=false,apad[a]",
                 "-map", "0:v", "-map", "[a]"]
     else:
-        cmd += ["-af", "alimiter=limit=0.89:attack=5:release=60:level=false", "-map", "0:v", "-map", "1:a"]
+        cmd += ["-af", "alimiter=limit=0.89:attack=5:release=60:level=false,apad", "-map", "0:v", "-map", "1:a"]
+    pemilik = config.env("NAMA_CHANNEL", "CERITA WARGA PIXEL")
+    cmd += ["-metadata", f"artist={pemilik}", "-metadata", f"copyright=© {pemilik} - dilarang upload ulang",
+            "-metadata", f"comment=Karya asli {pemilik} {config.env('AKUN_TIKTOK', '')}".strip()]
     cmd += ["-c:v", "copy", "-aspect", "9:16", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
             "-shortest", str(out)]
     subprocess.run(cmd, check=True, timeout=1800)
