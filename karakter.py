@@ -155,8 +155,9 @@ def daftarkan_sementara(daftar):
         r = t.get("rupa") or {}
         jk = "wanita" if str(t.get("jenis_kelamin", "")).lower().startswith(("w", "p", "f")) and \
              not str(t.get("jenis_kelamin", "")).lower().startswith("pria") else "pria"
-        voice = t.get("suara") if t.get("suara") in sum(SUARA_GEMINI.values(), []) else \
-            SUARA_GEMINI[jk][i % len(SUARA_GEMINI[jk])]
+        pakai = {k["gemini"][0] for k in SEMENTARA}
+        voice = t.get("suara") if t.get("suara") in sum(SUARA_GEMINI.values(), []) and t.get("suara") not in pakai else \
+            next((v for v in SUARA_GEMINI[jk] if v not in pakai), SUARA_GEMINI[jk][i % len(SUARA_GEMINI[jk])])
         rupa = {
             "kulit": warna(r.get("kulit"), KULIT),
             "rambut": r.get("rambut") if r.get("rambut") in RAMBUT else ("panjang" if jk == "wanita" else "pendek"),
@@ -235,8 +236,49 @@ def pilih_utama(nama=None):
     return calon[i % len(calon)]
 
 
+# ciri khas cara bicara tiap tokoh (logat + kalimat andalan) supaya tiap tokoh terasa beda & ikonik
+CIRI_BICARA = {
+    "Raka": "gaul anak muda, sok berani padahal penakut; andalan: \"Santai, bro, aman... EH EH EH APAAN TUH!\"",
+    "Sari": "cerdas dan logis, suka menjelaskan; andalan: \"Secara logika ya...\" lalu logikanya kalah",
+    "Bang Jali": "logat Betawi (aye, ente, kagak, ngapa); andalan: \"Sabar, Cing, ini mah cobaan!\"",
+    "Mak Ijah": "emak galak cerewet tukang gosip; andalan: \"Astagfirullah! Mak sabet pakai sapu nih!\"",
+    "Pak RT Darto": "bapak resmi lebay pakai bahasa pengumuman; andalan: \"Atas nama ketenteraman warga RT 03!\"",
+    "Dodi": "anak polos jujur kebablasan; andalan: \"Kata Mama...\" dan \"Auto...!\"",
+    "Mbak Kunti": "hantu baper suka curhat soal jomblo; ketawa khas \"Hihihihi...\" lalu tiba-tiba nangis",
+    "Pocong Ucup": "pocong melas yang selalu minta tolong; andalan: \"Tolong lepasin talinya dong...\"",
+    "Tuyul Bobi": "cempreng, mata duitan; andalan: \"Duit... duit... duit!\", takut kepiting",
+    "Nek Warsih": "logat Jawa medok (le, nduk, wis, ojo); andalan: \"Wis tak bilangin, ojo ngeyel...\"",
+    "Mas Gendeng": "ngomong ngelantur tapi sering paling benar; ketawa \"Hehehe...\" dan pantun aneh",
+    "Ustad Gopur": "sok berwibawa; andalan: \"Jurus pamungkas Gopur!\" lalu gagal dan kabur paling duluan",
+    "Genderuwo": "suara berat, jarang bicara, menggeram \"Hmmmm...\"",
+    "Wewe Gombel": "nenek manis yang menyeramkan; andalan: \"Cu... sini sama Nenek...\"",
+    "Kuyang": "melengking, suka mengancam tapi gampang panik",
+    "Banaspati": "pemarah panas; andalan: \"Panas! Panas! Minggir!\"",
+    "Babi Ngepet": "panik terus; andalan: \"Jangan tiup lilinnya!\"",
+    "Leak": "tawa melengking menyeramkan, logat Bali sedikit",
+}
+
+
 def daftar_teks():
-    return "\n".join(f"{n+1}. {k['nama']} — {k['sifat']}" for n, k in enumerate(KARAKTER))
+    baris = []
+    for n, k in enumerate(KARAKTER):
+        ciri = k.get("ciri_bicara") or CIRI_BICARA.get(k["nama"])
+        baris.append(f"{n+1}. {k['nama']} — {k['sifat']}" + (f" | CIRI BICARA: {ciri}" if ciri else ""))
+    return "\n".join(baris)
+
+
+WATAK_NARATOR = {
+    "horor": "pendongeng horor bersuara dalam dan misterius, kadang berbisik, membuat merinding",
+    "lucu": "narator komedi yang heboh dan jenaka seperti pembawa acara lawak, banyak penekanan lucu",
+    "horor-lucu": "narator dramatis yang sok seram tapi kocak, suka berlebihan lalu menahan tawa",
+    "legenda": "pendongeng Indonesia yang hangat, dramatis, dan penuh penghayatan",
+    "wonogiri": "pendongeng misteri Jawa yang pelan, dalam, dan membuat penasaran",
+}
+
+
+def atur_narator(tema):
+    """Gaya suara narator mengikuti tema (warna suaranya tetap sama)."""
+    NARATOR["gemini"] = (NARATOR["gemini"][0], WATAK_NARATOR.get(tema, WATAK_NARATOR["legenda"]))
 
 
 # ================================================================ GAYA REALISTIS

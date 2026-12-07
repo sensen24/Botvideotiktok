@@ -260,7 +260,8 @@ def _naskah_dan_suara(tema, utama, nama_tokoh, lanjutan, kerja, lapor, wajib_gem
         t0 = time.time()
         media.konteks_cerita = _konteks(cerita)
         media.tema_cerita = cerita.get("tema", "")
-        karakter.atur_narator(cerita.get("tema", ""))
+        if hasattr(karakter, "atur_narator"):   # aman walau karakter.py versi lama
+            karakter.atur_narator(cerita.get("tema", ""))
         # Hemat kuota: semua kalimat milik 1 tokoh dibuat dengan 1 permintaan suara
         sudah = [False] * len(siap)
         per_tokoh = {}
@@ -630,7 +631,8 @@ def _lengkapi_stok(lapor):
             continue
         kurang = [i for i in meta.get("kurang", []) if i < len(cerita["adegan"])]
         media.konteks_cerita = _konteks(cerita)
-        karakter.atur_narator(cerita.get("tema", ""))
+        if hasattr(karakter, "atur_narator"):   # aman walau karakter.py versi lama
+            karakter.atur_narator(cerita.get("tema", ""))
         media.tema_cerita = cerita.get("tema", "")
         per_tokoh = {}
         for i in kurang:
