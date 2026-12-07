@@ -469,6 +469,7 @@ def url_app():
     q = {"jadwal": ",".join(s["jadwal"]), "aktif": int(bool(s["jadwal_aktif"])),
          "auto": int(bool(s.get("auto_yt") if mode_lagu() else s["auto_post"])),
          "pr": "lagu" if mode_lagu() else "cerita", "yt": int(bool(youtube and youtube.sudah_login())),
+         "el": int(bool(lagu_mod and lagu_mod.siap())),
          "seri": int(bool(s.get("mode_seri"))), "total": total, "hari": hari, "sibuk": int(kunci_buat.locked()),
          "tiktok": int(tiktok.sudah_login()),
          "berikut": jadwal_berikut(s), "suara": suara,
