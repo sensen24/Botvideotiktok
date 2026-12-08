@@ -467,7 +467,8 @@ ATURAN WAJIB:
 - "suasana" salah satu: lucu | heboh | tegang | lega | sedih | seram.
 Balas HANYA JSON: {{"baris": [{{"bicara": "Narator", "kalimat": "...", "gaya": "...", "suasana": "lucu"}}]}}"""
     terbaik, nilai_terbaik, catatan = None, -1, ""
-    for putaran in range(3):
+    lapor("🎭 Menulis obrolan fakta...")
+    for putaran in range(2):
         prompt = dasar + (f"\n\nVERSI SEBELUMNYA DINILAI KURANG. PERBAIKI MASALAH INI:\n{catatan}" if catatan else "")
         try:
             hasil = _baca_json(_tanya_gemini(prompt, lapor))
@@ -483,7 +484,8 @@ Balas HANYA JSON: {{"baris": [{{"bicara": "Narator", "kalimat": "...", "gaya": "
             terbaik, nilai_terbaik = baris, nilai
         if nilai >= 8:
             break
-        lapor(f"🎭 Juri menilai obrolan {nilai}/10, ditulis ulang supaya lebih seru & nyambung...")
+        if putaran == 0:
+            lapor(f"🎭 Juri menilai obrolan {nilai}/10, ditulis ulang supaya lebih seru & nyambung...")
     if terbaik:
         lapor(f"🎭 Obrolan fakta siap (nilai juri {nilai_terbaik}/10)")
     return terbaik

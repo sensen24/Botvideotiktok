@@ -167,7 +167,9 @@ def edit(pesan_id, teks, tombol=None):
 
 class Panel:
     """Satu pesan progres yang di-update terus (bukan spam banyak pesan): bar %, tahap, waktu berjalan."""
-    TAHAP = [("✍️", 5, "Menulis naskah"), ("♻️", 8, "Menulis ulang naskah"), ("🧐", 14, "Editor AI merapikan naskah"),
+    TAHAP = [("🎭 Menulis obrolan", 2, "Menulis obrolan fakta"), ("🎭 Juri", 3, "Juri menilai & menulis ulang obrolan"),
+             ("🎭 Obrolan", 4, "Obrolan fakta siap"), ("🎭 Membuat suara", 26, "Membuat suara tokoh dari suara Gemini"),
+             ("✍️", 5, "Menulis naskah"), ("♻️", 8, "Menulis ulang naskah"), ("🧐", 14, "Editor AI merapikan naskah"),
              ("✅ Naskah", 20, "Naskah siap"), ("📝", 24, "Membuat suara tokoh"), ("🎙️", 45, "Suara selesai"),
              ("🏞️", 50, "Melukis latar tempat"), ("🎬 Menganimasikan", 58, "Menganimasikan adegan")]
 
@@ -182,6 +184,24 @@ class Panel:
         self.judul, self.catatan, self.terakhir_edit = "", [], 0
         r = kirim(self._teks())
         self.id = (r.get("result") or {}).get("message_id")
+        self.aktif = True
+        threading.Thread(target=self._detak, daemon=True).start()
+
+    def _detak(self):
+        """Perbarui jam di pesan progres tiap 20 detik, supaya tidak terlihat macet saat AI sedang berpikir."""
+        while self.aktif and self.id:
+            time.sleep(20)
+            if not self.aktif:
+                break
+            if time.time() - self.terakhir_edit >= 18:
+                self.terakhir_edit = time.time()
+                try:
+                    api("editMessageText", chat_id=config.ADMIN_CHAT_ID, message_id=self.id, text=self._teks(),
+                        parse_mode="HTML")
+                except Exception:
+                    pass
+            if time.time() - self.mulai > 3 * 3600:
+                break
 
     def _teks(self, selesai=False):
         n = int(self.persen / 10)
@@ -231,6 +251,7 @@ class Panel:
                 parse_mode="HTML")
 
     def selesai(self, teks="Video selesai!"):
+        self.aktif = False
         self.persen, self.tahap = 100, teks
         if self.id:
             api("editMessageText", chat_id=config.ADMIN_CHAT_ID, message_id=self.id,
@@ -1278,6 +1299,7 @@ def proses(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None, ulang=0):
             path, cerita = pipeline.buat_video(tema, lapor=panel.update, nama_tokoh=tokoh, lanjutan=lanjutan)
         finally:
             pipeline.sedang_video = False
+            panel.aktif = False      # hentikan jam berjalan (berhasil maupun gagal)
         menit = int(time.time() - panel.mulai)
         panel.selesai(f"Video selesai dalam {menit // 60}m {menit % 60:02d}d")
         simpan(video_terakhir=str(path), seri_terakhir=meta_seri(cerita, path))
