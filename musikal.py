@@ -1,7 +1,8 @@
 """Animasi video lagu anak 16:9 (YouTube & Facebook): tokoh bernyanyi (mulut ikut suara), menari ikut
 ketukan lagu, lirik karaoke berwarna, kartu judul di awal, kartu penutup di akhir.
 
-Resolusi kerja 1280x720, diperbesar ffmpeg ke 1920x1080. Dirender paralel per potongan."""
+Dirender langsung di 1920x1080 (RESOLUSI_ASLI=1, tajam tanpa diperbesar) atau 1280x720 lalu diperbesar.
+Semua ukuran ditulis dalam satuan desain 1280x720 lalu dikali K. Dirender paralel per potongan."""
 import math
 import random
 import subprocess
@@ -15,13 +16,14 @@ import boneka
 import config
 import karakter
 
-LW, LH = 1280, 720
+K = 1.5 if getattr(config, "RESOLUSI_ASLI", True) else 1.0   # skala dari ukuran desain 1280x720
+LW, LH = int(1280 * K), int(720 * K)
 FPS = 24
-LANTAI = 612                      # garis kaki tokoh
+LANTAI = int(612 * K)             # garis kaki tokoh
 NAMA_CHANNEL = (getattr(config, "NAMA_CHANNEL_ANAK", "") or config.env("NAMA_CHANNEL", "") or "DRAGON KIDS").upper()
 WARNA_TOKOH = {"Kiki": "#FF5E8A", "Bima": "#2E86FF", "Lala": "#9B59B6", "Dafa": "#FF7A2F", "Kak Nina": "#7C5CFF"}
 SKALA_TOKOH = {"Kak Nina": 1.0, "Kiki": 0.8, "Bima": 0.82, "Lala": 0.74, "Dafa": 0.78}
-TINGGI_DASAR = 480                # tinggi gambar tokoh dewasa (px) pada skala 1.0
+TINGGI_DASAR = int(480 * K)       # tinggi gambar tokoh dewasa (px) pada skala 1.0
 
 URL_FONT = "https://github.com/google/fonts/raw/main/ofl/fredoka/Fredoka%5Bwdth%2Cwght%5D.ttf"
 
@@ -50,8 +52,13 @@ def _file_font():
 _FONT_PATH = None
 
 
-@lru_cache(maxsize=64)
 def font(ukuran):
+    """Ukuran dalam satuan desain (otomatis dikali K)."""
+    return _font(max(6, int(round(ukuran * K))))
+
+
+@lru_cache(maxsize=64)
+def _font(ukuran):
     global _FONT_PATH
     if _FONT_PATH is None:
         _FONT_PATH = _file_font() or ""
@@ -66,7 +73,7 @@ def font(ukuran):
 
 
 def teks_tepi(d, xy, teks, f, isi="#FFFFFF", tepi="#2B1B3A", lebar=6, anchor="la"):
-    d.text(xy, teks, font=f, fill=isi, stroke_width=lebar, stroke_fill=tepi, anchor=anchor)
+    d.text(xy, teks, font=f, fill=isi, stroke_width=int(round(lebar * K)), stroke_fill=tepi, anchor=anchor)
 
 
 # ================================================================ AUDIO: ketukan & level suara
@@ -124,39 +131,41 @@ def analisis(path, bpm, n_frame):
 
 # ================================================================ LATAR
 def latar_cadangan(kode, seed=0):
-    """Latar kartun cerah buatan sendiri (kalau AI gambar gagal): langit, matahari, awan, bukit, bunga."""
+    """Latar kartun cerah buatan sendiri (kalau AI gambar gagal): langit, matahari, awan, bukit, bunga.
+    Digambar 2x lebih besar dari ukuran desain lalu diperkecil -> tepi halus & tajam di resolusi apa pun."""
     rnd = random.Random(f"{kode}{seed}")
-    W, H = LW + 160, LH + 90
+    u = 2
+    W, H = (1280 + 160) * u, (720 + 90) * u
     img = Image.new("RGB", (W, H))
     d = ImageDraw.Draw(img)
     atas, bawah = (110, 196, 255), (190, 236, 255)
     for y in range(H):
         k = y / H
         d.line([(0, y), (W, y)], fill=tuple(int(atas[i] + (bawah[i] - atas[i]) * k) for i in range(3)))
-    sx, sy = rnd.randint(140, W - 200), rnd.randint(70, 140)
+    sx, sy = rnd.randint(140, 1240) * u, rnd.randint(70, 140) * u
     for r, c in ((90, (255, 240, 170)), (64, (255, 214, 64))):
-        d.ellipse([sx - r, sy - r, sx + r, sy + r], fill=c)
+        d.ellipse([sx - r * u, sy - r * u, sx + r * u, sy + r * u], fill=c)
     for _ in range(5):
-        cx, cy, s = rnd.randint(0, W), rnd.randint(40, 260), rnd.uniform(0.6, 1.3)
+        cx, cy, s = rnd.randint(0, 1440) * u, rnd.randint(40, 260) * u, rnd.uniform(0.6, 1.3) * u
         for dx, dy, r in ((0, 0, 46), (44, 8, 38), (-42, 10, 34), (20, -24, 36)):
             d.ellipse([cx + dx * s - r * s, cy + dy * s - r * s, cx + dx * s + r * s, cy + dy * s + r * s],
                       fill=(255, 255, 255))
     warna_bukit = [(120, 210, 110), (92, 190, 96), (70, 170, 84)]
     for i, c in enumerate(warna_bukit):
-        y0 = 430 + i * 70
+        y0 = (430 + i * 70) * u
         titik = [(0, H)]
-        for x in range(0, W + 60, 60):
-            titik.append((x, y0 + 40 * math.sin(x / (180 + i * 40) + rnd.random() * 6)))
+        for x in range(0, 1440 + 60, 30):
+            titik.append((x * u, y0 + 40 * u * math.sin(x / (180 + i * 40) + rnd.random() * 0.4 + i)))
         titik.append((W, H))
         d.polygon(titik, fill=c)
     for _ in range(40):
-        x, y = rnd.randint(0, W), rnd.randint(600, H - 10)
+        x, y = rnd.randint(0, 1440) * u, rnd.randint(600, 800) * u
         c = rnd.choice([(255, 94, 138), (255, 214, 64), (255, 255, 255), (155, 89, 182)])
         for a in range(5):
-            ax, ay = x + 7 * math.cos(a * 1.256), y + 7 * math.sin(a * 1.256)
-            d.ellipse([ax - 5, ay - 5, ax + 5, ay + 5], fill=c)
-        d.ellipse([x - 4, y - 4, x + 4, y + 4], fill=(255, 200, 40))
-    return img
+            ax, ay = x + 7 * u * math.cos(a * 1.256), y + 7 * u * math.sin(a * 1.256)
+            d.ellipse([ax - 5 * u, ay - 5 * u, ax + 5 * u, ay + 5 * u], fill=c)
+        d.ellipse([x - 4 * u, y - 4 * u, x + 4 * u, y + 4 * u], fill=(255, 200, 40))
+    return img.resize((LW + int(160 * K), LH + int(90 * K)), Image.LANCZOS)
 
 
 def siapkan_latar(path_atau_img, kode=""):
@@ -168,7 +177,7 @@ def siapkan_latar(path_atau_img, kode=""):
             im = Image.open(path_atau_img).convert("RGB")
         except Exception:
             return latar_cadangan(kode)
-    W, H = LW + 160, LH + 90
+    W, H = LW + int(160 * K), LH + int(90 * K)
     s = max(W / im.width, H / im.height)
     im = im.resize((int(im.width * s + 1), int(im.height * s + 1)), Image.LANCZOS)
     x0, y0 = (im.width - W) // 2, max(0, int((im.height - H) * 0.6))
@@ -230,7 +239,7 @@ def pose_gerak(gerak, b, kuat=1.0, nyanyi=False, seed=0):
         dy, rot = 0, 2 * math.sin(math.pi * b / 2)
     if nyanyi and gerak not in ("tepuk", "lambai", "putar"):
         pose["lr"] = max(pose.get("lr", 0), 40 + 12 * math.sin(math.pi * b / 2))   # tangan ikut "menyanyi"
-    return pose, dy, rot, dx, sx
+    return pose, dy * K, rot, dx * K, sx
 
 
 def tempel(frame, sp, ax, ay, x, y, rot=0.0, sx=1.0, alpha=1.0):
@@ -252,9 +261,16 @@ def tempel(frame, sp, ax, ay, x, y, rot=0.0, sx=1.0, alpha=1.0):
 
 @lru_cache(maxsize=16)
 def bayangan(lebar):
-    im = Image.new("RGBA", (lebar * 2, 40), (0, 0, 0, 0))
-    ImageDraw.Draw(im).ellipse([lebar * 0.2, 6, lebar * 1.8, 34], fill=(20, 40, 30, 80))
-    return im.filter(ImageFilter.GaussianBlur(5))
+    """Bayangan kontak di kaki (ambient occlusion): inti gelap kecil + pinggiran lembut."""
+    t = int(40 * K)
+    im = Image.new("RGBA", (lebar * 2, t), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse([lebar * 0.2, t * 0.15, lebar * 1.8, t * 0.85], fill=(20, 40, 30, 70))
+    im = im.filter(ImageFilter.GaussianBlur(5 * K))
+    inti = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    ImageDraw.Draw(inti).ellipse([lebar * 0.55, t * 0.35, lebar * 1.45, t * 0.68], fill=(10, 24, 18, 95))
+    im.alpha_composite(inti.filter(ImageFilter.GaussianBlur(2 * K)))
+    return im
 
 
 @lru_cache(maxsize=8)
@@ -268,63 +284,70 @@ def sorot(lebar, warna):
         k *= 0.7
         d.ellipse([lebar / 2 * (1 - k), lebar / 2 * (1 - k), lebar / 2 * (1 + k), lebar / 2 * (1 + k)],
                   fill=(r, g, b, int(10 + 9 * (10 - i))))
-    return im.filter(ImageFilter.GaussianBlur(18))
+    return im.filter(ImageFilter.GaussianBlur(18 * K))
 
 
 # ================================================================ PARTIKEL
 class Partikel:
-    """Not balok beterbangan di dekat penyanyi + konfeti saat reff."""
-    def __init__(self, seed):
-        self.rnd = random.Random(seed)
-        self.not_ = []
-        self.konfeti = []
+    """Not balok di dekat penyanyi + konfeti saat reff. Posisi tiap partikel dihitung langsung dari nomor frame
+    (deterministik), jadi tidak ada partikel yang hilang/muncul tiba-tiba di sambungan potongan render paralel."""
+    WARNA_NOT = ["#FF5E8A", "#FFD23F", "#3DA5FF", "#2ECC71", "#9B59B6"]
+    WARNA_KONFETI = ["#FF5E8A", "#FFD23F", "#3DA5FF", "#2ECC71", "#FF7A2F", "#FFFFFF"]
+    UMUR_NOT = 3.2
 
-    def update(self, frame, t, penyanyi_x, reff, en):
-        rnd = self.rnd
-        for x in penyanyi_x:
-            if rnd.random() < 0.022 + 0.03 * en:
-                self.not_.append([x + rnd.uniform(-60, 60), LANTAI - 360, rnd.uniform(-20, 20), -rnd.uniform(40, 70),
-                                  rnd.choice(["#FF5E8A", "#FFD23F", "#3DA5FF", "#2ECC71", "#9B59B6"]), 0.0,
-                                  rnd.choice((0, 1))])
-        if reff and rnd.random() < 0.9:
-            for _ in range(2):
-                self.konfeti.append([rnd.uniform(0, LW), -10, rnd.uniform(-30, 30), rnd.uniform(90, 160),
-                                     rnd.choice(["#FF5E8A", "#FFD23F", "#3DA5FF", "#2ECC71", "#FF7A2F", "#FFFFFF"]),
-                                     rnd.uniform(0, 6.28), rnd.uniform(-6, 6)])
+    def __init__(self, info):
+        self.info = info            # fungsi(frame) -> (daftar x penyanyi, reff?, energi)
+
+    def gambar(self, frame, i, kam=(0.0, 0.0, 1.0)):
+        cx0, cy0, z = kam
         d = ImageDraw.Draw(frame, "RGBA")
-        dt = 1 / FPS
-        baru = []
-        for n in self.not_:
-            n[0] += n[2] * dt + 14 * math.sin(t * 3 + n[1] / 40) * dt
-            n[1] += n[3] * dt
-            n[5] += dt
-            if n[5] < 3.2:
-                baru.append(n)
-                a = int(255 * min(1, (3.2 - n[5]) / 1.2))
-                _gambar_not(d, n[0], n[1], n[4], a, n[6])
-        self.not_ = baru[-40:]
-        baru = []
-        for k in self.konfeti:
-            k[0] += k[2] * dt
-            k[1] += k[3] * dt
-            k[5] += k[6] * dt
-            if k[1] < LH + 20:
-                baru.append(k)
-                w = 6 * abs(math.cos(k[5]))
-                d.rectangle([k[0] - w, k[1] - 4, k[0] + w, k[1] + 4], fill=k[4])
-        self.konfeti = baru[-160:]
+        n_not = int(self.UMUR_NOT * FPS)
+        for j in range(max(0, i - n_not), i + 1):
+            pxs, _, en = self.info(j)
+            umur = (i - j) / FPS
+            for s_, x in enumerate(pxs):
+                rnd = random.Random(j * 7919 + s_ * 104729)
+                if rnd.random() >= 0.022 + 0.03 * en:
+                    continue
+                x0 = x + rnd.uniform(-60, 60) * K
+                vx, vy = rnd.uniform(-20, 20) * K, -rnd.uniform(40, 70) * K
+                warna, jenis, fase = rnd.choice(self.WARNA_NOT), rnd.choice((0, 1)), rnd.uniform(0, 6.28)
+                xx = x0 + vx * umur + 14 * K * math.sin(umur * 3 + fase)
+                yy = LANTAI - 360 * K + vy * umur
+                a = int(255 * min(1, (self.UMUR_NOT - umur) / 1.2, umur * 6 + 0.2))
+                _gambar_not(d, (xx - cx0) * z, (yy - cy0) * z, warna, a, jenis, z)
+        n_konf = int((LH + 40) / (90 * K) * FPS) + 1
+        for j in range(max(0, i - n_konf), i + 1):
+            _, reff, _ = self.info(j)
+            if not reff:
+                continue
+            rnd = random.Random(j * 15485863 + 7)
+            if rnd.random() >= 0.9:
+                continue
+            umur = (i - j) / FPS
+            for _ in range(2):
+                x0, vx, vy = rnd.uniform(0, LW), rnd.uniform(-30, 30) * K, rnd.uniform(90, 160) * K
+                warna, putar0, vputar = rnd.choice(self.WARNA_KONFETI), rnd.uniform(0, 6.28), rnd.uniform(-6, 6)
+                y = -10 * K + vy * umur
+                if y > LH + 20 * K:
+                    continue
+                x = x0 + vx * umur
+                w = 6 * K * abs(math.cos(putar0 + vputar * umur))
+                d.rectangle([x - w, y - 4 * K, x + w, y + 4 * K], fill=warna)
 
 
-def _gambar_not(d, x, y, warna, a, jenis):
-    c = Image.new("RGB", (1, 1), warna).getpixel((0, 0)) + (a,)
-    d.ellipse([x - 9, y + 14, x + 7, y + 26], fill=c)
-    d.line([(x + 6, y + 20), (x + 6, y - 12)], fill=c, width=4)
+def _gambar_not(d, x, y, warna, a, jenis, z=1.0):
+    c = Image.new("RGB", (1, 1), warna).getpixel((0, 0)) + (max(0, a),)
+    k = K * z
+    w4, w6 = max(1, int(4 * k)), max(1, int(6 * k))
+    d.ellipse([x - 9 * k, y + 14 * k, x + 7 * k, y + 26 * k], fill=c)
+    d.line([(x + 6 * k, y + 20 * k), (x + 6 * k, y - 12 * k)], fill=c, width=w4)
     if jenis:
-        d.ellipse([x + 15, y + 8, x + 31, y + 20], fill=c)
-        d.line([(x + 30, y + 14), (x + 30, y - 18)], fill=c, width=4)
-        d.line([(x + 6, y - 12), (x + 30, y - 18)], fill=c, width=6)
+        d.ellipse([x + 15 * k, y + 8 * k, x + 31 * k, y + 20 * k], fill=c)
+        d.line([(x + 30 * k, y + 14 * k), (x + 30 * k, y - 18 * k)], fill=c, width=w4)
+        d.line([(x + 6 * k, y - 12 * k), (x + 30 * k, y - 18 * k)], fill=c, width=w6)
     else:
-        d.line([(x + 6, y - 12), (x + 16, y - 2)], fill=c, width=4)
+        d.line([(x + 6 * k, y - 12 * k), (x + 16 * k, y - 2 * k)], fill=c, width=w4)
 
 
 # ================================================================ LIRIK KARAOKE
@@ -335,23 +358,24 @@ def gambar_lirik(frame, br, t, berikut=None):
     f = font(46)
     kata = br["teks"].split()
     w_total = d.textlength(br["teks"], font=f)
-    if w_total > LW - 160:   # baris kepanjangan: perkecil
-        f = font(int(46 * (LW - 160) / w_total))
+    if w_total > LW - 160 * K:   # baris kepanjangan: perkecil
+        f = font(46 * (LW - 160 * K) / w_total)
         w_total = d.textlength(br["teks"], font=f)
-    x0, y = (LW - w_total) / 2, LH - 92
+    x0, y = (LW - w_total) / 2, LH - 92 * K
     # pita latar
-    pita = Image.new("RGBA", (int(w_total + 90), 76), (0, 0, 0, 0))
-    ImageDraw.Draw(pita).rounded_rectangle([0, 0, pita.width - 1, 75], 38, fill=(255, 255, 255, 215),
-                                           outline=(255, 255, 255, 255), width=3)
-    frame.alpha_composite(pita, (int(x0 - 45), int(y - 12)))
+    tp = int(76 * K)
+    pita = Image.new("RGBA", (int(w_total + 90 * K), tp), (0, 0, 0, 0))
+    ImageDraw.Draw(pita).rounded_rectangle([0, 0, pita.width - 1, tp - 1], tp // 2, fill=(255, 255, 255, 215),
+                                           outline=(255, 255, 255, 255), width=int(3 * K))
+    frame.alpha_composite(pita, (int(x0 - 45 * K), int(y - 12 * K)))
     # nama penyanyi
     peny = br["penyanyi"]
     label = "Semua" if peny == ["semua"] else " & ".join(peny)
     warna = "#FF5E8A" if peny == ["semua"] else WARNA_TOKOH.get(peny[0], "#FF5E8A")
     fl = font(26)
     wl = d.textlength(label, font=fl)
-    d.rounded_rectangle([x0 - 40, y - 46, x0 - 40 + wl + 30, y - 10], 16, fill=warna)
-    d.text((x0 - 25, y - 28), label, font=fl, fill="#FFFFFF", anchor="lm")
+    d.rounded_rectangle([x0 - 40 * K, y - 46 * K, x0 - 40 * K + wl + 30 * K, y - 10 * K], int(16 * K), fill=warna)
+    d.text((x0 - 25 * K, y - 28 * K), label, font=fl, fill="#FFFFFF", anchor="lm")
     # kata demi kata: yang sudah dinyanyikan berwarna
     if br.get("kata") and len(br["kata"]) == len(kata):
         mulai_kata = br["kata"]
@@ -363,9 +387,9 @@ def gambar_lirik(frame, br, t, berikut=None):
         sudah = t >= mulai_kata[i]
         aktif = sudah and (i == len(kata) - 1 or t < mulai_kata[i + 1])
         isi = warna if sudah else "#4A3B5C"
-        dy = -5 if aktif else 0
-        d.text((x, y + 26 + dy), k, font=f, fill=isi, anchor="lm",
-               stroke_width=2 if sudah else 0, stroke_fill="#FFFFFF")
+        dy = -5 * K if aktif else 0
+        d.text((x, y + 26 * K + dy), k, font=f, fill=isi, anchor="lm",
+               stroke_width=int(2 * K) if sudah else 0, stroke_fill="#FFFFFF")
         x += d.textlength(k + " ", font=f)
 
 
@@ -380,21 +404,21 @@ def kartu_judul(frame, judul, t, durasi):
     lap = Image.new("RGBA", frame.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(lap)
     fs = font(28)
-    teks_tepi(d, (LW / 2, 110), NAMA_CHANNEL, fs, "#FFFFFF", "#7C5CFF", 5, "mm")
+    teks_tepi(d, (LW / 2, 110 * K), NAMA_CHANNEL, fs, "#FFFFFF", "#7C5CFF", 5, "mm")
     wc = d.textlength(NAMA_CHANNEL, font=fs)
-    _gambar_not(d, LW / 2 - wc / 2 - 44, 96, "#FFD23F", 255, 1)
-    _gambar_not(d, LW / 2 + wc / 2 + 14, 96, "#FF5E8A", 255, 0)
+    _gambar_not(d, LW / 2 - wc / 2 - 44 * K, 96 * K, "#FFD23F", 255, 1)
+    _gambar_not(d, LW / 2 + wc / 2 + 14 * K, 96 * K, "#FF5E8A", 255, 0)
     f = font(92)
     w = d.textlength(judul, font=f)
-    if w > LW - 120:
-        f = font(int(92 * (LW - 120) / w))
+    if w > LW - 120 * K:
+        f = font(92 * (LW - 120 * K) / w)
         w = d.textlength(judul, font=f)
     warna = ["#FF5E8A", "#FFD23F", "#3DA5FF", "#2ECC71", "#FF7A2F", "#9B59B6"]
     x = (LW - w) / 2
     skala = 0.6 + 0.4 * (1 - (1 - masuk) ** 3)
     for i, h in enumerate(judul):
-        dy = -14 * math.sin(t * 6 + i * 0.55)
-        teks_tepi(d, (x, 215 + dy), h, f, warna[i % len(warna)], "#FFFFFF", 9, "lm")
+        dy = -14 * K * math.sin(t * 6 + i * 0.55)
+        teks_tepi(d, (x, 215 * K + dy), h, f, warna[i % len(warna)], "#FFFFFF", 9, "lm")
         x += d.textlength(h, font=f)
     if skala < 0.999:
         lap = lap.resize((int(LW * skala), int(LH * skala)), Image.BILINEAR)
@@ -412,10 +436,10 @@ def kartu_penutup(frame, t, mulai):
     a = min(1.0, (t - mulai) / 0.8)
     lap = Image.new("RGBA", frame.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(lap)
-    teks_tepi(d, (LW / 2, 150 - 8 * math.sin(t * 4)), "Sampai jumpa lagi!", font(76), "#FFD23F", "#FFFFFF", 9, "mm")
-    teks_tepi(d, (LW / 2, 240), "Ayo nyanyi bareng lagi ya!", font(40), "#FF5E8A", "#FFFFFF", 7, "mm")
-    bx, by = LW / 2, 312
-    d.rounded_rectangle([bx - 170, by - 34, bx + 170, by + 34], 34, fill="#FF0033")
+    teks_tepi(d, (LW / 2, (150 - 8 * math.sin(t * 4)) * K), "Sampai jumpa lagi!", font(76), "#FFD23F", "#FFFFFF", 9, "mm")
+    teks_tepi(d, (LW / 2, 240 * K), "Ayo nyanyi bareng lagi ya!", font(40), "#FF5E8A", "#FFFFFF", 7, "mm")
+    bx, by = LW / 2, 312 * K
+    d.rounded_rectangle([bx - 170 * K, by - 34 * K, bx + 170 * K, by + 34 * K], int(34 * K), fill="#FF0033")
     d.text((bx, by), "SUBSCRIBE", font=font(40), fill="#FFFFFF", anchor="mm")
     lap.putalpha(lap.getchannel("A").point(lambda v: int(v * a)))
     frame.alpha_composite(lap)
@@ -424,11 +448,12 @@ def kartu_penutup(frame, t, mulai):
 @lru_cache(maxsize=1)
 def tanda_air():
     f = font(22)
-    w = int(ImageDraw.Draw(Image.new("RGBA", (1, 1))).textlength(NAMA_CHANNEL, font=f)) + 36
-    im = Image.new("RGBA", (w, 40), (0, 0, 0, 0))
+    w = int(ImageDraw.Draw(Image.new("RGBA", (1, 1))).textlength(NAMA_CHANNEL, font=f) + 36 * K)
+    h = int(40 * K)
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle([0, 0, w - 1, 39], 20, fill=(255, 255, 255, 120))
-    d.text((w / 2, 20), NAMA_CHANNEL, font=f, fill=(124, 92, 255, 230), anchor="mm")
+    d.rounded_rectangle([0, 0, w - 1, h - 1], h // 2, fill=(255, 255, 255, 120))
+    d.text((w / 2, h / 2), NAMA_CHANNEL, font=f, fill=(124, 92, 255, 230), anchor="mm")
     return im
 
 
@@ -439,11 +464,12 @@ class Perender:
         self.level, self.ketukan, self.energi = level, ketukan, energi
         self.tokoh = lagu["tokoh"]
         self.intro_detik = 0.0                    # kartu judul tampil di atas intro lagu (tanpa hening di awal)
-        self.part = Partikel(7)
+        self.part = Partikel(self.info_frame)
+        self._info = {}
         rnd = random.Random(lagu.get("judul", ""))
         self.kedip = {n: sorted(rnd.uniform(0, 400) for _ in range(160)) for n in self.tokoh}
         n = len(self.tokoh)
-        jarak = min(340 if n <= 3 else 270, (LW - 240) / max(1, n - 1)) if n > 1 else 0
+        jarak = min((340 if n <= 3 else 270) * K, (LW - 240 * K) / max(1, n - 1)) if n > 1 else 0
         x0 = LW / 2 - jarak * (n - 1) / 2
         self.posisi = {nm: x0 + i * jarak for i, nm in enumerate(self.tokoh)}
 
@@ -459,6 +485,20 @@ class Perender:
                 return br
         return None
 
+    def info_frame(self, j):
+        """(x penyanyi, reff?, energi) pada frame j - dipakai partikel deterministik."""
+        if j not in self._info:
+            t = j / FPS - self.intro_detik
+            br = self.baris_di(t) if t > 0 else None
+            peny = (self.tokoh if br and br["penyanyi"] == ["semua"] else (br["penyanyi"] if br else []))
+            en = float(self.energi[min(j, len(self.energi) - 1)]) if len(self.energi) else 0.0
+            self._info[j] = ([self.posisi[p] for p in peny if p in self.posisi],
+                             t > 0 and self.bagian_di(t)["jenis"] == "reff", en)
+            if len(self._info) > 600:
+                for k in sorted(self._info)[:300]:
+                    del self._info[k]
+        return self._info[j]
+
     def _berkedip(self, nama, t):
         for k in self.kedip[nama]:
             if k <= t < k + 0.14:
@@ -472,12 +512,14 @@ class Perender:
         if b["jenis"] in ("bait", "jembatan") and peny and len(peny) <= 2:
             cx = sum(self.posisi[p] for p in peny) / len(peny)
             z = 1.32 if len(peny) == 1 else 1.18
-            return z, cx, LANTAI - 250
+            return z, cx, LANTAI - 250 * K
         return 1.0, LW / 2, LH / 2
 
-    def _kamera(self, frame, t, b, idx, bt):
+    def _kamera(self, t, b, idx):
+        """Kamera virtual (x0, y0, z): dunia digambar ulang di ukuran zoom, BUKAN frame jadi yang diperbesar,
+        jadi tokoh, teks & partikel tetap tajam saat close-up."""
         if t <= 0:
-            return frame
+            return 0.0, 0.0, 1.0
         z, cx, cy = self._target_kamera(b)
         lama = t - b["t0"]
         if idx > 0 and lama < 0.9:
@@ -485,13 +527,11 @@ class Perender:
             k = lama / 0.9
             k = k * k * (3 - 2 * k)
             z, cx, cy = z0 + (z - z0) * k, cx0 + (cx - cx0) * k, cy0 + (cy - cy0) * k
-        z *= 1.0 + 0.012 * math.sin(math.pi * bt / 4)          # "napas" kamera ikut irama
-        if z <= 1.003:
-            return frame
+        z = round(z / 0.02) * 0.02             # zoom bertingkat halus -> gambar tokoh bisa dipakai ulang (cepat)
         w, h = LW / z, LH / z
         x0 = min(max(0.0, cx - w / 2), LW - w)
         y0 = min(max(0.0, cy - h / 2), LH - h)
-        return frame.resize((LW, LH), Image.BICUBIC, box=(x0, y0, x0 + w, y0 + h))
+        return x0, y0, z
 
     def frame(self, i):
         tv = i / FPS                                # waktu video
@@ -500,15 +540,25 @@ class Perender:
         # ---- latar (geser pelan + transisi silang antar tempat)
         bg = self.latar.get(b["latar"]) or next(iter(self.latar.values()))
         lama = max(0.0, t - b["t0"])
-        px = 80 + 70 * math.sin(lama / 9.0)
-        py = 45 + 30 * math.sin(lama / 13.0)
-        frame = bg.crop((int(px), int(py), int(px) + LW, int(py) + LH)).convert("RGBA")
         idx = self.lagu["bagian"].index(b)
+        cx0, cy0, z = self._kamera(t, b, idx)
+        px = (80 + 70 * math.sin(lama / 9.0)) * K
+        py = (45 + 30 * math.sin(lama / 13.0)) * K
+
+        def potong_latar(im, ox, oy):
+            kotak = (ox + cx0, oy + cy0, ox + cx0 + LW / z, oy + cy0 + LH / z)
+            if z <= 1.001:
+                return im.crop(tuple(int(v) for v in kotak)).convert("RGBA")
+            return im.resize((LW, LH), Image.LANCZOS, box=kotak).convert("RGBA")
+
+        frame = potong_latar(bg, px, py)
         if idx > 0 and lama < 0.6:
             sebelum = self.latar.get(self.lagu["bagian"][idx - 1]["latar"])
             if sebelum is not None and sebelum is not bg:
-                f2 = sebelum.crop((80, 45, 80 + LW, 45 + LH)).convert("RGBA")
-                frame = Image.blend(f2, frame, lama / 0.6)
+                frame = Image.blend(potong_latar(sebelum, 80 * K, 45 * K), frame, lama / 0.6)
+
+        def layar(x, y):   # koordinat dunia -> koordinat layar
+            return (x - cx0) * z, (y - cy0) * z
         # ---- tokoh
         bt = self.ketukan(max(0.0, t)) if t > 0 else tv * self.lagu["bpm"] / 60.0
         br = self.baris_di(t) if t > 0 else None
@@ -535,21 +585,23 @@ class Perender:
             if b["gerak"] == "tidur" and b["jenis"] == "outro":
                 kedip = 2
             sk = SKALA_TOKOH.get(nama, 0.8) * (1.05 if nyanyi and penyanyi != self.tokoh else 1.0)
-            tinggi = int(TINGGI_DASAR * sk / 8) * 8
+            tinggi = int(TINGGI_DASAR * sk * z / 8) * 8
             x = self.posisi[nama] + dx
-            cermin = x > LW / 2 + 40 and gerak not in ("putar",)
+            cermin = x > LW / 2 + 40 * K and gerak not in ("putar",)
             sp, ax, ay = _sprite(nama, ekspresi, buka, kedip, tinggi, tuple(sorted(pose.items())), cermin)
-            frame.alpha_composite(bayangan(int(sp.width * 0.22)), (int(x - sp.width * 0.22), LANTAI - 22))
+            lb = int(sp.width * 0.22)
+            bx_, by_ = layar(x, LANTAI)
+            bay = bayangan(lb)
+            frame.alpha_composite(bay, (int(bx_ - lb), int(by_ - bay.height / 2)))
             if nyanyi and penyanyi != self.tokoh:
-                so = sorot(380, WARNA_TOKOH.get(nama, "#FFD23F"))
-                frame.alpha_composite(so, (int(x - 190), int(LANTAI - tinggi * 0.62 - 190)))
-            tempel(frame, sp, ax, ay, x, LANTAI + dy, rot, sx)
+                so = sorot(int(380 * K * z / 8) * 8, WARNA_TOKOH.get(nama, "#FFD23F"))
+                frame.alpha_composite(so, (int(bx_ - so.width / 2), int(by_ - tinggi * 0.62 - so.height / 2)))
+            sx_, sy_ = layar(x, LANTAI + dy)
+            tempel(frame, sp, ax, ay, sx_, sy_, rot, sx)
             if nyanyi:
                 px_nyanyi.append(x)
         # ---- efek
-        self.part.update(frame, tv, px_nyanyi, b["jenis"] == "reff" and t > 0, en)
-        # ---- kamera: dekat ke penyanyi solo, lebar saat reff/joget (pindah halus)
-        frame = self._kamera(frame, t, b, idx, bt)
+        self.part.gambar(frame, i, (cx0, cy0, z))
         # ---- lirik & kartu (tidak ikut kamera)
         if t > 0:
             berikut = None
@@ -557,12 +609,15 @@ class Perender:
         kartu_judul(frame, self.lagu["judul"], tv, self.intro_detik + min(6.0, self.lagu["bagian"][0]["detik"]))
         akhir = self.lagu["bagian"][-1]
         kartu_penutup(frame, t, akhir["t0"] + 0.3)
-        frame.alpha_composite(tanda_air(), (24, 20))
+        frame.alpha_composite(tanda_air(), (int(24 * K), int(20 * K)))
         return frame
 
 
 # ================================================================ RENDER PARALEL
-_VF = "scale=1920:1080:flags=lanczos,unsharp=5:5:0.6:3:3:0.0,setsar=1"
+_VF = ("scale=1920:1080:flags=lanczos+accurate_rnd+full_chroma_int,setsar=1" if LW == 1920 else
+       "scale=1920:1080:flags=lanczos+accurate_rnd+full_chroma_int,unsharp=5:5:0.6:3:3:0.0,setsar=1")
+ENC = ["-c:v", "libx264", "-preset", "faster", "-tune", "animation", "-crf", "17", "-pix_fmt", "yuv420p",
+       "-profile:v", "high", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
 _R = None
 
 
@@ -570,11 +625,8 @@ def _render_potongan(tugas):
     a, b, out = tugas
     p = _R
     cmd = ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{LW}x{LH}", "-r", str(FPS),
-           "-i", "-", "-vf", _VF, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-           "-threads", "2", str(out)]
+           "-i", "-", "-vf", _VF] + ENC + ["-threads", "2", str(out)]
     ff = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    # partikel butuh "pemanasan" supaya potongan tidak mulai kosong
-    p.part = Partikel(a)
     for i in range(a, b):
         ff.stdin.write(p.frame(i).tobytes())
     ff.stdin.close()
@@ -636,7 +688,7 @@ def render(lagu, baris, latar_img, audio, out, kerja, lapor=print, proses=None):
 
 # ================================================================ SAMPUL (thumbnail YouTube 1280x720)
 def buat_sampul(lagu, latar_img, out):
-    bg = siapkan_latar(latar_img, "").crop((80, 45, 80 + LW, 45 + LH)).convert("RGBA")
+    bg = siapkan_latar(latar_img, "").crop((int(80 * K), int(45 * K), int(80 * K) + LW, int(45 * K) + LH)).convert("RGBA")
     from PIL import ImageEnhance
     bg = ImageEnhance.Color(bg).enhance(1.25)
     frame = bg
@@ -644,13 +696,13 @@ def buat_sampul(lagu, latar_img, out):
     tokoh = lagu["tokoh"][:3]
     xs = {1: [LW * 0.73], 2: [LW * 0.6, LW * 0.86], 3: [LW * 0.55, LW * 0.73, LW * 0.92]}[len(tokoh)]
     for nama, x in sorted(zip(tokoh, xs), key=lambda z: -abs(z[1] - LW * 0.73)):
-        tinggi = int(600 * SKALA_TOKOH.get(nama, 0.8) / 0.8)
+        tinggi = int(600 * K * SKALA_TOKOH.get(nama, 0.8) / 0.8)
         depan = abs(x - LW * 0.73) < 1
         sp, ax, ay = boneka.tokoh(nama, "senang", 0.75, 0, tinggi,
                                   {"lk": 30, "lr": 150 if depan else 25, "kepala": 6 if depan else -4})
-        so = sorot(520, WARNA_TOKOH.get(nama, "#FFD23F"))
-        frame.alpha_composite(so, (int(x - 260), int(LH + 40 - tinggi * 0.7 - 260)))
-        tempel(frame, sp, ax, ay, x, LH + 40)
+        so = sorot(int(520 * K), WARNA_TOKOH.get(nama, "#FFD23F"))
+        frame.alpha_composite(so, (int(x - so.width / 2), int(LH + 40 * K - tinggi * 0.7 - so.height / 2)))
+        tempel(frame, sp, ax, ay, x, LH + 40 * K)
     d = ImageDraw.Draw(frame)
     # judul besar di kiri
     kata = lagu.get("teks_sampul") or lagu["judul"]
@@ -665,15 +717,21 @@ def buat_sampul(lagu, latar_img, out):
             cur = coba
     baris.append(cur)
     warna = ["#FFD23F", "#FF5E8A", "#3DA5FF", "#2ECC71"]
-    y = 360 - len(baris) * 58
+    y = (360 - len(baris) * 58) * K
     for i, bt in enumerate(baris[:3]):
         ff = f
-        while d.textlength(bt, font=ff) > LW * 0.56 and ff.size > 50:
-            ff = font(ff.size - 6)
-        teks_tepi(d, (60, y), bt, ff, warna[i % len(warna)], "#2B1B3A", 12, "lm")
-        y += 118
-    d.rounded_rectangle([50, 52, 50 + d.textlength("LAGU ANAK", font=font(40)) + 40, 112], 30, fill="#FF0033")
-    d.text((70, 82), "LAGU ANAK", font=font(40), fill="#FFFFFF", anchor="lm")
-    teks_tepi(d, (60, LH - 50), NAMA_CHANNEL, font(32), "#FFFFFF", "#7C5CFF", 6, "lm")
-    frame.convert("RGB").save(out, quality=92)
+        uk = 104
+        while d.textlength(bt, font=ff) > LW * 0.56 and uk > 50:
+            uk -= 6
+            ff = font(uk)
+        teks_tepi(d, (60 * K, y), bt, ff, warna[i % len(warna)], "#2B1B3A", 12, "lm")
+        y += 118 * K
+    d.rounded_rectangle([50 * K, 52 * K, 50 * K + d.textlength("LAGU ANAK", font=font(40)) + 40 * K, 112 * K],
+                        int(30 * K), fill="#FF0033")
+    d.text((70 * K, 82 * K), "LAGU ANAK", font=font(40), fill="#FFFFFF", anchor="lm")
+    teks_tepi(d, (60 * K, LH - 50 * K), NAMA_CHANNEL, font(32), "#FFFFFF", "#7C5CFF", 6, "lm")
+    hasil = frame.convert("RGB")
+    if hasil.size != (1280, 720):   # thumbnail YouTube standar 1280x720 (diperkecil = tetap tajam)
+        hasil = hasil.resize((1280, 720), Image.LANCZOS)
+    hasil.save(out, quality=93)
     return out

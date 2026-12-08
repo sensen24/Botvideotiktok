@@ -24,8 +24,15 @@ for _nama, _bawaan in {"NAMA_CHANNEL": "", "MUSIK_OTOMATIS": True, "MESIN_SUARA"
         setattr(config, _nama, _isi or _bawaan if not isinstance(_bawaan, bool) else _isi)
 
 
-LW, LH = 720, 1280          # resolusi kerja (ffmpeg memperbesar ke 1080x1920)
+K = 1.5 if getattr(config, "RESOLUSI_ASLI", True) else 1.0   # skala gambar terhadap desain dasar 720x1280
+LW, LH = int(720 * K), int(1280 * K)   # resolusi kerja: 1080x1920 = langsung resolusi akhir (tanpa diperbesar)
 FPS = 24
+# encoder: render asli 1080p -> hanya konversi warna penuh (tanpa perbesar/unsharp yang bikin halo);
+# render 720p -> diperbesar lanczos + sedikit dipertajam. "tune animation" menjaga garis kartun tetap tegas.
+_VF = ("scale=1080:1920:flags=lanczos+accurate_rnd+full_chroma_int,setsar=1" if LW == 1080 else
+       "scale=1080:1920:flags=lanczos+accurate_rnd+full_chroma_int,unsharp=5:5:0.6:3:3:0.0,setsar=1")
+ENC = ["-c:v", "libx264", "-preset", "faster", "-tune", "animation", "-crf", "17", "-pix_fmt", "yuv420p",
+       "-profile:v", "high", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
 FONT = f"{config.FONT_DIR}/DejaVuSans-Bold.ttf"
 KUNING, MERAH = (255, 214, 64), (255, 77, 77)
 POSISI = {"kiri": 0.27, "tengah": 0.5, "kanan": 0.73, "luar-kiri": -0.25, "luar-kanan": 1.25}
@@ -319,7 +326,7 @@ def latar_cadangan(kode, tema, luar=None, desk="", langit=None):
     if luar is None:
         luar = not any(x in k for x in ("kamar", "dapur", "ruang", "dalam", "kos_kamar", "toilet", "wc", "gudang"))
     S2 = 2
-    W2, H2 = LW * S2, LH * S2
+    W2, H2 = 720 * S2, 1280 * S2   # ukuran desain dasar x2 (diperkecil ke LW x LH di akhir: tetap tajam)
     img = Image.new("RGB", (W2, H2))
     d = ImageDraw.Draw(img, "RGBA")
     tanah = int(H2 * 0.80)
@@ -969,12 +976,12 @@ def _perpanjang_vertikal(img, tw, th):
     kanvas = Image.new("RGB", (tw, th))
     strip = max(8, img.height // 10)
     atas = img.crop((0, 0, tw, strip)).resize((tw, max(1, y0 + strip)), Image.BILINEAR)
-    atas = Image.blend(atas.filter(ImageFilter.GaussianBlur(22)), Image.new("RGB", atas.size, (8, 10, 20)), 0.35)
+    atas = Image.blend(atas.filter(ImageFilter.GaussianBlur(22 * K)), Image.new("RGB", atas.size, (8, 10, 20)), 0.35)
     kanvas.paste(atas, (0, 0))
     sisa = th - (y0 + img.height)
     if sisa > 0:
         bawah = img.crop((0, img.height - strip, tw, img.height)).resize((tw, sisa + strip), Image.BILINEAR)
-        kanvas.paste(bawah.filter(ImageFilter.GaussianBlur(18)), (0, th - sisa - strip))
+        kanvas.paste(bawah.filter(ImageFilter.GaussianBlur(18 * K)), (0, th - sisa - strip))
     # tempel gambar asli dengan tepi atas/bawah yang menyatu halus
     topeng = Image.new("L", img.size, 255)
     d = ImageDraw.Draw(topeng)
@@ -997,7 +1004,7 @@ def siapkan_latar(gambar, tema):
     # bloom: bagian terang (lampu, bulan, jendela) berpendar lembut seperti film animasi
     abu = np.asarray(lebar.convert("L")).astype(np.float32)
     topeng_terang = Image.fromarray(np.clip((abu - 185) * 4, 0, 255).astype(np.uint8))
-    pendar = Image.composite(lebar, Image.new("RGB", lebar.size), topeng_terang).filter(ImageFilter.GaussianBlur(28))
+    pendar = Image.composite(lebar, Image.new("RGB", lebar.size), topeng_terang).filter(ImageFilter.GaussianBlur(28 * K))
     lebar = Image.fromarray(np.clip(np.asarray(lebar).astype(np.float32)
                                     + np.asarray(pendar).astype(np.float32) * 0.55, 0, 255).astype(np.uint8))
     if tema == "horor":  # sedikit lebih suram, warna asli tetap terlihat
@@ -1015,13 +1022,14 @@ def siapkan_latar(gambar, tema):
     terang = max(1.0, rata.max())
     tint = tuple(float(np.clip(0.80 + 0.28 * (c / terang), 0.72, 1.06)) for c in rata)
     gelap = float(np.clip(0.62 + rata.mean() / 255 * 0.7, 0.78, 1.0))   # latar gelap -> karakter agak redup
-    return {"lebar": lebar.convert("RGBA"), "sedang": zoom(1.06, 0.4, 0.62), "dekat": zoom(1.14, 1.2, 0.58),
+    return {"lebar": lebar.convert("RGBA"), "sedang": zoom(1.06, 0.4 * K, 0.62), "dekat": zoom(1.14, 1.2 * K, 0.58),
             "tint": tuple(t * gelap for t in tint)}
 
 
 def lapisan_depan(seed, tema, luar=True):
     """Semak/rumput/dahan di depan kamera (buram) yang bergerak lebih cepat -> efek kedalaman 2.5D."""
     r = random.Random(seed)
+    LW, LH = 720, 1280                         # digambar di ukuran desain dasar, diperbesar di akhir
     W2 = int(LW * 1.6)
     im = Image.new("RGBA", (W2, LH), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -1048,7 +1056,8 @@ def lapisan_depan(seed, tema, luar=True):
     else:  # dalam ruangan: tepi perabot buram di bawah
         d.rounded_rectangle([r.uniform(-100, 50), LH - 120, r.uniform(250, 420), LH + 40], 40,
                             fill=(20, 16, 14, 255))
-    return im.filter(ImageFilter.GaussianBlur(9))
+    im = im.filter(ImageFilter.GaussianBlur(9))
+    return im if K == 1 else im.resize((int(im.width * K), int(im.height * K)), Image.BICUBIC)
 
 
 def _vignette(img):
@@ -1064,7 +1073,7 @@ def _vignette(img):
 class Hujan:
     def __init__(self, n=140, seed=1):
         r = random.Random(seed)
-        self.tetes = [[r.uniform(0, LW), r.uniform(0, LH), r.uniform(28, 46), r.uniform(18, 30)]
+        self.tetes = [[r.uniform(0, LW), r.uniform(0, LH), r.uniform(28, 46) * K, r.uniform(18, 30) * K]
                       for _ in range(n)]
 
     def gambar(self, frame):
@@ -1072,9 +1081,9 @@ class Hujan:
         d = ImageDraw.Draw(lapis)
         for t in self.tetes:
             x, y, kec, pjg = t
-            d.line([(x, y), (x - 4, y + pjg)], fill=(190, 200, 230, 110), width=2)
+            d.line([(x, y), (x - 4 * K, y + pjg)], fill=(190, 200, 230, 110), width=max(2, int(2 * K)))
             t[1] += kec
-            t[0] -= 1.5
+            t[0] -= 1.5 * K
             if t[1] > LH:
                 t[1] = -pjg
                 t[0] = random.uniform(0, LW + 40)
@@ -1136,20 +1145,20 @@ def _gambar_tanda_air():
         return _ta_cache["img"]
     nama = config.env("NAMA_CHANNEL", "CERITA WARGA PIXEL")
     akun = config.env("AKUN_TIKTOK", "")
-    f1 = ImageFont.truetype(FONT, 22)
-    f2 = ImageFont.truetype(FONT, 17)
+    f1 = ImageFont.truetype(FONT, int(22 * K))
+    f2 = ImageFont.truetype(FONT, int(17 * K))
     uk = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
-    lebar = int(max(uk.textlength(nama, font=f1), uk.textlength(akun, font=f2) if akun else 0)) + 64
-    tinggi = 64 if akun else 44
+    lebar = int(max(uk.textlength(nama, font=f1), uk.textlength(akun, font=f2) if akun else 0) + 64 * K)
+    tinggi = int((64 if akun else 44) * K)
     im = Image.new("RGBA", (lebar, tinggi), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle((0, 0, lebar - 1, tinggi - 1), radius=tinggi // 2 if not akun else 18, fill=(0, 0, 0, 95))
+    d.rounded_rectangle((0, 0, lebar - 1, tinggi - 1), radius=tinggi // 2 if not akun else int(18 * K), fill=(0, 0, 0, 95))
     # ikon kecil (bulatan + segitiga play) supaya terlihat seperti logo
-    d.ellipse((10, tinggi / 2 - 13, 36, tinggi / 2 + 13), fill=(255, 200, 40, 235))
-    d.polygon([(19, tinggi / 2 - 7), (19, tinggi / 2 + 7), (30, tinggi / 2)], fill=(30, 20, 10, 255))
-    d.text((46, 8 if akun else 9), nama, font=f1, fill=(255, 255, 255, 215), stroke_width=1, stroke_fill=(0, 0, 0, 160))
+    d.ellipse((10 * K, tinggi / 2 - 13 * K, 36 * K, tinggi / 2 + 13 * K), fill=(255, 200, 40, 235))
+    d.polygon([(19 * K, tinggi / 2 - 7 * K), (19 * K, tinggi / 2 + 7 * K), (30 * K, tinggi / 2)], fill=(30, 20, 10, 255))
+    d.text((46 * K, (8 if akun else 9) * K), nama, font=f1, fill=(255, 255, 255, 215), stroke_width=1, stroke_fill=(0, 0, 0, 160))
     if akun:
-        d.text((46, 36), akun, font=f2, fill=(255, 230, 150, 215))
+        d.text((46 * K, 36 * K), akun, font=f2, fill=(255, 230, 150, 215))
     _ta_cache["img"] = im
     return im
 
@@ -1354,10 +1363,10 @@ class Suasana:
         self.sprite = {}
         if self.jenis == "kunang":
             for i, warna in enumerate(((210, 255, 120), (255, 240, 140), (170, 255, 200))):
-                self.sprite[i] = self._cahaya(16, warna)
+                self.sprite[i] = self._cahaya(int(16 * K), warna)
         elif self.jenis == "debu":
             for i in range(3):
-                self.sprite[i] = self._cahaya(7, (255, 236, 200), lemah=True)
+                self.sprite[i] = self._cahaya(int(7 * K), (255, 236, 200), lemah=True)
         else:
             for i, warna in enumerate(((120, 160, 60), (200, 140, 50), (170, 90, 40))):
                 self.sprite[i] = self._daun(warna)
@@ -1387,28 +1396,29 @@ class Suasana:
 
     @staticmethod
     def _daun(warna):
-        im = Image.new("RGBA", (26, 26), (0, 0, 0, 0))
+        u = K
+        im = Image.new("RGBA", (int(26 * u), int(26 * u)), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
-        d.ellipse((5, 9, 21, 17), fill=warna + (230,), outline=tuple(int(c * 0.6) for c in warna) + (230,))
-        d.line((6, 13, 22, 13), fill=tuple(int(c * 0.6) for c in warna) + (200,), width=1)
+        d.ellipse((5 * u, 9 * u, 21 * u, 17 * u), fill=warna + (230,), outline=tuple(int(c * 0.6) for c in warna) + (230,))
+        d.line((6 * u, 13 * u, 22 * u, 13 * u), fill=tuple(int(c * 0.6) for c in warna) + (200,), width=max(1, int(u)))
         return im
 
     def gambar(self, frame, t, f_global):
         for q in self.p:
             if self.jenis == "kunang":     # terbang berkelok, menyala-redup
-                x = q["x"] + math.sin(t * 0.7 * q["v"] + q["fase"]) * 60 + t * 6 * q["v"]
-                y = q["y"] + math.sin(t * 1.1 * q["v"] + q["fase"] * 2) * 34
+                x = q["x"] + (math.sin(t * 0.7 * q["v"] + q["fase"]) * 60 + t * 6 * q["v"]) * K
+                y = q["y"] + math.sin(t * 1.1 * q["v"] + q["fase"] * 2) * 34 * K
                 nyala = 0.5 + 0.5 * math.sin(t * 2.6 * q["v"] + q["fase"])
                 if nyala < 0.15:
                     continue
                 sp = self._redup(q["w"], min(4, int(nyala * 5)))
             elif self.jenis == "debu":     # melayang sangat pelan
-                x = q["x"] + math.sin(t * 0.3 * q["v"] + q["fase"]) * 30
-                y = (q["y"] - t * 9 * q["v"]) % (LH * 0.8) + LH * 0.15
+                x = q["x"] + math.sin(t * 0.3 * q["v"] + q["fase"]) * 30 * K
+                y = (q["y"] - t * 9 * K * q["v"]) % (LH * 0.8) + LH * 0.15
                 sp = self.sprite[q["w"]]
             else:                          # daun jatuh miring sambil berputar
-                y = (q["y"] - LH * 0.3 + t * 70 * q["v"]) % (LH * 1.1) - LH * 0.05
-                x = (q["x"] + t * 30 * q["v"] + math.sin(t * 1.6 + q["fase"]) * 40) % LW
+                y = (q["y"] - LH * 0.3 + t * 70 * K * q["v"]) % (LH * 1.1) - LH * 0.05
+                x = (q["x"] + (t * 30 * q["v"] + math.sin(t * 1.6 + q["fase"]) * 40) * K) % LW
                 sp = self.sprite[q["w"]].rotate((t * 120 * q["v"] + q["fase"] * 57) % 360)
             x %= LW
             frame.alpha_composite(sp, (int(x - sp.width / 2), int(y - sp.height / 2)))
@@ -1427,11 +1437,11 @@ class Langit:
             lebar = int(LW * r.uniform(0.35, 0.75))
             self.awan.append({"im": gambar_awan(seed * 10 + i, self.langit, lebar),
                               "x": r.uniform(-0.3, 1.0) * LW, "y": LH * r.uniform(-0.02, 0.20),
-                              "v": r.uniform(4, 16) * (1 + lebar / LW)})
-        self.bintang = [(r.uniform(0, LW), r.uniform(0, LH * 0.25), r.uniform(0, 6.28), r.choice((1, 2)))
+                              "v": r.uniform(4, 16) * K * (1 + lebar / LW)})
+        self.bintang = [(r.uniform(0, LW), r.uniform(0, LH * 0.25), r.uniform(0, 6.28), r.choice((1, 2)) * K)
                         for _ in range(45)] if self.langit in ("malam", "subuh") else []
         self.bulan = (r.uniform(0.18, 0.82) * LW, LH * r.uniform(0.07, 0.14)) if self.langit == "malam" else None
-        self.burung = [(r.uniform(0, 1), LH * r.uniform(0.08, 0.22), r.uniform(25, 45))
+        self.burung = [(r.uniform(0, 1), LH * r.uniform(0.08, 0.22), r.uniform(25, 45) * K)
                        for _ in range(r.randint(2, 4))] if self.langit in ("siang", "senja") else []
         self._bulan_img = None
 
@@ -1450,14 +1460,24 @@ class Langit:
                 ImageDraw.Draw(im).ellipse([82, 82, 158, 158], fill=(250, 245, 220, 255))
                 ImageDraw.Draw(im).ellipse([96, 92, 112, 108], fill=(225, 220, 195, 255))
                 ImageDraw.Draw(im).ellipse([124, 118, 138, 132], fill=(225, 220, 195, 255))
+                if K != 1:   # digambar ulang di ukuran besar supaya tepinya tetap tajam
+                    u = 240 * K
+                    im2 = Image.new("RGBA", (int(u), int(u)), (0, 0, 0, 0))
+                    ImageDraw.Draw(im2).ellipse([40 * K, 40 * K, 200 * K, 200 * K], fill=(255, 245, 200, 90))
+                    im2 = im2.filter(ImageFilter.GaussianBlur(28 * K))
+                    dd = ImageDraw.Draw(im2)
+                    dd.ellipse([82 * K, 82 * K, 158 * K, 158 * K], fill=(250, 245, 220, 255))
+                    dd.ellipse([96 * K, 92 * K, 112 * K, 108 * K], fill=(225, 220, 195, 255))
+                    dd.ellipse([124 * K, 118 * K, 138 * K, 132 * K], fill=(225, 220, 195, 255))
+                    im = im2
                 self._bulan_img = im
             bx, by = self.bulan
-            frame.alpha_composite(self._bulan_img, (int(bx - 120), int(by - 120)))
+            frame.alpha_composite(self._bulan_img, (int(bx - self._bulan_img.width / 2), int(by - self._bulan_img.height / 2)))
         for b in self.burung:
             x0, y, v = b
-            x = (x0 * (LW + 200) + t * v) % (LW + 200) - 100
-            kepak = math.sin(t * 10 + x0 * 9) * 6
-            d.line([(x - 12, y - kepak), (x, y), (x + 12, y - kepak)], fill=(30, 30, 40, 220), width=3)
+            x = (x0 * (LW + 200 * K) + t * v) % (LW + 200 * K) - 100 * K
+            kepak = math.sin(t * 10 + x0 * 9) * 6 * K
+            d.line([(x - 12 * K, y - kepak), (x, y), (x + 12 * K, y - kepak)], fill=(30, 30, 40, 220), width=int(3 * K))
         for a in self.awan:
             x = (a["x"] + t * a["v"]) % (LW + a["im"].width) - a["im"].width
             frame.alpha_composite(a["im"], (int(x), int(a["y"])))
@@ -1471,17 +1491,17 @@ def gambar_petir(seed):
 
     def cabang(x, y, panjang, tebal, kedalaman):
         titik = [(x, y)]
-        for _ in range(int(panjang / 28)):
-            x += r.uniform(-26, 26)
-            y += r.uniform(18, 34)
+        for _ in range(int(panjang / (28 * K))):
+            x += r.uniform(-26, 26) * K
+            y += r.uniform(18, 34) * K
             titik.append((x, y))
             if kedalaman < 2 and r.random() < 0.18:
                 cabang(x, y, panjang * 0.45, max(1, tebal - 2), kedalaman + 1)
-        d.line(titik, fill=(200, 210, 255, 255), width=tebal + 8)
-        d.line(titik, fill=(255, 255, 255, 255), width=tebal)
+        d.line(titik, fill=(200, 210, 255, 255), width=int((tebal + 8) * K))
+        d.line(titik, fill=(255, 255, 255, 255), width=int(tebal * K))
 
     cabang(r.uniform(0.2, 0.8) * LW, -10, LH * r.uniform(0.35, 0.5), 5, 0)
-    glow = im.filter(ImageFilter.GaussianBlur(14))
+    glow = im.filter(ImageFilter.GaussianBlur(14 * K))
     return Image.alpha_composite(glow, im)
 
 
@@ -1498,6 +1518,7 @@ def font(ukuran):
 def gambar_teks(kata_warna, ukuran=52, aktif=-1):
     """kata_warna: [(kata, warna)] -> gambar RGBA. aktif = indeks kata yang sedang diucapkan
     (diberi kotak sorot seperti subtitle karaoke)."""
+    ukuran = int(ukuran * K)
     f = font(ukuran)
     baris, skr, lebar_skr = [], [], 0
     spasi = f.getlength(" ")
@@ -1511,45 +1532,45 @@ def gambar_teks(kata_warna, ukuran=52, aktif=-1):
     if skr:
         baris.append(skr)
     tinggi_baris = int(ukuran * 1.25)
-    img = Image.new("RGBA", (LW, tinggi_baris * len(baris) + 20), (0, 0, 0, 0))
+    img = Image.new("RGBA", (LW, tinggi_baris * len(baris) + int(20 * K)), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     for i, b in enumerate(baris):
         total = sum(w for _, _, w, _ in b) + spasi * (len(b) - 1)
         x = (LW - total) / 2
         for kata, warna, w, j in b:
-            y = 8 + i * tinggi_baris
+            y = 8 * K + i * tinggi_baris
             if j == aktif:  # kotak sorot kata yang sedang diucapkan
                 sorot = (255, 196, 0) if warna != KUNING else (255, 90, 90)
-                d.rounded_rectangle([x - 10, y + 2, x + w + 10, y + ukuran * 1.12], radius=14,
-                                    fill=sorot + (255,), outline=(20, 20, 24), width=4)
-                d.text((x, y), kata, font=f, fill=(25, 22, 20), stroke_width=1, stroke_fill=(25, 22, 20))
+                d.rounded_rectangle([x - 10 * K, y + 2 * K, x + w + 10 * K, y + ukuran * 1.12], radius=int(14 * K),
+                                    fill=sorot + (255,), outline=(20, 20, 24), width=int(4 * K))
+                d.text((x, y), kata, font=f, fill=(25, 22, 20), stroke_width=max(1, int(K)), stroke_fill=(25, 22, 20))
             else:
-                d.text((x, y), kata, font=f, fill=warna, stroke_width=5, stroke_fill=(10, 10, 14))
+                d.text((x, y), kata, font=f, fill=warna, stroke_width=int(5 * K), stroke_fill=(10, 10, 14))
             x += w + spasi
     return img
 
 
 def gambar_kartu(teks):
-    f, fk = font(34), font(24)
+    f, fk = font(int(34 * K)), font(int(24 * K))
     baris = []
     for bagian in str(teks).replace("\\n", "\n").split("\n"):
         kata, skr = bagian.split(), ""
         for k in kata:
             uji = (skr + " " + k).strip()
-            if f.getlength(uji) > 330 and skr:
+            if f.getlength(uji) > 330 * K and skr:
                 baris.append(skr)
                 skr = k
             else:
                 skr = uji
         baris.append(skr)
     baris = baris[:5]
-    h = 40 + len(baris) * 46
-    img = Image.new("RGBA", (400, h + 12), (0, 0, 0, 0))
+    h = int((40 + len(baris) * 46) * K)
+    img = Image.new("RGBA", (int(400 * K), h + int(12 * K)), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([6, 8, 396, h + 8], 22, fill=(0, 0, 0, 90))
-    d.rounded_rectangle([0, 0, 390, h], 22, fill=(24, 26, 34, 235), outline=(90, 95, 110), width=2)
+    d.rounded_rectangle([6 * K, 8 * K, 396 * K, h + 8 * K], int(22 * K), fill=(0, 0, 0, 90))
+    d.rounded_rectangle([0, 0, 390 * K, h], int(22 * K), fill=(24, 26, 34, 235), outline=(90, 95, 110), width=int(2 * K))
     for i, b in enumerate(baris):
-        d.text((24, 22 + i * 46), b, font=f, fill=(255, 255, 255) if i else KUNING)
+        d.text((24 * K, (22 + i * 46) * K), b, font=f, fill=(255, 255, 255) if i else KUNING)
     return img
 
 
@@ -1579,7 +1600,7 @@ _kartu_besar = {}
 def gambar_kartu_besar(teks, warna):
     kunci = (teks, warna)
     if kunci not in _kartu_besar:
-        f = font(44)
+        f = font(int(44 * K))
         baris = []
         for bagian in teks.split("\n"):
             skr = ""
@@ -1592,15 +1613,15 @@ def gambar_kartu_besar(teks, warna):
                     skr = uji
             baris.append(skr)
         baris = baris[:3]
-        lebar = int(max(f.getlength(b) for b in baris) + 70)
-        tinggi = 40 + 62 * len(baris)
-        im = Image.new("RGBA", (lebar + 10, tinggi + 10), (0, 0, 0, 0))
+        lebar = int(max(f.getlength(b) for b in baris) + 70 * K)
+        tinggi = int((40 + 62 * len(baris)) * K)
+        im = Image.new("RGBA", (lebar + int(10 * K), tinggi + int(10 * K)), (0, 0, 0, 0))
         d = ImageDraw.Draw(im)
-        d.rounded_rectangle([8, 10, lebar + 8, tinggi + 8], 28, fill=(0, 0, 0, 110))
-        d.rounded_rectangle([0, 0, lebar, tinggi], 28, fill=(20, 22, 30, 235), outline=warna, width=4)
+        d.rounded_rectangle([8 * K, 10 * K, lebar + 8 * K, tinggi + 8 * K], int(28 * K), fill=(0, 0, 0, 110))
+        d.rounded_rectangle([0, 0, lebar, tinggi], int(28 * K), fill=(20, 22, 30, 235), outline=warna, width=int(4 * K))
         for i, b in enumerate(baris):
             w = f.getlength(b)
-            d.text(((lebar - w) / 2, 22 + i * 62), b, font=f, fill=warna, stroke_width=2, stroke_fill=(0, 0, 0))
+            d.text(((lebar - w) / 2, (22 + i * 62) * K), b, font=f, fill=warna, stroke_width=int(2 * K), stroke_fill=(0, 0, 0))
         _kartu_besar[kunci] = im
     return _kartu_besar[kunci]
 
@@ -1622,7 +1643,7 @@ class Perender:
             z = 1.0
         if z != 1.0:
             im = im.resize((max(1, int(im.width * z)), max(1, int(im.height * z))), Image.BILINEAR)
-        frame.paste(im, (int((LW - im.width) / 2), int(y - im.height / 2 + 60)), im)
+        frame.paste(im, (int((LW - im.width) / 2), int(y - im.height / 2 + 60 * K)), im)
 
     def adegan(self, a, latar, n_frame, mulut, kata_waktu, tulis, no=0, judul=None, outro=False,
                fade_in=False, fade_out=False):
@@ -1839,7 +1860,7 @@ class Perender:
                 frame.alpha_composite(Image.new("RGBA", (LW, LH), (235, 240, 255, 170)))
 
             if kartu:
-                ky = int(LH * (0.26 if judul else 0.13))   # adegan berjudul: kartu tetap di bawah judul (tidak melompat)
+                ky = int(LH * (0.275 if judul else 0.13))   # adegan berjudul: kartu tetap di bawah judul (tidak melompat)
                 frame.paste(kartu, ((LW - kartu.width) // 2, ky), kartu)
 
             # --- zoom kamera halus (seperti kamera mendekat / menjauh)
@@ -1896,13 +1917,13 @@ class Perender:
             # --- watermark nama channel
             if config.NAMA_CHANNEL:
                 if not hasattr(self, "_wm"):
-                    f_wm = font(26)
-                    w_wm = int(f_wm.getlength(config.NAMA_CHANNEL)) + 20
-                    self._wm = Image.new("RGBA", (w_wm, 40), (0, 0, 0, 0))
-                    ImageDraw.Draw(self._wm).text((10, 4), config.NAMA_CHANNEL, font=f_wm,
+                    f_wm = font(int(26 * K))
+                    w_wm = int(f_wm.getlength(config.NAMA_CHANNEL) + 20 * K)
+                    self._wm = Image.new("RGBA", (w_wm, int(40 * K)), (0, 0, 0, 0))
+                    ImageDraw.Draw(self._wm).text((10 * K, 4 * K), config.NAMA_CHANNEL, font=f_wm,
                                                   fill=(255, 255, 255, 150), stroke_width=2,
                                                   stroke_fill=(0, 0, 0, 120))
-                frame.alpha_composite(self._wm, (18, int(LH * 0.065)))
+                frame.alpha_composite(self._wm, (int(18 * K), int(LH * 0.065)))
 
             # --- transisi antar tempat (fade hitam)
             gelap = 0.0
@@ -1926,16 +1947,16 @@ def mulai_ffmpeg(audio, musik, out):
     if musik:
         # musik otomatis mengecil saat ada suara (ducking), lalu naik lagi saat hening
         cmd += ["-stream_loop", "-1", "-i", str(musik), "-filter_complex",
-                "[0:v]scale=1080:1920:flags=lanczos,unsharp=5:5:0.8:3:3:0.0,setsar=1[v];"
+                "[0:v]" + _VF + "[v];"
                 "[1:a]asplit=2[s1][s2];[2:a]volume=0.30[m0];"
                 "[m0][s1]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=450[md];"
                 "[s2][md]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
                 "alimiter=limit=0.89:attack=5:release=60:level=false[a]",
                 "-map", "[v]", "-map", "[a]"]
     else:
-        cmd += ["-vf", "scale=1080:1920:flags=lanczos,unsharp=5:5:0.8:3:3:0.0,setsar=1",
+        cmd += ["-vf", _VF,
                 "-af", "alimiter=limit=0.89:attack=5:release=60:level=false", "-map", "0:v", "-map", "1:a"]
-    cmd += ["-aspect", "9:16", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+    cmd += ["-aspect", "9:16"] + ENC + [
             "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-shortest", str(out)]
     return subprocess.Popen(cmd, stdin=subprocess.PIPE)
 
@@ -1955,22 +1976,20 @@ def jumlah_cpu():
         return _os.cpu_count() or 1
 
 
-_VF = "scale=1080:1920:flags=lanczos,unsharp=5:5:0.8:3:3:0.0,setsar=1"
 
 
 def mulai_segmen(out):
     """ffmpeg untuk 1 potongan video (tanpa suara). Potongan-potongan nanti digabung tanpa encode ulang."""
     cmd = ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{LW}x{LH}",
-           "-r", str(FPS), "-i", "-", "-vf", _VF, "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
-           "-pix_fmt", "yuv420p", "-threads", "2", str(out)]
+           "-r", str(FPS), "-i", "-", "-vf", _VF] + ENC + ["-threads", "2", str(out)]
     return subprocess.Popen(cmd, stdin=subprocess.PIPE)
 
 
 def segmen_gambar(gambar, out, detik=0.5):
     """Potongan video diam dari 1 gambar (dipakai untuk sampul di akhir video)."""
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-loop", "1", "-i", str(gambar), "-t", str(detik),
-                    "-r", str(FPS), "-vf", "scale=1080:1920:flags=lanczos,setsar=1", "-c:v", "libx264",
-                    "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", str(out)], check=True, timeout=120)
+                    "-r", str(FPS), "-vf", "scale=1080:1920:flags=lanczos+accurate_rnd+full_chroma_int,setsar=1"]
+                   + ENC + [str(out)], check=True, timeout=120)
     return out
 
 

@@ -47,6 +47,7 @@ GEMINI_BERBAYAR = env("GEMINI_BERBAYAR", "0").lower() in ("1", "true", "ya", "on
 
 # --- Video ---
 MIN_DETIK = int(env("MIN_DETIK", "90"))
+RESOLUSI_ASLI = env("RESOLUSI_ASLI", "1") != "0"   # 1 = render langsung 1080p (tajam); 0 = render 720p lalu diperbesar (lebih cepat)
 RENDER_PROSES = int(env("RENDER_PROSES", "4"))   # maksimal proses render sekaligus (dibatasi jumlah CPU)
 STOK_SUARA = int(env("STOK_SUARA", "6"))   # target stok naskah bersuara Gemini (direkam otomatis saat kuota ada)  # minimal 1 menit 30 detik
 TEMA = [t.strip() for t in env("TEMA", "horor,lucu").split(",") if t.strip()]
