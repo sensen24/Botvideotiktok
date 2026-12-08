@@ -118,6 +118,23 @@ def simpan(**ubah):
     return s
 
 
+MESIN_NAMA = {"elevenlabs": "ElevenLabs (ekspresif)", "gemini": "Gemini (ekspresif)", "edge": "Suara biasa (gratis)"}
+
+
+def terapkan_mesin_suara():
+    """Mesin suara cerita yang dipilih lewat /mesinsuara menang atas variable Railway."""
+    m = str(setelan().get("mesin_suara") or "").lower()
+    if m in MESIN_NAMA:
+        config.MESIN_SUARA = m
+    return config.MESIN_SUARA
+
+
+try:
+    terapkan_mesin_suara()
+except Exception as _e:
+    print("Mesin suara:", _e, flush=True)
+
+
 # ================================================================ TELEGRAM
 def api(metode, **data):
     try:
@@ -1035,6 +1052,14 @@ def teks_status_kuota():
         j, m = divmod(x["menit"], 60)
         return f"{ikon} {nama}: 🔴 <b>habis</b> · siap lagi <b>{x['jam']} WIB</b> ({j} jam {m} mnt lagi)"
     su, la = k["suara"], k["latar"]
+    if config.MESIN_SUARA != "gemini":
+        su = dict(su, siap=True)
+        t = (f"🎙️ Suara cerita: <b>{MESIN_NAMA.get(config.MESIN_SUARA, config.MESIN_SUARA)}</b> · Gemini OFF"
+             + "\n" + ("🖼️ Latar Cloudflare: 💳 <b>berbayar</b> · dipakai hari ini " + str(la["dipakai"]) + "×"
+                       if getattr(config, "CF_BERBAYAR", False) else baris("🖼️", "Latar Cloudflare", la, la["jam"])))
+        if getattr(config, "CF_BERBAYAR", False) or la["siap"]:
+            return t + "\n✅ <b>Sekarang waktu yang bagus untuk bikin video.</b>"
+        return t + f"\n⏳ Latar terbaik mulai <b>{la['jam']} WIB</b>."
     t = (("🎙️ Suara Gemini: 💳 <b>berbayar</b> · dipakai hari ini " + str(su["dipakai"]) + "×"
           if getattr(config, "GEMINI_BERBAYAR", False) else baris("🎙️", "Suara Gemini", su, su["jam"]))
          + "\n" + ("🖼️ Latar Cloudflare: 💳 <b>berbayar</b> · dipakai hari ini " + str(la["dipakai"]) + "×"
@@ -1070,6 +1095,8 @@ def isi_stok_otomatis(paksa=False):
     s = setelan()
     if getattr(config, "GEMINI_BERBAYAR", False) and not paksa:
         return            # berbayar: kuota tidak terbatas harian, stok otomatis tidak perlu
+    if config.MESIN_SUARA != "gemini":
+        return            # suara Gemini sedang OFF -> jangan rekam stok Gemini
     if not (s.get("auto_stok") or paksa) or media.habis("suara") or _pl._kunci_stok.locked():
         return
     kurang = int(s.get("target_stok") or config.STOK_SUARA) - stok_suara.jumlah()
@@ -1176,6 +1203,8 @@ BANTUAN_CERITA = ("❓ <b>PANDUAN DRAGON STUDIO</b>\n" + GARIS + "\n\n"
            "<code>/kuota</code> — kapan suara & latar siap (waktu terbaik bikin video)\n"
            "<code>/isibank 30</code> — buat 30 latar AI cadangan (pakai saat kuota AI gambar masih ada)\n"
            "<code>/stoksuara 5</code> — rekam 5 naskah + suara Gemini untuk stok · <code>/stok</code> — lihat stok\n"
+           "<code>/mesinsuara</code> — pilih suara cerita: ElevenLabs / Gemini / biasa\n"
+           "<code>/suaratokoh</code> — lihat / ganti suara ElevenLabs tiap tokoh\n"
            "<code>/suaracadangan</code> — boleh/tidak pakai suara biasa saat kuota Gemini habis\n"
            "<code>/biaya</code> — saldo & perkiraan kapan habis · <code>/carabayar</code> — cara isi saldo\n\n"
            "📺 <b>Seri</b>: tekan <b>Lanjut Part 2</b> di bawah video untuk cerita bersambung.\n\n"
@@ -1684,6 +1713,51 @@ def tangani_teks(teks):
         kirim(CARA_BAYAR)
     elif cmd == "/cekgemini":
         tangani_tombol({"id": "0", "data": "cekgemini", "message": {"message_id": 0}})
+    elif cmd == "/mesinsuara":
+        pilih = str(arg).strip().lower()
+        pilih = {"eleven": "elevenlabs", "el": "elevenlabs", "11labs": "elevenlabs", "biasa": "edge"}.get(pilih, pilih)
+        if pilih in MESIN_NAMA:
+            if pilih == "elevenlabs" and not config.ELEVENLABS_API_KEY:
+                kirim("⚠️ Isi dulu <code>ELEVENLABS_API_KEY</code> di Railway › Variables.")
+            else:
+                simpan(mesin_suara=pilih)
+                terapkan_mesin_suara()
+                kirim(f"🎙️ Suara proyek cerita sekarang: <b>{MESIN_NAMA[pilih]}</b>."
+                      + ("\nSuara Gemini OFF. Tiap tokoh memakai 1 suara ElevenLabs yang tetap + emosi sesuai adegan."
+                         if pilih == "elevenlabs" else ""))
+        else:
+            kirim("🎙️ <b>MESIN SUARA CERITA</b>\n" + GARIS + f"\nSekarang: <b>{MESIN_NAMA.get(config.MESIN_SUARA, config.MESIN_SUARA)}</b>\n\n"
+                  "• <code>/mesinsuara elevenlabs</code> — suara ElevenLabs ekspresif\n"
+                  "• <code>/mesinsuara gemini</code> — suara Gemini ekspresif\n"
+                  "• <code>/mesinsuara edge</code> — suara biasa (gratis)\n"
+                  "• <code>/suaratokoh</code> — lihat / ganti suara tiap tokoh",
+                  [[{"text": "🟣 ElevenLabs", "callback_data": "ms:elevenlabs"},
+                    {"text": "🔵 Gemini", "callback_data": "ms:gemini"},
+                    {"text": "⚪ Biasa", "callback_data": "ms:edge"}]])
+    elif cmd == "/suaratokoh":
+        import media
+        bagian = str(arg).strip()
+        if bagian:
+            # format: /suaratokoh Nama Tokoh voice_id   (voice_id "auto" = pilih otomatis lagi)
+            nama_t, _, vid = bagian.rpartition(" ")
+            k_ = karakter.cari(nama_t) if nama_t else None
+            if not k_:
+                kirim("Contoh: <code>/suaratokoh Raka 21m00Tcm4TlvDq8ikWAM</code>\n"
+                      "voice_id ada di ElevenLabs › Voices › klik suara › ID. Tulis <code>auto</code> untuk "
+                      "dipilih otomatis lagi.")
+            else:
+                media.atur_suara_tokoh(k_["nama"], "" if vid.lower() == "auto" else vid)
+                kirim(f"✅ Suara <b>{html.escape(k_['nama'])}</b>: "
+                      + ("dipilih otomatis lagi di video berikut." if vid.lower() == "auto" else f"<code>{html.escape(vid)}</code>"))
+        else:
+            d = media.daftar_suara_tokoh()
+            sumber = {"library": "🇮🇩 Voice Library", "bawaan": "bawaan ElevenLabs", "pilihan": "pilihan sendiri"}
+            isi = "\n".join(f"• <b>{html.escape(n)}</b> — {html.escape(str(v.get('nama_suara', '')))} "
+                            f"({sumber.get(v.get('sumber'), v.get('sumber'))})" for n, v in d.items()) or \
+                "(belum ada — suara tiap tokoh dipilih otomatis saat video pertama dibuat)"
+            kirim("🎭 <b>SUARA ELEVENLABS TIAP TOKOH</b>\n" + GARIS + f"\n{isi}\n\n"
+                  "Suara tiap tokoh tetap sama di semua video.\n"
+                  "Ganti: <code>/suaratokoh Raka voice_id</code> · otomatis lagi: <code>/suaratokoh Raka auto</code>")
     elif cmd == "/suaracadangan":
         nyala = not setelan().get("suara_cadangan")
         simpan(suara_cadangan=nyala)
@@ -1833,6 +1907,8 @@ def tangani_tombol(cq):
         menu_status()
     elif data == "biaya":
         tangani_teks("/biaya")
+    elif data.startswith("ms:"):
+        tangani_teks("/mesinsuara " + data[3:])
     elif data == "cekgemini":
         import media
         kirim("🔄 Mengecek suara Gemini langsung ke Google...")

@@ -292,10 +292,12 @@ def siap():
 
 
 def _vokal(lagu, b):
+    # nyanyian anak yang ENAK didengar: manis, hangat, tepat nada, artikulasi jelas, tidak melengking/teriak
+    halus = "sweet warm in-tune singing, clear diction, soft and smooth, not shrill, not shouting"
     if b["penyanyi"] == ["semua"]:
-        return "group of happy children singing together in unison, kids choir"
+        return f"group of happy children singing together in unison with a warm kids choir, {halus}"
     suara = [karakter.cari_anak(p).get("vokal", "cheerful child voice") for p in b["penyanyi"]]
-    return " and ".join(suara) + (" singing as a duet" if len(suara) > 1 else " singing solo")
+    return " and ".join(suara) + (" singing as a duet" if len(suara) > 1 else " singing solo") + f", {halus}"
 
 
 # arahan aransemen per bagian: lagu dibangun bertahap (bait tipis -> reff penuh -> reff akhir paling megah)
@@ -325,12 +327,14 @@ def rencana_musik(lagu):
     global_pos = [lagu["gaya_musik_en"], "Indonesian children's song sung in Bahasa Indonesia",
                   f"{lagu['bpm']} bpm steady tempo", f"in {nada}",
                   "professional studio production, polished radio-ready mix and master",
-                  "lead vocal upfront, crisp and intelligible, perfectly in tune",
+                  "lead vocal upfront, warm, sweet, intelligible and perfectly in tune",
+                  "gentle on the ears, smooth balanced mix",
                   "simple memorable sing-along melody repeated across verses",
                   "calm, warm and soothing" if tidur else "happy, bright and friendly"]
     global_neg = ["explicit", "dark", "scary", "sad minor key", "aggressive", "heavy distortion", "screaming",
                   "adult romance", "rap", "heavy autotune", "English lyrics", "off-key", "out of tune",
-                  "muddy mix", "lo-fi", "tape hiss", "noise", "mumbled lyrics", "spoken word"]
+                  "muddy mix", "lo-fi", "tape hiss", "noise", "mumbled lyrics", "spoken word",
+                  "shrill vocals", "harsh high frequencies", "nasal vocals", "vocal strain", "clipping"]
     seksi = []
     jml_reff = sum(1 for b in lagu["bagian"] if b["jenis"] == "reff")
     ke_reff = 0

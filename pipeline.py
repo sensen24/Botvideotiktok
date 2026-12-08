@@ -268,7 +268,42 @@ def _naskah_dan_suara(tema, utama, nama_tokoh, lanjutan, kerja, lapor, wajib_gem
         per_tokoh = {}
         for i, (_, _, k, _) in enumerate(siap):
             per_tokoh.setdefault(k["nama"], []).append(i)
-        if getattr(config, "GEMINI_BERBAYAR", False) and config.MESIN_SUARA == "gemini":
+        batas_el = {}
+        if config.MESIN_SUARA == "elevenlabs" and getattr(config, "ELEVENLABS_API_KEY", "") \
+                and hasattr(media, "suara_eleven"):
+            # ELEVENLABS: tiap kalimat direkam dengan suara tetap milik tokohnya + emosi sesuai adegan,
+            # 3 kalimat sekaligus. Waktu per kata ikut didapat (subtitle pas dengan suara).
+            lapor("🎙️ Merekam suara tokoh (ElevenLabs)...")
+
+            def _satu_el(i):
+                teks_i, _, k_i, mp3_i = siap[i]
+                if not teks_i.strip():
+                    return i, None
+                a_i = cerita["adegan"][i]
+                try:
+                    return i, media.suara_eleven(teks_i, mp3_i, k_i, a_i.get("gaya", ""), ekspresi[i],
+                                                 a_i.get("suasana", ""))
+                except media.ElevenGagal:
+                    return i, None
+                except Exception as e:
+                    print(f"Suara ElevenLabs adegan {i} gagal:", e, flush=True)
+                    return i, None
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=3) as ex:
+                for i, b in ex.map(_satu_el, range(len(siap))):
+                    if b is not None:
+                        sudah[i] = True
+                        batas_el[i] = b
+            if media._el_mati:
+                lapor(f"⚠️ {media._el_alasan}. Kalimat yang belum bersuara memakai suara cadangan.")
+            elif not all(sudah):
+                gagal = [i for i, v in enumerate(sudah) if not v and siap[i][0].strip()]
+                for i in gagal:              # coba sekali lagi satu per satu
+                    i, b = _satu_el(i)
+                    if b is not None:
+                        sudah[i], batas_el[i] = True, b
+            per_tokoh = {}
+        elif getattr(config, "GEMINI_BERBAYAR", False) and config.MESIN_SUARA == "gemini":
             # BERBAYAR: tiap kalimat direkam sendiri (emosi per kalimat lebih pas, tanpa risiko salah potong),
             # 3 kalimat sekaligus supaya cepat
             def _satu(i):
@@ -303,10 +338,11 @@ def _naskah_dan_suara(tema, utama, nama_tokoh, lanjutan, kerja, lapor, wajib_gem
         for i, a in enumerate(cerita["adegan"]):
             teks, kata_warna, k, mp3 = siap[i]
             media.mesin_terakhir = "edge"
-            batas = [] if sudah[i] else _suara_aman(lambda: media.suara_tokoh(k, teks, mp3, f'{a.get("gaya", "")} {a.get("suasana", "")}', lapor, ekspresi[i]))
+            batas = batas_el.get(i, []) if sudah[i] else _suara_aman(lambda: media.suara_tokoh(k, teks, mp3, f'{a.get("gaya", "")} {a.get("suasana", "")}', lapor, ekspresi[i]))
             gemini.append(bool(sudah[i] or media.mesin_terakhir == "gemini"))
             if _durasi_aman(mp3):
-                media.terapkan_efek(mp3, k, f'{a.get("gaya", "")} {a.get("suasana", "")}', ekspresi[i])   # suara khas tokoh + emosi
+                media.terapkan_efek(mp3, k, f'{a.get("gaya", "")} {a.get("suasana", "")}', ekspresi[i],
+                                    alami=i in batas_el)   # suara khas tokoh + emosi
             lama = _durasi_aman(mp3)
             if lama is None:  # file suara rusak/kosong -> buat ulang pakai suara cadangan
                 gemini[-1] = False
@@ -488,12 +524,14 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
     _waktu.clear()
     t_mulai = time.time()
     media._gemini_tts_mati = False   # tiap video baru: coba lagi suara Gemini (kuota mungkin sudah kembali)
+    if hasattr(media, "_el_mati"):
+        media._el_mati = False       # tiap video baru: coba lagi ElevenLabs (saldo mungkin sudah diisi)
     media._alasan_dilapor = False
     media._tts_habis.clear()
 
     # 1) Naskah + suara. Ambil dulu dari STOK SUARA (naskah yang sudah direkam suara Gemini-nya)
     cerita, data = None, []
-    if not lanjutan and stok_suara:
+    if not lanjutan and stok_suara and config.MESIN_SUARA == "gemini":   # stok berisi suara Gemini
         try:
             cerita = stok_suara.ambil(tema, nama_tokoh, kerja,
                                       lengkap_saja=config.MESIN_SUARA == "gemini" and not izinkan_cadangan)

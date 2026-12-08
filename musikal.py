@@ -643,8 +643,10 @@ def _render_potongan(tugas):
 # kompresi ringan (lem antar-instrumen), lalu loudness 2 tahap ke standar YouTube (-14 LUFS, puncak -2 dBTP, aman dari lonjakan AAC).
 _RANTAI = ("highpass=f=30:poles=2,"
            "equalizer=f=250:t=q:w=1.2:g=-1.5,"          # kurangi suara "berdengung/kusam"
-           "equalizer=f=3200:t=q:w=1.0:g=1.2,"          # vokal lebih jelas
-           "highshelf=f=10000:g=1.5,"                   # kilau (air)
+           "equalizer=f=2200:t=q:w=1.0:g=0.8,"          # vokal lebih jelas
+           "equalizer=f=4800:t=q:w=1.4:g=-1.8,"         # jinakkan suara anak yang melengking (nyaman di telinga)
+           "deesser=i=0.35:m=0.5:f=0.5,"                # desis "s" yang tajam dihaluskan
+           "highshelf=f=11000:g=1.0,"                   # sedikit kilau (air)
            "acompressor=threshold=-18dB:ratio=2:attack=20:release=250:makeup=1:knee=6")
 TARGET_LUFS = -14.0
 

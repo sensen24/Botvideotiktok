@@ -38,8 +38,15 @@ HF_MODEL = env("HF_MODEL", "black-forest-labs/FLUX.1-schnell")
 # --- Suara narator (edge-tts, gratis) ---
 SUARA = env("SUARA", "id-ID-ArdiNeural")  # atau id-ID-GadisNeural (perempuan)
 KECEPATAN_SUARA = env("KECEPATAN_SUARA", "+0%")
-# "gemini" = suara ekspresif tiap karakter (pakai GEMINI_API_KEY), "edge" = suara biasa
-MESIN_SUARA = env("MESIN_SUARA", "gemini")
+# Mesin suara proyek CERITA:
+#   "elevenlabs" = suara ekspresif tiap karakter dari ElevenLabs v3 (pakai ELEVENLABS_API_KEY)
+#   "gemini"     = suara ekspresif Gemini (pakai GEMINI_API_KEY)
+#   "edge"       = suara biasa (gratis)
+# Bawaan: ElevenLabs kalau kuncinya ada, selain itu Gemini. Bisa diganti di bot: /mesinsuara
+MESIN_SUARA = env("MESIN_SUARA", "elevenlabs" if ELEVENLABS_API_KEY else "gemini").lower()
+ELEVENLABS_TTS_MODEL = env("ELEVENLABS_TTS_MODEL", "eleven_v3")   # v3 = paling ekspresif (audio tag emosi)
+# (opsional) suara pilihan sendiri per tokoh, JSON: {"Raka": "voice_id", "Narator": "voice_id"}
+ELEVENLABS_SUARA = env("ELEVENLABS_SUARA")
 GEMINI_TTS_MODEL = env("GEMINI_TTS_MODEL")  # kosong = dipilih otomatis
 # Gemini berbayar (billing aktif): tiap kalimat direkam sendiri (lebih ekspresif & akurat), 3 sekaligus,
 # pakai model TTS Pro dulu kalau ada

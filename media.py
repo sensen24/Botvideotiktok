@@ -375,12 +375,16 @@ EFEK_SUARA = {   # efek khas tiap tokoh (dipakai untuk Gemini maupun suara cadan
 }
 
 
-def terapkan_efek(path, k, gaya="", ekspresi=""):
-    """Tambahkan efek khas tokoh + nuansa emosi (gemetar, bisik, teriak) ke file suara."""
+def terapkan_efek(path, k, gaya="", ekspresi="", alami=False):
+    """Tambahkan efek khas tokoh + nuansa emosi (gemetar, bisik, teriak) ke file suara.
+    alami=True (suara ElevenLabs): emosi sudah dibawakan oleh suaranya sendiri, jadi hanya efek khas tokoh
+    (gaung kunti, suara berat genderuwo, dll) yang ditambahkan, tanpa mengubah tinggi nada."""
     saring = []
     if k.get("efek_suara") in EFEK_SUARA:
         saring.append(EFEK_SUARA[k["efek_suara"]])
     t = f"{gaya} {ekspresi}".lower()
+    if alami:
+        t = ""
     # tinggi-rendah suara mengikuti emosi tokoh & suasana cerita (lebih tinggi saat panik/senang,
     # lebih berat saat marah/sedih/seram), tanpa mengubah durasi
     f = 1.0
@@ -388,7 +392,9 @@ def terapkan_efek(path, k, gaya="", ekspresi=""):
         if any(x in t for x in kata):
             f = kali
             break
-    if tema_cerita in ("horor", "wonogiri") and f <= 1.0:
+    if alami:
+        pass
+    elif tema_cerita in ("horor", "wonogiri") and f <= 1.0:
         f *= 0.98                     # suasana horor: sedikit lebih berat & gelap
     elif tema_cerita in ("lucu", "fakta") and f >= 1.0:
         f *= 1.02                     # suasana kocak: sedikit lebih ringan
@@ -795,3 +801,307 @@ def prompt_gambar(cerita, adegan):
 
 def seed_acak():
     return random.randint(1, 2_000_000_000)
+
+
+# ================================================================ SUARA ELEVENLABS (proyek cerita)
+# Tiap tokoh mendapat 1 suara ElevenLabs yang TETAP (disimpan), dipilih supaya mirip watak suara Gemini-nya:
+#   1) pilihan sendiri (/suaratokoh atau variable ELEVENLABS_SUARA)
+#   2) suara berbahasa Indonesia dari Voice Library ElevenLabs yang cocok (jenis kelamin, umur, watak)
+#   3) suara bawaan ElevenLabs (multibahasa) yang paling mirip
+# Emosi tiap kalimat memakai "audio tag" ElevenLabs v3 ([excited], [whispers], [laughs], ...).
+import base64 as _b64
+import json as _json
+import threading as _threading
+
+EL_API = "https://api.elevenlabs.io/v1"
+_EL_FILE = config.DATA_DIR / "suara_elevenlabs.json"
+_el_kunci = _threading.Lock()
+_el_mati = False            # kunci salah / saldo habis -> berhenti mencoba di video ini
+_el_alasan = ""
+
+# suara bawaan ElevenLabs (bisa bahasa Indonesia lewat model multibahasa/v3)
+_PREMADE = {
+    "liam": "TX3LPaxmHKxFdv7VOQHJ", "will": "bIHbv24MWmeRgasZH58o", "chris": "iP95p4xoKVk53GoZ742B",
+    "charlie": "IKne3meq5aSn9XLyUdCD", "eric": "cjVigY5qzO86Huf0OWal", "roger": "CwhRBWXzGAHq8TQ4Fs17",
+    "brian": "nPczCjzI2devNBz1zQrb", "george": "JBFqnCBsd6RMkjVDRZzb", "callum": "N2lVS1w4EtoT3dr4eOWO",
+    "bill": "pqHfZKP75CvOlQylNhV4", "daniel": "onwK4e9ZLuTAKqWW03F9", "jessica": "cgSgspJ2msm6clMCkdW9",
+    "laura": "FGY2WhTYpPnrIDTdsKH5", "sarah": "EXAVITQu4vr4xnSDxMaL", "matilda": "XrExE9yKIg1WjnnlVkGX",
+    "alice": "Xb7hH8MSUJpSbSDYk0k2", "lily": "pFZP5JQG7iQjIQuC4Bku", "river": "SAz9YHcvj6GT2YYXdXww",
+}
+# profil suara Gemini -> (jenis kelamin, umur, kata kunci watak, cadangan bawaan berurutan)
+PROFIL_EL = {
+    "Puck": ("male", "young", ["energetic", "excited", "upbeat", "playful", "young"], ["liam", "will"]),
+    "Leda": ("female", "young", ["cheerful", "bright", "youthful", "energetic", "playful"], ["jessica", "laura"]),
+    "Fenrir": ("male", "middle_aged", ["funny", "energetic", "casual", "excited", "comedic"], ["charlie", "chris"]),
+    "Kore": ("female", "middle_aged", ["firm", "sassy", "strong", "loud", "confident"], ["alice", "matilda"]),
+    "Algenib": ("male", "middle_aged", ["deep", "gravelly", "authoritative", "husky"], ["roger", "brian"]),
+    "Zephyr": ("male", "young", ["child", "kid", "cute", "cartoon", "boy"], ["will", "liam"]),
+    "Achernar": ("female", "young", ["soft", "breathy", "whisper", "eerie", "calm"], ["sarah", "lily"]),
+    "Umbriel": ("male", "young", ["whiny", "soft", "shy", "nervous"], ["chris", "will"]),
+    "Laomedeia": ("female", "young", ["child", "kid", "squeaky", "playful", "cartoon"], ["laura", "jessica"]),
+    "Gacrux": ("female", "old", ["old", "grandma", "raspy", "mature", "wise"], ["matilda", "lily"]),
+    "Orus": ("male", "middle_aged", ["quirky", "funny", "crazy", "comedic", "character"], ["callum", "charlie"]),
+    "Achird": ("male", "middle_aged", ["deep", "friendly", "warm", "preacher", "calm"], ["eric", "roger"]),
+    "Charon": ("male", "old", ["old", "deep", "raspy", "mysterious", "wise"], ["bill", "george"]),
+    "Despina": ("female", "middle_aged", ["whisper", "raspy", "creepy", "eerie"], ["lily", "sarah"]),
+    "Enceladus": ("male", "middle_aged", ["deep", "growl", "monster", "dark"], ["brian", "daniel"]),
+    "Vindemiatrix": ("female", "old", ["creepy", "raspy", "old", "witch"], ["lily", "matilda"]),
+    "Alnilam": ("male", "middle_aged", ["deep", "villain", "powerful", "dark"], ["daniel", "brian"]),
+    "Algieba": ("male", "middle_aged", ["sly", "whisper", "villain", "smooth"], ["callum", "eric"]),
+    "Rasalgethi": ("male", "middle_aged", ["deep", "villain", "booming", "dark"], ["george", "daniel"]),
+    "Iapetus": ("male", "old", ["raspy", "zombie", "creepy", "old"], ["bill", "callum"]),
+    "Sadaltager": ("male", "middle_aged", ["narrator", "storyteller", "warm", "narration", "deep"], ["george", "brian"]),
+    "Schedar": ("male", "middle_aged", ["calm", "even", "warm"], ["eric", "roger"]),
+    "Zubenelgenubi": ("male", "young", ["casual", "friendly"], ["chris", "will"]),
+    "Sadachbia": ("male", "young", ["lively", "energetic"], ["liam", "charlie"]),
+    "Aoede": ("female", "young", ["breezy", "light", "friendly"], ["sarah", "jessica"]),
+    "Sulafat": ("female", "middle_aged", ["warm", "gentle"], ["matilda", "lily"]),
+    "Callirrhoe": ("female", "young", ["easy-going", "calm"], ["sarah", "river"]),
+    "Autonoe": ("female", "young", ["bright", "clear"], ["jessica", "alice"]),
+    "Erinome": ("female", "middle_aged", ["clear", "elegant"], ["alice", "lily"]),
+    "Pulcherrima": ("female", "middle_aged", ["forward", "confident"], ["alice", "matilda"]),
+}
+
+
+class ElevenGagal(Exception):
+    """Kunci salah / saldo habis: hentikan ElevenLabs untuk video ini."""
+
+
+def _el_hdr():
+    return {"xi-api-key": config.ELEVENLABS_API_KEY}
+
+
+def _el_muat():
+    try:
+        return _json.loads(_EL_FILE.read_text())
+    except Exception:
+        return {}
+
+
+def _el_simpan(d):
+    try:
+        _EL_FILE.write_text(_json.dumps(d, ensure_ascii=False, indent=1))
+    except Exception as e:
+        print("Simpan suara ElevenLabs gagal:", e, flush=True)
+
+
+def atur_suara_tokoh(nama, voice_id):
+    """Pilih suara ElevenLabs sendiri untuk 1 tokoh (dari /suaratokoh). voice_id kosong = pilih otomatis lagi."""
+    with _el_kunci:
+        d = _el_muat()
+        if voice_id:
+            d[nama] = {"id": voice_id.strip(), "sumber": "pilihan", "nama_suara": "pilihan sendiri"}
+        else:
+            d.pop(nama, None)
+        _el_simpan(d)
+
+
+def daftar_suara_tokoh():
+    return _el_muat()
+
+
+def _profil(k):
+    g = (k.get("gemini") or ("", ""))[0]
+    if g in PROFIL_EL:
+        return PROFIL_EL[g]
+    watak = f"{(k.get('gemini') or ('', ''))[1]} {k.get('sifat', '')}".lower()
+    cewek = any(x in watak for x in ("perempuan", "wanita", "cewek", "emak", "nenek", "ibu", "putri", "ratu"))
+    tua = any(x in watak for x in ("tua", "nenek", "kakek", "mbah", "raja"))
+    return ("female" if cewek else "male", "old" if tua else "middle_aged", ["character", "expressive"],
+            ["matilda", "lily"] if cewek else ["george", "eric"])
+
+
+def _skor(v, kunci):
+    teks = " ".join(str(v.get(x) or "") for x in ("descriptive", "description", "use_case", "name", "accent")).lower()
+    s = sum(3 for kk in kunci if kk in teks)
+    if any(x in teks for x in ("character", "animation", "narrative", "story", "conversational")):
+        s += 2
+    if "indonesia" in teks or "jakarta" in teks:
+        s += 2
+    return s
+
+
+def _cari_library(nama, profil, dipakai):
+    """Cari suara bahasa Indonesia yang paling cocok di Voice Library, tambahkan ke akun."""
+    jk, umur, kunci, _ = profil
+    for params in ({"language": "id", "gender": jk, "age": umur}, {"language": "id", "gender": jk}):
+        try:
+            r = requests.get(f"{EL_API}/shared-voices", headers=_el_hdr(), timeout=40,
+                             params={**params, "page_size": 100, "sort": "usage_character_count_1y"})
+            if r.status_code != 200:
+                print("Voice Library:", r.status_code, r.text[:150], flush=True)
+                return None
+            calon = [v for v in r.json().get("voices", []) if v.get("voice_id") and v.get("public_owner_id")
+                     and v["voice_id"] not in dipakai]
+        except Exception as e:
+            print("Voice Library gagal:", e, flush=True)
+            return None
+        if not calon:
+            continue
+        calon.sort(key=lambda v: -_skor(v, kunci))
+        for v in calon[:3]:
+            try:
+                r = requests.post(f"{EL_API}/voices/add/{v['public_owner_id']}/{v['voice_id']}", headers=_el_hdr(),
+                                  json={"new_name": f"Dragon {nama}"[:40]}, timeout=40)
+                if r.status_code == 200:
+                    return {"id": r.json().get("voice_id") or v["voice_id"], "sumber": "library",
+                            "nama_suara": str(v.get("name", ""))[:40]}
+                print("Tambah suara library ditolak:", r.status_code, r.text[:150], flush=True)
+                if r.status_code in (400, 403) and "limit" in r.text.lower():
+                    return None          # slot suara penuh -> pakai suara bawaan
+            except Exception as e:
+                print("Tambah suara gagal:", e, flush=True)
+    return None
+
+
+def suara_el_tokoh(k):
+    """voice_id ElevenLabs untuk tokoh k (tetap sama di semua video)."""
+    nama = k.get("nama", "Narator")
+    with _el_kunci:
+        d = _el_muat()
+        try:
+            pilihan = _json.loads(config.ELEVENLABS_SUARA) if getattr(config, "ELEVENLABS_SUARA", "") else {}
+        except Exception:
+            pilihan = {}
+        if pilihan.get(nama):
+            return pilihan[nama]
+        if d.get(nama, {}).get("id"):
+            return d[nama]["id"]
+        profil = _profil(k)
+        dipakai = {x.get("id") for x in d.values()}
+        hasil = _cari_library(nama, profil, dipakai)
+        if not hasil:
+            bawaan = [_PREMADE[x] for x in profil[3]]
+            vid = next((x for x in bawaan if x not in dipakai), bawaan[0])
+            hasil = {"id": vid, "sumber": "bawaan", "nama_suara": next(n for n, i in _PREMADE.items() if i == vid)}
+        d[nama] = hasil
+        _el_simpan(d)
+        print(f"Suara ElevenLabs {nama}: {hasil}", flush=True)
+        return hasil["id"]
+
+
+TAG_V3 = [   # (kata kunci gaya/ekspresi/suasana, audio tag ElevenLabs v3)
+    (("teriak", "jerit", "histeris", "bentak"), "[shouting]"),
+    (("panik", "kaget", "heboh", "lebay"), "[excited]"),
+    (("bisik", "lirih"), "[whispers]"),
+    (("takut", "gemetar", "merinding", "ngeri"), "[nervous]"),
+    (("ketawa", "ngakak", "tertawa", "cekikikan"), "[laughs]"),
+    (("senang", "girang", "bangga", "joget", "riang", "ceria"), "[happy]"),
+    (("marah", "ngomel", "kesal", "galak", "ketus"), "[angry]"),
+    (("sedih", "nangis", "menangis", "memelas", "pasrah"), "[sad]"),
+    (("bingung", "heran", "penasaran", "polos", "kepo"), "[curious]"),
+    (("seram", "menyeramkan", "mengerikan", "menyeringai", "misterius"), "[mysterious]"),
+    (("sinis", "ngeles", "ngejek", "sok"), "[sarcastic]"),
+    (("dramatis", "tegang"), "[dramatic]"),
+]
+
+
+def _tag_emosi(gaya="", ekspresi="", suasana=""):
+    t = f"{gaya} {ekspresi} {suasana}".lower()
+    for kata, tag in TAG_V3:
+        if any(x in t for x in kata):
+            return tag
+    return ""
+
+
+def _kata_dari_alignment(al):
+    """Waktu per kata dari alignment karakter ElevenLabs. Audio tag [..] dilewati."""
+    if not al:
+        return []
+    ch = al.get("characters") or []
+    st = al.get("character_start_times_seconds") or []
+    en = al.get("character_end_times_seconds") or []
+    kata, buf, t0, t1, dalam_tag = [], "", None, None, False
+    for c, a, b in zip(ch, st, en):
+        if c == "[":
+            dalam_tag = True
+        if dalam_tag:
+            if c == "]":
+                dalam_tag = False
+            continue
+        if c.isspace():
+            if buf:
+                kata.append((t0, max(0.05, t1 - t0), buf))
+            buf, t0 = "", None
+            continue
+        if t0 is None:
+            t0 = a
+        buf += c
+        t1 = b
+    if buf:
+        kata.append((t0, max(0.05, t1 - t0), buf))
+    return kata
+
+
+def _el_pengaturan(model):
+    if model == "eleven_v3":
+        return {"stability": 0.5, "similarity_boost": 0.8}          # "Natural": ekspresif tapi konsisten
+    return {"stability": 0.38, "similarity_boost": 0.8, "style": 0.45, "use_speaker_boost": True}
+
+
+def suara_eleven(teks, path, k, gaya="", ekspresi="", suasana=""):
+    """Rekam 1 kalimat dengan suara ElevenLabs tokoh k. Kembalikan waktu per kata [(mulai, lama, kata)]."""
+    global _el_mati, _el_alasan
+    if _el_mati:
+        raise ElevenGagal(_el_alasan)
+    vid = suara_el_tokoh(k)
+    model = getattr(config, "ELEVENLABS_TTS_MODEL", "") or "eleven_v3"
+    tag = _tag_emosi(gaya, ekspresi, suasana)
+    n_kata = max(1, len(teks.split()))
+    percobaan = []
+    if model == "eleven_v3":
+        percobaan += [("eleven_v3", True, True), ("eleven_v3", True, False), ("eleven_v3", False, False)]
+    percobaan.append(("eleven_multilingual_v2", False, False))
+    terakhir = ""
+    for mdl, pakai_tag, kode_bahasa in percobaan:
+        body = {"text": (f"{tag} {teks}" if pakai_tag and tag else teks), "model_id": mdl,
+                "voice_settings": _el_pengaturan(mdl)}
+        if kode_bahasa:
+            body["language_code"] = "id"
+        for coba in range(3):
+            try:
+                r = requests.post(f"{EL_API}/text-to-speech/{vid}/with-timestamps", headers=_el_hdr(),
+                                  params={"output_format": "mp3_44100_128"}, json=body, timeout=120)
+            except Exception as e:
+                terakhir = str(e)
+                time.sleep(3)
+                continue
+            if r.status_code == 429 or r.status_code >= 500:
+                terakhir = f"HTTP {r.status_code}"
+                time.sleep(4 * (coba + 1))
+                continue
+            break
+        else:
+            continue
+        teks_err = r.text[:300].lower() if r.status_code != 200 else ""
+        if r.status_code == 401:
+            _el_mati, _el_alasan = True, "Kunci ElevenLabs salah/tidak punya izin suara (Text to Speech)"
+            raise ElevenGagal(_el_alasan)
+        if r.status_code == 402 or "quota_exceeded" in teks_err:
+            _el_mati, _el_alasan = True, "Kredit ElevenLabs habis"
+            raise ElevenGagal(_el_alasan)
+        if r.status_code == 404 and "voice" in teks_err:     # suara dihapus dari akun -> pilih ulang
+            with _el_kunci:
+                d = _el_muat()
+                d.pop(k.get("nama", "Narator"), None)
+                _el_simpan(d)
+            vid = suara_el_tokoh(k)
+            terakhir = "suara tidak ditemukan, dipilih ulang"
+            continue
+        if r.status_code != 200:
+            terakhir = f"HTTP {r.status_code}: {r.text[:150]}"
+            print(f"ElevenLabs TTS ({mdl}) ditolak:", terakhir, flush=True)
+            continue
+        js = r.json()
+        mentah = path.with_name(path.stem + "_el.mp3")
+        mentah.write_bytes(_b64.b64decode(js.get("audio_base64") or ""))
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(mentah), "-af",
+                        "highpass=f=70,lowpass=f=14000,loudnorm=I=-16:TP=-1.5:LRA=11",
+                        "-ar", "44100", "-b:a", "192k", str(path)], check=True, timeout=120)
+        mentah.unlink(missing_ok=True)
+        d = durasi(path)
+        if d > n_kata / 1.2 + 4.5 and pakai_tag:      # tag membuat AI bicara terlalu panjang -> ulang tanpa tag
+            terakhir = f"terlalu panjang {d:.1f}s"
+            continue
+        return _kata_dari_alignment(js.get("alignment") or js.get("normalized_alignment"))
+    raise RuntimeError(f"ElevenLabs TTS gagal: {terakhir}")
