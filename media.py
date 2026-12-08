@@ -65,7 +65,8 @@ def buat_suara(teks, path, suara=None, pitch="+0Hz", rate="+0%"):
             hasil = asyncio.run(_tts(teks, path, suara, pitch, _tambah_rate(rate)))
             tmp = path.with_name(path.stem + "_n.mp3")
             subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(path), "-af",
-                            "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "44100", "-b:a", "160k", str(tmp)],
+                            "afftdn=nf=-32:tn=1,highpass=f=75,loudnorm=I=-16:TP=-1.5:LRA=11",
+                            "-ar", "44100", "-b:a", "192k", str(tmp)],
                            check=True)
             tmp.replace(path)
             return hasil
@@ -295,9 +296,10 @@ def _rapikan_audio(pcm_bytes, path, sr=24000):
     pcm.write_bytes(pcm_bytes)
     saring = ("silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,"
               "areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.15,areverse,"
-              "highpass=f=70,loudnorm=I=-16:TP=-1.5:LRA=11")
+              "afftdn=nf=-32:tn=1,highpass=f=75,lowpass=f=11500,"        # buang desis/kresek halus
+              "loudnorm=I=-16:TP=-1.5:LRA=11")
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "s16le", "-ar", str(sr), "-ac", "1",
-                    "-i", str(pcm), "-af", saring, "-ar", "44100", "-b:a", "160k", str(path)], check=True)
+                    "-i", str(pcm), "-af", saring, "-ar", "44100", "-b:a", "192k", str(path)], check=True)
     pcm.unlink(missing_ok=True)
 
 
@@ -403,7 +405,7 @@ def terapkan_efek(path, k, gaya="", ekspresi=""):
     tmp = path.with_name(path.stem + "_fx.mp3")
     try:
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(path), "-af", ",".join(saring),
-                        "-ar", "44100", "-b:a", "160k", str(tmp)], check=True, timeout=120)
+                        "-ar", "44100", "-b:a", "192k", str(tmp)], check=True, timeout=120)
         tmp.replace(path)
     except Exception as e:
         print("Efek suara dilewati:", e, flush=True)

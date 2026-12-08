@@ -1515,6 +1515,39 @@ def font(ukuran):
     return _font_cache[ukuran]
 
 
+_AKHIR_KALIMAT = (".", "!", "?", "…", "?!", "!?")
+
+
+def kelompok_sub(kata_waktu, maks=3):
+    """Bagi kata jadi potongan subtitle (maks 3 kata) yang MENGIKUTI KALIMAT: potongan tidak pernah
+    menyeberang titik/tanda seru/tanya, jadi tidak ada lagi 'Salah total! Kata' yang terbaca ngawur.
+    Koma juga jadi titik potong kalau potongannya sudah 2 kata. Sisa 1 kata di akhir kalimat digabung
+    ke potongan sebelumnya (maks 4 kata) supaya tidak ada kata yang menggantung sendirian."""
+    kalimat, kini = [], []
+    for k in kata_waktu:
+        kini.append(k)
+        if str(k[0]).rstrip("\"')»”").endswith(_AKHIR_KALIMAT):
+            kalimat.append(kini)
+            kini = []
+    if kini:
+        kalimat.append(kini)
+    hasil = []
+    for kal in kalimat:
+        grup, bagian = [], []
+        for k in kal:
+            bagian.append(k)
+            if len(bagian) >= maks or (len(bagian) >= 2 and str(k[0]).endswith((",", ";", ":"))):
+                grup.append(bagian)
+                bagian = []
+        if bagian:
+            if len(bagian) == 1 and grup and len(grup[-1]) < maks + 1:
+                grup[-1] = grup[-1] + bagian
+            else:
+                grup.append(bagian)
+        hasil.extend(grup)
+    return hasil
+
+
 def gambar_teks(kata_warna, ukuran=52, aktif=-1):
     """kata_warna: [(kata, warna)] -> gambar RGBA. aktif = indeks kata yang sedang diucapkan
     (diberi kotak sorot seperti subtitle karaoke)."""
@@ -1673,8 +1706,7 @@ class Perender:
 
         # potongan subtitle (maks 3 kata)
         potong, sub_img = [], {}
-        for i in range(0, len(kata_waktu), 3):
-            grup = kata_waktu[i:i + 3]
+        for grup in kelompok_sub(kata_waktu):
             potong.append((grup[0][2], grup[-1][3], [(k, w) for k, w, _, _ in grup], [m for _, _, m, _ in grup]))
 
         arah = random.choice((-1, 1))
@@ -1957,7 +1989,7 @@ def mulai_ffmpeg(audio, musik, out):
         cmd += ["-vf", _VF,
                 "-af", "alimiter=limit=0.89:attack=5:release=60:level=false", "-map", "0:v", "-map", "1:a"]
     cmd += ["-aspect", "9:16"] + ENC + [
-            "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-shortest", str(out)]
+            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest", str(out)]
     return subprocess.Popen(cmd, stdin=subprocess.PIPE)
 
 
@@ -2010,7 +2042,7 @@ def gabung_segmen(segmen, audio, musik, out):
     pemilik = config.env("NAMA_CHANNEL", "CERITA WARGA PIXEL")
     cmd += ["-metadata", f"artist={pemilik}", "-metadata", f"copyright=© {pemilik} - dilarang upload ulang",
             "-metadata", f"comment=Karya asli {pemilik} {config.env('AKUN_TIKTOK', '')}".strip()]
-    cmd += ["-c:v", "copy", "-aspect", "9:16", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
+    cmd += ["-c:v", "copy", "-aspect", "9:16", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
             "-shortest", str(out)]
     subprocess.run(cmd, check=True, timeout=1800)
     daftar.unlink(missing_ok=True)

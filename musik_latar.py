@@ -69,8 +69,11 @@ def lucu(lama, rng):
         if i % 4 == 0:  # bass
             _tambah(buf, _nada(a[0] / 2, 0.6, 0.25, ((1, 1), (2, 0.4)), 0.16), waktu)
         if i % 2 == 1:  # ketukan ringan
-            klik = _haluskan(rng.standard_normal(int(SR * 0.05)), 3) * _env(int(SR * 0.05), 0.001, 0.015)
-            _tambah(buf, klik * 0.06, waktu)
+            # ketukan kayu lembut (nada murni, bukan derau -> tidak terdengar "kresek")
+            m = int(SR * 0.05)
+            tt = np.arange(m) / SR
+            klik = np.sin(2 * np.pi * 1650 * tt) * np.exp(-tt * 140)
+            _tambah(buf, klik * 0.035, waktu)
         waktu += ketuk / 2
         i += 1
     return buf

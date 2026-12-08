@@ -71,9 +71,30 @@ def pintu():
 
 
 def hujan(lama):
+    """Suara hujan yang lembut & natural (bukan desis 'kresek' seperti kaset rusak):
+    derau dibuat gelap (frekuensi tinggi dipotong), dengung bawah dibuang, volume pelan di bawah suara
+    narator, ada rintik halus acak, lalu muncul & hilang perlahan."""
     n = int(SR * lama)
+    if n <= 0:
+        return np.zeros(0)
     noise = _rng.standard_normal(n)
-    return (_haluskan(noise, 3) - _haluskan(noise, 40)) * 0.10
+    gelap = _haluskan(_haluskan(noise, 9), 5)          # potong desis tinggi (penyebab bunyi kresek)
+    gelap -= _haluskan(gelap, 600)                      # buang dengung bawah
+    gelap /= (np.sqrt(np.mean(gelap ** 2)) + 1e-9)
+    t = np.arange(n) / SR
+    gelap *= 0.85 + 0.15 * np.sin(2 * np.pi * 0.13 * t + 1.3)   # deras-pelan alami
+    rintik = np.zeros(n)
+    jml = int(lama * 14)
+    pos = _rng.integers(0, max(1, n - 400), max(0, jml))
+    tik = np.sin(2 * np.pi * 2600 * np.arange(300) / SR) * np.exp(-np.arange(300) / SR * 260)
+    for p in pos:
+        rintik[p:p + 300] += tik * _rng.uniform(0.2, 1.0)
+    sinyal = gelap * 0.022 + rintik * 0.010
+    pudar = min(n // 2, int(SR * 0.8))
+    if pudar > 0:
+        sinyal[:pudar] *= np.linspace(0, 1, pudar)
+        sinyal[-pudar:] *= np.linspace(1, 0, pudar)
+    return sinyal
 
 
 BUNYI = {"whoosh": whoosh, "gedebuk": gedebuk, "kaget": kaget_horor, "boing": boing,

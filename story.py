@@ -364,6 +364,27 @@ GAYA_GAMBAR = {  # gaya gambar LATAR saja; suasana/warna/waktu diambil dari desk
 }
 
 
+ALUR_FAKTA = """ALUR WAJIB VIDEO FAKTA (obrolan yang NYAMBUNG dari awal sampai akhir, isi "alur" dengan 5 tahap ini):
+1. pembuka: 1 situasi nyata sehari-hari yang MEMICU topik (contoh fakta petir: lagi neduh di pos ronda waktu
+   hujan petir). Situasi & tempat ini dipakai sepanjang video.
+2. masalah: tokoh A melontarkan pertanyaan/hook yang LAHIR dari situasi itu.
+3. makin parah: tokoh B menebak SALAH (lucu tapi masih tentang topik yang sama), tokoh A atau C membantah dan
+   mulai membongkar fakta SEDIKIT DEMI SEDIKIT: 1 fakta per adegan, setiap angka langsung dibandingkan dengan
+   benda sehari-hari yang SEJENIS & masuk akal (panas dengan benda panas, besar dengan benda besar), lalu
+   tokoh lain bereaksi terhadap fakta ITU.
+4. klimaks: fakta paling mengejutkan + reaksi "HAH?! SERIUS?!" tepat setelahnya.
+5. ending: punchline yang KEMBALI ke situasi pembuka (callback, contoh: tokoh B jadi nggak berani keluar pos
+   ronda), lalu ajakan ke penonton.
+ATURAN DIALOG FAKTA:
+- Setiap kalimat WAJIB menanggapi kalimat TEPAT sebelumnya (tanya -> jawab, klaim -> reaksi, tebakan -> bantahan).
+  Kalau kalimat diambil satu per satu dari tengah, penonton tetap paham siapa menjawab apa.
+- 1 kalimat utuh di 1 adegan, jangan terbelah ke adegan berikutnya. Kalimat pendek & jelas (maks 14 kata).
+- Pakai 2-3 tokoh saja, konsisten sampai akhir. Tokoh yang menjelaskan fakta selalu tokoh yang SAMA.
+- Narator hanya untuk pembuka & perpindahan tempat (maks 3 adegan), fakta disampaikan lewat dialog.
+- Lelucon harus dari topik & situasi yang sama. DILARANG lelucon acak yang lepas dari topik.
+"""
+
+
 def _perbaiki_kutip(t):
     """Escape tanda kutip di dalam teks yang bikin JSON rusak, mis: "narasi": "Dia bilang "awas" lalu lari"."""
     hasil, dalam, i = [], False, 0
@@ -486,7 +507,9 @@ Baca naskah dari awal sampai akhir seperti PENONTON. Periksa lalu PERBAIKI langs
 1. Alur harus nyambung sebab-akibat dari awal sampai akhir; satu tujuan & satu masalah utama.
    Ubah adegan yang loncat, janggal, mengulang, bertentangan dengan adegan lain, atau ganti topik.
    Ending harus menjawab tujuan di awal cerita.
-2. Tokoh yang "bicara" harus ada di "tokoh" adegan itu; dialog menanggapi kalimat sebelumnya.
+2. Tokoh yang "bicara" harus ada di "tokoh" adegan itu; dialog WAJIB menanggapi kalimat TEPAT sebelumnya
+   (tanya -> jawab, klaim -> reaksi). Satu kalimat jangan terbelah ke 2 adegan.
+   Perbandingan/analogi harus masuk akal dan sejenis dengan yang dibandingkan.
    Tokoh baru harus diperkenalkan di narasi sebelum bicara.
 1b. Ikuti "alur" (kalau ada): setiap adegan harus jelas termasuk bagian alur yang mana, berurutan.
 2-. Kalimat narasi (menceritakan, orang ketiga) harus "bicara": "Narator", bukan nama tokoh.
@@ -538,6 +561,9 @@ Cari SEMUA bagian yang membuat cerita TIDAK NYAMBUNG, contohnya:
 - kalimat KAKU / baku seperti buku pelajaran atau berita (tulis kalimatnya + versi santainya)
 - bagian MEMBOSANKAN: 3 adegan berturut-turut tanpa kejutan, tawa, atau ketegangan baru
 - dialog yang terdengar seperti robot (terlalu sopan/rapi, tidak ada reaksi, tidak saling sahut)
+- kalimat yang TIDAK menanggapi kalimat tepat sebelumnya, atau 1 kalimat yang terbelah ke 2 adegan
+- perbandingan/analogi yang tidak masuk akal atau tidak sejenis, atau lelucon yang tidak berhubungan dengan topik
+- ending yang tidak kembali ke situasi/pertanyaan di awal video
 Balas HANYA JSON: {{"nyambung": true/false, "masalah": ["adegan 5: ...", "..."]}}"""
     try:
         hasil = _baca_json(_tanya_gemini(prompt, lapor))
@@ -850,7 +876,7 @@ def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=No
                     f"(tulis di deskripsi \"gambar\" dalam bahasa Inggris). Tempat lain boleh sekolah, rumah, "
                     f"kebun binatang, perpustakaan, pantai, dll yang cocok.\n"
                     f"Judul wajib bikin penasaran (contoh: \"Ternyata Gurita Punya 3 Jantung?! 🐙\"). Caption wajib "
-                    f"memuat #faktaunik #faktamenarik #tahukahkamu.")
+                    f"memuat #faktaunik #faktamenarik #tahukahkamu.\n" + ALUR_FAKTA)
     elif "| FAKTA:" in ide:
         judul_ide, fakta = ide.split("| FAKTA:", 1)
         blok_ide = (f"Topik: {judul_ide.strip()}\nFAKTA ASLI (WAJIB dipakai apa adanya: nama tempat, "
