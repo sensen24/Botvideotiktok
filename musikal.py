@@ -6,6 +6,8 @@ Semua ukuran ditulis dalam satuan desain 1280x720 lalu dikali K. Dirender parale
 import math
 import random
 import subprocess
+import json
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -636,6 +638,45 @@ def _render_potongan(tugas):
     return b - a
 
 
+# ================================================================ MASTERING SUARA
+# Rantai mastering ala studio: buang dengung bawah (<30 Hz), rapikan frekuensi "lumpur" & tambah kilau,
+# kompresi ringan (lem antar-instrumen), lalu loudness 2 tahap ke standar YouTube (-14 LUFS, puncak -2 dBTP, aman dari lonjakan AAC).
+_RANTAI = ("highpass=f=30:poles=2,"
+           "equalizer=f=250:t=q:w=1.2:g=-1.5,"          # kurangi suara "berdengung/kusam"
+           "equalizer=f=3200:t=q:w=1.0:g=1.2,"          # vokal lebih jelas
+           "highshelf=f=10000:g=1.5,"                   # kilau (air)
+           "acompressor=threshold=-18dB:ratio=2:attack=20:release=250:makeup=1:knee=6")
+TARGET_LUFS = -14.0
+
+
+def master_audio(audio, out, durasi=None):
+    """Kembalikan path audio yang sudah di-master. Kalau gagal, pakai audio asli (video tetap jadi)."""
+    try:
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(audio), "-af",
+                            _RANTAI + f",loudnorm=I={TARGET_LUFS}:TP=-2.0:LRA=11:print_format=json",
+                            "-f", "null", "-"], capture_output=True, text=True, timeout=600)
+        m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", r.stderr)
+        if not m:
+            raise RuntimeError("loudnorm tidak terbaca")
+        uk = json.loads(m.group(0))
+        if float(uk["input_i"]) < -60:      # hampir hening -> jangan dipaksa keras
+            raise RuntimeError("audio terlalu pelan untuk di-master")
+        ln = (f"loudnorm=I={TARGET_LUFS}:TP=-2.0:LRA=11:measured_I={uk['input_i']}:measured_TP={uk['input_tp']}:"
+              f"measured_LRA={uk['input_lra']}:measured_thresh={uk['input_thresh']}:offset={uk['target_offset']}:"
+              "linear=true")
+        akhir = ""
+        if durasi:
+            akhir = f",afade=t=out:st={max(0.0, durasi - 1.8):.2f}:d=1.6"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(audio), "-af",
+                        _RANTAI + "," + ln + ",aresample=48000,afade=t=in:d=0.03" + akhir +
+                        ",alimiter=limit=0.79:attack=3:release=60:level=false",
+                        "-ar", "48000", "-c:a", "pcm_s16le", str(out)], check=True, timeout=600)
+        return out
+    except Exception as e:
+        print("Mastering dilewati:", e, flush=True)
+        return audio
+
+
 def render(lagu, baris, latar_img, audio, out, kerja, lapor=print, proses=None):
     """Render video lagu lengkap ke out (mp4 1920x1080)."""
     global _R
@@ -675,10 +716,11 @@ def render(lagu, baris, latar_img, audio, out, kerja, lapor=print, proses=None):
     daftar = kerja / "lagu_segmen.txt"
     daftar.write_text("".join(f"file '{t[2].resolve()}'\n" for t in tugas))
     pemilik = NAMA_CHANNEL
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(daftar), "-i", str(audio),
-                    "-filter_complex", "[1:a]apad,"
-                    "alimiter=limit=0.95:attack=5:release=80:level=false[a]",
-                    "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+    lapor("🎛️ Mastering suara (standar YouTube)…")
+    audio_m = master_audio(audio, kerja / "lagu_master.wav", total_detik)
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(daftar), "-i", str(audio_m),
+                    "-filter_complex", "[1:a]apad[a]",
+                    "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-ar", "48000",
                     "-metadata", f"artist={pemilik}", "-metadata", f"copyright=© {pemilik}",
                     "-metadata", f"title={lagu['judul']}", "-movflags", "+faststart", "-shortest", str(out)],
                    check=True, timeout=1800)

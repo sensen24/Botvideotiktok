@@ -76,15 +76,26 @@ KATEGORI = {
 NAMA_KATEGORI = {k: f"{v[0]} {v[1]}" for k, v in KATEGORI.items()}
 
 # gaya musik (dipilih acak supaya tiap video tidak terdengar sama)
+# (nama, deskripsi aransemen untuk ElevenLabs, rentang bpm)
 GAYA_MUSIK = [
-    ("ceria pop anak", "upbeat children's pop, bright ukulele, glockenspiel, hand claps, bouncy bass", (112, 124)),
-    ("riang dangdut anak", "playful Indonesian kids dangdut-pop, cheerful kendang drum, suling flute, claps", (104, 116)),
-    ("ceria marching", "happy kids marching song, snare drum, toy trumpet, xylophone, whistles", (108, 120)),
-    ("lembut akustik", "gentle acoustic children's song, warm acoustic guitar, soft piano, light shaker", (92, 104)),
-    ("gembira keroncong anak", "cheerful kids keroncong-pop, cak cuk ukulele, cello pizzicato, flute", (100, 112)),
-    ("disko anak", "fun kids disco-pop, funky bass, bright synths, claps, cheerful brass stabs", (116, 126)),
+    ("ceria pop anak", "modern upbeat children's pop, bright ukulele, glockenspiel melody, punchy kick, hand claps, "
+     "warm bass guitar, sparkling piano", (112, 124)),
+    ("riang dangdut anak", "playful Indonesian kids dangdut-pop, tight kendang groove, sweet suling flute melody, "
+     "clean electric bass, claps, light keyboard strings", (104, 116)),
+    ("ceria marching", "happy kids marching band pop, crisp snare rolls, toy trumpet and brass section, xylophone, "
+     "tuba bass, whistles, claps", (108, 120)),
+    ("lembut akustik", "warm acoustic children's folk-pop, fingerpicked acoustic guitar, soft grand piano, "
+     "light shaker and tambourine, cello", (92, 104)),
+    ("gembira keroncong anak", "cheerful kids keroncong-pop, cak and cuk ukulele, pizzicato cello bass, bright flute, "
+     "soft violin, light percussion", (100, 112)),
+    ("disko anak", "fun kids funk-disco pop, groovy slap bass, clean funky guitar, bright synth pads, brass stabs, "
+     "four-on-the-floor kick, claps", (116, 126)),
+    ("ceria orkestra", "joyful children's orchestral pop, pizzicato strings, bells and celesta, woodwinds, "
+     "light timpani, warm piano, claps", (100, 114)),
 ]
-GAYA_TIDUR = ("lembut nina bobo", "soft lullaby, music box, gentle harp, warm strings, very calm", (70, 82))
+GAYA_TIDUR = ("lembut nina bobo", "soft lullaby, delicate music box, gentle harp arpeggios, warm felt piano, "
+              "soft strings pad, very calm", (68, 80))
+NADA_DASAR = ["C major", "D major", "F major", "G major", "A major", "B-flat major"]   # nada mayor = ceria & mudah dinyanyikan anak
 
 TARGET_DETIK = (190, 235)     # durasi lagu 3:10 - 3:55 (+ intro judul & penutup = 3,5-4 menit video)
 
@@ -153,6 +164,7 @@ def tulis_lagu(kategori=None, ide=None, lapor=print):
     kategori = kategori or "belajar"
     gaya = GAYA_TIDUR if kategori == "tidur" else random.choice(GAYA_MUSIK)
     bpm = random.randint(*gaya[2])
+    nada = random.choice(NADA_DASAR[:4] if kategori == "tidur" else NADA_DASAR)
     pemeran = karakter.daftar_anak_teks()
     lapor(f"✍️ Menulis lagu: {ide}")
     prompt = f"""Kamu penulis lagu anak profesional Indonesia (seperti lagu anak yang ceria, mudah dihafal, dan mendidik).
@@ -168,6 +180,11 @@ ATURAN LIRIK:
 - Isi mendidik dan positif. Tidak ada kata kasar, menakutkan, sedih berlebihan, merek dagang, atau nama orang asli.
 - Tiap bait membahas hal BERBEDA (jangan mengulang isi bait), ada ajakan bergerak (tepuk tangan, lompat, putar badan).
 - Tulis angka dengan huruf (satu, dua, tiga) supaya dinyanyikan benar.
+- KUALITAS PENULISAN LAGU (wajib, seperti penulis lagu anak profesional):
+  * Jumlah suku kata tiap baris dalam satu bagian HAMPIR SAMA (selisih maks 2) supaya ritmenya rapi dan enak dinyanyikan.
+  * Akhir baris berima jelas. Bait 1, 2, 3 memakai pola ritme yang SAMA (melodinya diulang).
+  * Reff memuat judul lagu, baris 1 dan 3 (atau 1 dan 2) mirip/diulang sebagai "hook" yang gampang diingat.
+  * Hindari kata yang sulit dilafalkan anak dan singkatan. Tanpa tanda baca aneh, tanpa emoji di lirik.
 
 SUSUNAN (urut): intro (tanpa lirik) -> bait 1 -> reff -> bait 2 -> reff -> jembatan (ajakan bergerak, 2-4 baris) -> bait 3 -> reff -> reff akhir -> outro (tanpa lirik atau 1-2 baris penutup).
 - bait: 4 baris, reff: 4 baris, jembatan: 2-4 baris.
@@ -196,6 +213,7 @@ JSON SAJA:
 "jenis" salah satu: intro, bait, reff, jembatan, outro."""
     lagu = story._baca_json(story._tanya_gemini(prompt, lapor))
     lagu = _rapikan(lagu, kategori, ide, gaya, bpm)
+    lagu["nada"] = nada
     return _atur_durasi(lagu)
 
 
@@ -280,26 +298,65 @@ def _vokal(lagu, b):
     return " and ".join(suara) + (" singing as a duet" if len(suara) > 1 else " singing solo")
 
 
+# arahan aransemen per bagian: lagu dibangun bertahap (bait tipis -> reff penuh -> reff akhir paling megah)
+_ARAHAN = {
+    "intro": "instrumental intro that plays the chorus melody hook, inviting and bright",
+    "bait": "verse with lighter arrangement so the lead vocal is clear, steady groove",
+    "reff": "full arrangement chorus, big catchy hook, layered kids backing vocals and harmonies, hand claps",
+    "jembatan": "breakdown bridge, call-and-response vocals, claps and stomps building up into the chorus",
+    "joget": "instrumental dance break, lead instrument plays a fun melody, groovy and energetic",
+    "outro": "outro reprises the chorus hook softly then ends cleanly on a final tonic chord that rings out",
+}
+
+
+def _ringkas(rencana):
+    """Cadangan kalau API menolak rencana yang terlalu panjang: gaya dipersingkat, isi lirik tetap."""
+    pendek = lambda xs, n: [x[:90] for x in xs[:n]]
+    return {"positive_global_styles": pendek(rencana["positive_global_styles"], 5),
+            "negative_global_styles": pendek(rencana["negative_global_styles"], 8),
+            "sections": [dict(sc, positive_local_styles=pendek(sc["positive_local_styles"], 2),
+                              negative_local_styles=pendek(sc["negative_local_styles"], 2))
+                         for sc in rencana["sections"]]}
+
+
 def rencana_musik(lagu):
-    global_pos = [lagu["gaya_musik_en"], "children's song", "Indonesian kids song", "sung in Bahasa Indonesia",
-                  f"{lagu['bpm']} bpm", "simple catchy sing-along melody", "clear lyrics, clean mix",
-                  "happy and friendly"]
-    if lagu.get("kategori") == "tidur":
-        global_pos[-1] = "calm, warm and soothing"
-    global_neg = ["explicit", "dark", "scary", "aggressive", "heavy distortion", "screaming", "adult romance",
-                  "rap", "autotune heavy", "English lyrics"]
+    tidur = lagu.get("kategori") == "tidur"
+    nada = lagu.get("nada") or "C major"
+    global_pos = [lagu["gaya_musik_en"], "Indonesian children's song sung in Bahasa Indonesia",
+                  f"{lagu['bpm']} bpm steady tempo", f"in {nada}",
+                  "professional studio production, polished radio-ready mix and master",
+                  "lead vocal upfront, crisp and intelligible, perfectly in tune",
+                  "simple memorable sing-along melody repeated across verses",
+                  "calm, warm and soothing" if tidur else "happy, bright and friendly"]
+    global_neg = ["explicit", "dark", "scary", "sad minor key", "aggressive", "heavy distortion", "screaming",
+                  "adult romance", "rap", "heavy autotune", "English lyrics", "off-key", "out of tune",
+                  "muddy mix", "lo-fi", "tape hiss", "noise", "mumbled lyrics", "spoken word"]
     seksi = []
+    jml_reff = sum(1 for b in lagu["bagian"] if b["jenis"] == "reff")
+    ke_reff = 0
+    ke_bait = 0
     for b in lagu["bagian"]:
         lokal = []
+        jenis = b["jenis"]
         if b["baris"]:
             lokal.append(_vokal(lagu, b))
-        else:
-            lokal.append("instrumental, no vocals" if b["jenis"] != "outro" else "instrumental ending, final chord")
-        lokal.append({"intro": "catchy intro hook", "reff": "big energetic catchy chorus, everyone sings",
-                      "jembatan": "fun call-and-response, claps and stomps", "bait": "light verse",
-                      "joget": "dance break, groovy instrumental", "outro": "happy ending"}.get(b["jenis"], ""))
+        elif jenis not in ("intro", "joget", "outro"):
+            lokal.append("instrumental, no vocals")
+        arah = _ARAHAN.get(jenis, "")
+        if jenis == "bait":
+            ke_bait += 1
+            if ke_bait >= 2:
+                arah = "verse with fuller groove than the first verse, bass and drums added, same melody as verse one"
+        if jenis == "reff":
+            ke_reff += 1
+            if ke_reff == jml_reff and jml_reff >= 3 and not tidur:
+                arah = "final chorus, biggest energy, key change up one step, extra harmonies, everyone sings loud and happy"
+        if tidur:
+            arah = arah.replace("full arrangement", "gentle full arrangement").replace("hand claps", "soft hums") \
+                .replace("claps and stomps building up", "soft hums gently flowing").replace("groovy and energetic", "slow and dreamy")
+        lokal.append(arah)
         seksi.append({"section_name": b["nama"][:60], "positive_local_styles": [x for x in lokal if x],
-                      "negative_local_styles": ["vocals"] if not b["baris"] else [],
+                      "negative_local_styles": ["vocals", "singing"] if not b["baris"] else ["off-key"],
                       "duration_ms": int(max(3000, min(120000, b["detik"] * 1000))),
                       "lines": b["baris"]})
     return {"positive_global_styles": global_pos, "negative_global_styles": global_neg, "sections": seksi}
@@ -451,7 +508,8 @@ def nyanyikan(lagu, folder, lapor=print):
     for coba in range(3):
         try:
             r = requests.post(f"{API}/music/detailed", headers={"xi-api-key": config.ELEVENLABS_API_KEY},
-                              params={"output_format": "mp3_44100_192"}, json=body, timeout=600)
+                              params={"output_format": "mp3_44100_192"},
+                              json={k: v for k, v in body.items() if not k.startswith("_")}, timeout=600)
         except requests.exceptions.RequestException as e:
             terakhir = f"{type(e).__name__}"
             time.sleep(10 * (coba + 1))
@@ -478,6 +536,11 @@ def nyanyikan(lagu, folder, lapor=print):
             continue
         if r.status_code in (400, 422) and "model" in teks.lower() and body.get("model_id") != "music_v1":
             body["model_id"] = "music_v1"   # model belum tersedia untuk akun ini
+            continue
+        if r.status_code in (400, 422) and not body.get("_ringkas") and \
+                any(k in teks.lower() for k in ("style", "too long", "max", "length", "composition_plan")):
+            body["composition_plan"] = _ringkas(rencana)   # rencana terlalu panjang -> versi ringkas
+            body["_ringkas"] = True
             continue
         terakhir = f"HTTP {r.status_code}: {teks}"
         if r.status_code == 400 and ("terms" in teks.lower() or "copyright" in teks.lower() or "lyrics" in teks.lower()):
