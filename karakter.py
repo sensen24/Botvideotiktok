@@ -214,11 +214,31 @@ def cari(nama, tanpa_sementara=False):
     for k in semua:   # nama lama tokoh yang sudah diganti pengguna tetap dikenali
         if k.get("nama_asli") and nama == k["nama_asli"].lower():
             return k
+    # sebutan umum dari naskah AI ("Nenek", "Kakek", "Emak", "Kuntilanak"...) -> tokoh yang tepat,
+    # supaya suaranya sesuai (nenek = suara perempuan tua, bukan suara tokoh utama laki-laki)
+    for kata, target in ALIAS:
+        if nama == kata or nama.startswith(kata + " ") or nama.endswith(" " + kata):
+            t = next((k for k in semua if k["nama"] == target or k.get("nama_asli") == target), None)
+            if t:
+                return t
     for k in semua:
         if nama in k["nama"].lower() or k["nama"].lower().split()[-1] in nama:
             return k
     return None
 
+
+ALIAS = [   # (sebutan, nama tokoh)
+    ("nenek", "Nek Warsih"), ("nek", "Nek Warsih"), ("mbah putri", "Nek Warsih"), ("eyang putri", "Nek Warsih"),
+    ("oma", "Nek Warsih"), ("nini", "Nek Warsih"), ("simbah", "Mbah Suro"), ("kakek", "Mbah Suro"),
+    ("mbah", "Mbah Suro"), ("eyang", "Mbah Suro"), ("dukun", "Mbah Suro"), ("opa", "Mbah Suro"),
+    ("emak", "Mak Ijah"), ("mak", "Mak Ijah"), ("ibu kos", "Mak Ijah"), ("ibu", "Mak Ijah"), ("bu", "Mak Ijah"),
+    ("pak rt", "Pak RT Darto"), ("pak", "Pak RT Darto"), ("bapak", "Pak RT Darto"),
+    ("ojol", "Bang Jali"), ("abang", "Bang Jali"), ("bang", "Bang Jali"),
+    ("adik", "Dodi"), ("bocah", "Dodi"), ("anak kecil", "Dodi"),
+    ("kuntilanak", "Mbak Kunti"), ("kunti", "Mbak Kunti"), ("pocong", "Pocong Ucup"), ("tuyul", "Tuyul Bobi"),
+    ("ustad", "Ustad Gopur"), ("ustadz", "Ustad Gopur"), ("orang gila", "Mas Gendeng"),
+    ("wewe", "Wewe Gombel"), ("genderuwo", "Genderuwo"), ("vampir", "Vampir China"), ("jiangshi", "Vampir China"),
+]
 
 EFEK_SETAN = {"tuyul", "kunti", "pocong", "kuyang", "genderuwo", "wewe", "api", "babi", "leak", "vampir"}
 

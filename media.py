@@ -376,13 +376,26 @@ EFEK_SUARA = {   # efek khas tiap tokoh (dipakai untuk Gemini maupun suara cadan
 }
 
 
+# Efek untuk suara ElevenLabs (klon Gemini): suaranya sudah sesuai karakter, jadi TIDAK diturunkan nadanya
+# untuk tokoh perempuan (dulu nada diturunkan -> suara nenek terdengar seperti laki-laki).
+EFEK_ALAMI = dict(EFEK_SUARA)
+EFEK_ALAMI.update({
+    "anak": "",                                                   # klon suara anak sudah imut
+    "nenek": "vibrato=f=5:d=0.08",                                # gemetar tua halus, nada tetap perempuan
+    "wewe": "vibrato=f=4.5:d=0.12,aecho=0.8:0.7:80:0.25",
+    "kunti": "aecho=0.8:0.72:70|140:0.3|0.18",
+    "tuyul": _geser_nada(1.12) + ",chorus=0.6:0.9:25:0.4:0.25:2",
+})
+
+
 def terapkan_efek(path, k, gaya="", ekspresi="", alami=False):
     """Tambahkan efek khas tokoh + nuansa emosi (gemetar, bisik, teriak) ke file suara.
     alami=True (suara ElevenLabs): emosi sudah dibawakan oleh suaranya sendiri, jadi hanya efek khas tokoh
     (gaung kunti, suara berat genderuwo, dll) yang ditambahkan, tanpa mengubah tinggi nada."""
     saring = []
-    if k.get("efek_suara") in EFEK_SUARA:
-        saring.append(EFEK_SUARA[k["efek_suara"]])
+    efek = (EFEK_ALAMI if alami else EFEK_SUARA).get(k.get("efek_suara"))
+    if efek:
+        saring.append(efek)
     t = f"{gaya} {ekspresi}".lower()
     if alami:
         t = ""
@@ -969,18 +982,69 @@ SAMPEL_KLON = ("Halo semuanya, apa kabar? Hari ini aku mau cerita sesuatu yang s
                "Pokoknya kalian harus nonton sampai habis, ya!")
 
 
+VERSI_KLON = 2   # naikkan kalau cara kloning diperbaiki -> klon lama dibuat ulang sekali
+
+
+def _hapus_suara(voice_id):
+    """Hapus klon lama dari akun ElevenLabs supaya slot suara tidak penuh."""
+    try:
+        requests.delete(f"{EL_API}/voices/{voice_id}", headers=_el_hdr(), timeout=30)
+    except Exception:
+        pass
+
+
 def _kunci_el(k):
     voice = (k.get("gemini") or ("", ""))[0]
     return f"{k.get('nama', 'Narator')}|{voice}" if voice else k.get("nama", "Narator")
 
 
+def _nada(path):
+    """Perkiraan tinggi nada rata-rata suara (Hz) - untuk memastikan suara perempuan tidak jadi laki-laki."""
+    try:
+        import numpy as np
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
+                             capture_output=True, timeout=60).stdout
+        a = np.frombuffer(raw, np.int16).astype(np.float32) / 32768.0
+        sr, nada = 16000, []
+        for i in range(0, len(a) - 1024, 800):
+            x = a[i:i + 1024]
+            if np.sqrt(np.mean(x * x)) < 0.03:
+                continue
+            x = x - x.mean()
+            c = np.correlate(x, x, "full")[1023:]
+            lo, hi = sr // 500, sr // 70
+            j = int(np.argmax(c[lo:hi])) + lo
+            if c[j] > 0.35 * c[0]:
+                nada.append(sr / j)
+        return float(np.median(nada)) if len(nada) > 20 else 0.0
+    except Exception:
+        return 0.0
+
+
+def _gender_cocok(k, path):
+    jk = _profil(k)[0]
+    f0 = _nada(path)
+    if not f0:
+        return True
+    if jk == "female" and f0 < 155:
+        print(f"Sampel {k['nama']} terlalu rendah ({f0:.0f} Hz) untuk suara perempuan -> ditolak", flush=True)
+        return False
+    if jk == "male" and f0 > 300 and "anak" not in str(k.get("efek_suara")):
+        print(f"Sampel {k['nama']} terlalu tinggi ({f0:.0f} Hz) untuk suara laki-laki -> ditolak", flush=True)
+        return False
+    return True
+
+
 def _sampel_gemini(k, path):
     voice, watak = k["gemini"]
-    prompt = (f"Kamu adalah {watak}. Bacakan teks berikut dengan suara aslimu yang khas seperti aktor pengisi "
+    jk, umur = _profil(k)[0], _profil(k)[1]
+    siapa = ("PEREMPUAN" if jk == "female" else "LAKI-LAKI") + (" tua" if umur == "old" else "")
+    watak = watak.replace("dan dalam", "dan lembut") if jk == "female" else watak
+    prompt = (f"Kamu adalah {watak} (suaramu suara {siapa}, pertahankan itu). Bacakan teks berikut dengan suara aslimu yang khas seperti aktor pengisi "
               f"suara film kartun: natural, ekspresif, jelas, jangan mengubah warna suaramu dari awal sampai "
               f"akhir, dan beri jeda alami di antara kalimat:\n\"{SAMPEL_KLON}\"")
     _rapikan_audio(_gemini_sekali(prompt, voice), path)
-    return [path] if durasi(path) >= 10 else []
+    return [path] if durasi(path) >= 10 and _gender_cocok(k, path) else []
 
 
 def _sampel_stok(k, folder):
@@ -1013,6 +1077,8 @@ def _sampel_stok(k, folder):
                     return hasil
     except Exception as e:
         print("Sampel stok gagal:", e, flush=True)
+    if total >= 15 and hasil and not _gender_cocok(k, hasil[0]):
+        return []
     return hasil if total >= 15 else []
 
 
@@ -1075,14 +1141,21 @@ def suara_el_tokoh(k, lapor=print):
         if pilihan.get(nama):
             return pilihan[nama]
         lama = d.get(kunci) or (d.get(nama) if d.get(nama, {}).get("sumber") == "pilihan" else None)
-        if lama and lama.get("sumber") in ("pilihan", "klon_gemini") and lama.get("id"):
+        if lama and lama.get("sumber") == "pilihan" and lama.get("id"):
             return lama["id"]
+        if lama and lama.get("sumber") == "klon_gemini" and lama.get("id") and lama.get("v", 1) >= VERSI_KLON:
+            return lama["id"]
+        if lama and lama.get("sumber") == "klon_gemini" and not lama.get("klon_gagal"):
+            lama = dict(lama, klon_gagal=0, ganti=lama["id"])     # klon versi lama -> dibuat ulang sekali
         # belum ada klon Gemini: coba kloning (paling lama sekali tiap 6 jam kalau gagal)
         coba_lagi = time.time() - float((lama or {}).get("klon_gagal", 0)) > 6 * 3600
         if getattr(config, "KLON_GEMINI", True) and k.get("gemini") and coba_lagi and not k.get("sementara"):
             vid = klon_gemini(k, lapor)
             if vid:
-                d[kunci] = {"id": vid, "sumber": "klon_gemini", "nama_suara": f"klon Gemini {k['gemini'][0]}"}
+                if (lama or {}).get("ganti"):
+                    _hapus_suara(lama["ganti"])
+                d[kunci] = {"id": vid, "sumber": "klon_gemini", "nama_suara": f"klon Gemini {k['gemini'][0]}",
+                            "v": VERSI_KLON}
                 _el_simpan(d)
                 print(f"Suara ElevenLabs {nama}: klon Gemini {vid}", flush=True)
                 return vid
@@ -1117,14 +1190,18 @@ def klon_semua(lapor=print):
     ok, lewat = 0, 0
     for k in daftar:
         kunci = _kunci_el(k)
-        if _el_muat().get(kunci, {}).get("sumber") in ("klon_gemini", "pilihan"):
+        ada = _el_muat().get(kunci, {})
+        if ada.get("sumber") == "pilihan" or (ada.get("sumber") == "klon_gemini" and ada.get("v", 1) >= VERSI_KLON):
             lewat += 1
             continue
         vid = klon_gemini(k, lapor)
         if vid:
             with _el_kunci:
                 d = _el_muat()
-                d[kunci] = {"id": vid, "sumber": "klon_gemini", "nama_suara": f"klon Gemini {k['gemini'][0]}"}
+                if d.get(kunci, {}).get("sumber") == "klon_gemini":
+                    _hapus_suara(d[kunci]["id"])
+                d[kunci] = {"id": vid, "sumber": "klon_gemini", "nama_suara": f"klon Gemini {k['gemini'][0]}",
+                            "v": VERSI_KLON}
                 _el_simpan(d)
             ok += 1
             lapor(f"✅ {k['nama']}: suara Gemini {k['gemini'][0]} berhasil dikloning")
@@ -1147,7 +1224,9 @@ TAG_V3 = [   # (kata kunci gaya/ekspresi/suasana, audio tag ElevenLabs v3)
     (("bingung", "heran", "penasaran", "polos", "kepo"), "[curious]"),
     (("seram", "menyeramkan", "mengerikan", "menyeringai", "misterius"), "[mysterious]"),
     (("sinis", "ngeles", "ngejek", "sok"), "[sarcastic]"),
-    (("dramatis", "tegang"), "[dramatic]"),
+    (("dramatis",), "[dramatic]"),
+    (("tegang",), "[nervous]"),
+    (("lucu", "kocak", "jahil", "usil"), "[playful]"),
 ]
 
 
