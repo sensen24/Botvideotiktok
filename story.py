@@ -417,6 +417,130 @@ def _cek_fakta(cerita):
     return masalah[:12]
 
 
+# ================================================================ FAKTA v2: tulis OBROLAN dulu, baru visual
+# Naskah fakta dibuat 2 tahap supaya isinya benar-benar nyambung & enak didengar:
+#   1) penulis menulis obrolan murni (siapa bicara apa), dinilai juri, ditulis ulang kalau kurang seru
+#   2) obrolan final itu dipasang ke adegan (kalimatnya dikunci, AI hanya menata gambar/kamera/aksi)
+CONTOH_OBROLAN = """CONTOH OBROLAN YANG BAGUS (fakta: gurita punya 3 jantung & darah biru). JANGAN disalin, tiru caranya:
+Narator: Sore itu Dodi dan Sari lagi nonton akuarium besar di kebun binatang.
+Dodi: Kak Sari! Gurita itu kok kelihatan capek banget, kayak abis lari keliling lapangan?
+Sari: Hihi, wajar. Dia kan punya TIGA jantung, Dod.
+Dodi: Hah? Tiga?! Satu buat kaget, satu buat takut, satu buat cadangan?
+Sari: Bukan, dong! Dua jantung kecil buat ngalirin darah ke insangnya, satu jantung besar buat seluruh badan.
+Bang Jali: Wah, enak bener. Kalau patah hati, masih sisa dua!
+Sari: Ada yang lebih aneh, Bang. Darah gurita itu warnanya biru!
+Dodi: Biru?! Kayak tinta pulpen aku?
+Sari: Mirip! Darahnya pakai tembaga, bukan besi kayak darah kita. Makanya biru.
+Bang Jali: Pantes dia jalannya santai. Darahnya darah biru, keturunan bangsawan!
+Sari: Terus, kalau gurita berenang, jantung yang besar malah berhenti berdetak.
+Dodi: HAH?! SERIUS?! Berenang kok jantungnya libur?
+Sari: Serius. Makanya gurita lebih suka merangkak di dasar laut daripada berenang. Hemat tenaga.
+Dodi: Oh... jadi tadi dia capek bukan karena lari, tapi karena kebanyakan berenang ya, Kak?
+Bang Jali: Sama kayak abang. Disuruh berenang, jantung abang juga ikut cuti!
+Sari: Nah, kalian tim tiga jantung atau tim darah biru? Tulis di komentar!"""
+
+
+def _tulis_obrolan_fakta(blok_ide, pemeran, utama, lapor=print):
+    """Tahap 1: tulis obrolan fakta (teks murni), dinilai juri, ditulis ulang maks 2x. Hasil: list baris."""
+    dasar = f"""Kamu penulis naskah video edukasi anak & keluarga yang SERU (gaya kartun TV Indonesia).
+Tulis OBROLAN untuk video fakta unik berdurasi ±1 menit 45 detik.
+
+{blok_ide}
+
+Pemeran yang boleh dipakai (pakai 2-3 tokoh + boleh Narator, nama PERSIS):
+{pemeran}
+Tokoh utama: {utama['nama']}.
+
+{CONTOH_OBROLAN}
+
+ATURAN WAJIB:
+- 16-20 baris, total 270-320 kata. Tiap baris 1-2 kalimat pendek (maks 14 kata per kalimat).
+- Baris 1 (Narator, 1 kalimat) = situasi sehari-hari yang MEMICU topik. Baris 2 = hook pertanyaan/kaget.
+- Setiap baris MENANGGAPI baris tepat sebelumnya (tanya->jawab, tebakan->bantahan, fakta->reaksi).
+- Fakta dibongkar sedikit demi sedikit, tiap fakta langsung dibandingkan dengan benda/kejadian sehari-hari
+  yang SEJENIS, lalu ada reaksi lucu dari tokoh lain tentang fakta ITU (bukan lelucon acak).
+- Ada 1 momen "HAH?! SERIUS?!" tepat setelah fakta paling mengejutkan.
+- Penutup kembali ke situasi baris 1 (callback) + 1 pertanyaan ke penonton.
+- Narator maksimal 2 baris. Bahasa ngobrol santai (nggak, banget, kok, dong), mudah dimengerti anak SD.
+- Fakta HARUS akurat sesuai bahan: jangan mengarang angka/klaim baru.
+- "gaya" = cara mengucapkan singkat (contoh: "kaget heboh", "polos penasaran", "ngeles kocak").
+- "suasana" salah satu: lucu | heboh | tegang | lega | sedih | seram.
+Balas HANYA JSON: {{"baris": [{{"bicara": "Narator", "kalimat": "...", "gaya": "...", "suasana": "lucu"}}]}}"""
+    terbaik, nilai_terbaik, catatan = None, -1, ""
+    for putaran in range(3):
+        prompt = dasar + (f"\n\nVERSI SEBELUMNYA DINILAI KURANG. PERBAIKI MASALAH INI:\n{catatan}" if catatan else "")
+        try:
+            hasil = _baca_json(_tanya_gemini(prompt, lapor))
+            baris = [b for b in (hasil.get("baris") or []) if isinstance(b, dict) and str(b.get("kalimat", "")).strip()]
+        except Exception as e:
+            print("Obrolan fakta gagal:", e, flush=True)
+            continue
+        if len(baris) < 12:
+            catatan = "Terlalu pendek: buat 16-20 baris, total 270-320 kata."
+            continue
+        nilai, catatan = _nilai_obrolan(baris, blok_ide, lapor)
+        if nilai > nilai_terbaik:
+            terbaik, nilai_terbaik = baris, nilai
+        if nilai >= 8:
+            break
+        lapor(f"🎭 Juri menilai obrolan {nilai}/10, ditulis ulang supaya lebih seru & nyambung...")
+    if terbaik:
+        lapor(f"🎭 Obrolan fakta siap (nilai juri {nilai_terbaik}/10)")
+    return terbaik
+
+
+def _nilai_obrolan(baris, blok_ide, lapor=print):
+    """Juri: nilai obrolan seperti penonton. Hasil (nilai terendah 1-10, catatan perbaikan)."""
+    teks = "\n".join(f"{b.get('bicara')}: {b.get('kalimat')}" for b in baris)
+    prompt = f"""Kamu juri konten edukasi anak yang tegas. Baca obrolan video fakta ini seperti PENONTON:
+{teks}
+
+Bahan fakta asli:
+{blok_ide[:1500]}
+
+Beri nilai 1-10 untuk: "nyambung" (tiap baris menanggapi baris sebelumnya, tidak loncat),
+"seru" (bikin penasaran & lucu, bukan datar), "jelas" (anak SD paham faktanya),
+"akurat" (sesuai bahan, tanpa klaim karangan), "ending" (kembali ke situasi awal + pertanyaan penonton).
+Tulis catatan perbaikan yang SPESIFIK (sebut nomor baris).
+Balas HANYA JSON: {{"nilai": {{"nyambung": 0, "seru": 0, "jelas": 0, "akurat": 0, "ending": 0}}, "catatan": ["baris 4: ..."]}}"""
+    try:
+        h = _baca_json(_tanya_gemini(prompt, lapor))
+        n = h.get("nilai") or {}
+        nilai = min(int(v) for v in n.values()) if n else 0
+        return nilai, "\n".join(f"- {c}" for c in (h.get("catatan") or [])[:10])
+    except Exception as e:
+        print("Juri obrolan dilewati:", e, flush=True)
+        return 8, ""
+
+
+def _blok_obrolan(baris):
+    teks = "\n".join(f"{i + 1}. {b.get('bicara')}: {b.get('kalimat')}  (gaya: {b.get('gaya', '')}; suasana: "
+                     f"{b.get('suasana', '')})" for i, b in enumerate(baris))
+    return ("NASKAH OBROLAN FINAL (sudah disetujui juri). Buat TEPAT 1 adegan untuk setiap baris, urutan SAMA. "
+            "Isi \"narasi\" PERSIS kalimatnya (boleh tambah tanda *kuning*), \"bicara\" = nama yang bicara, "
+            "\"gaya\" & \"suasana\" sesuai baris. Tugasmu HANYA menata latar, shot, tokoh, ekspresi, aksi, "
+            "efek & kartu supaya cocok dengan kalimatnya:\n" + teks)
+
+
+def _pakai_obrolan(cerita, baris):
+    """Kunci kalimat adegan ke obrolan final (kalau jumlahnya cocok)."""
+    adegan = cerita.get("adegan") or []
+    if len(adegan) != len(baris):
+        print(f"Obrolan {len(baris)} baris vs adegan {len(adegan)} -> tidak dikunci", flush=True)
+        return cerita
+    for a, b in zip(adegan, baris):
+        kal = str(b.get("kalimat", "")).strip()
+        if kal and kal.replace("*", "").strip() != str(a.get("narasi", "")).replace("*", "").strip():
+            a["narasi"] = kal
+        if b.get("bicara"):
+            a["bicara"] = b["bicara"]
+        for kunci in ("gaya", "suasana"):
+            if b.get(kunci):
+                a[kunci] = b[kunci]
+    cerita["obrolan_dikunci"] = True
+    return cerita
+
+
 def _perbaiki_kutip(t):
     """Escape tanda kutip di dalam teks yang bikin JSON rusak, mis: "narasi": "Dia bilang "awas" lalu lari"."""
     hasil, dalam, i = [], False, 0
@@ -924,6 +1048,15 @@ def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=No
         premis = _premis_terbaik(tema, ide, utama, pemeran, hindari, lapor)
         if premis:
             blok_ide += f"\nPREMIS TERPILIH (WAJIB dipakai sebagai inti cerita): {premis}"
+    obrolan = None
+    if tema == "fakta" and not custom and not lanjutan:
+        try:
+            obrolan = _tulis_obrolan_fakta(blok_ide, pemeran, utama, lapor)
+        except Exception as e:
+            print("Obrolan fakta dilewati:", e, flush=True)
+        if obrolan:
+            blok_ide += "\n\n" + _blok_obrolan(obrolan)
+            jumlah_adegan = len(obrolan)
     gaya_tema = GAYA_TEMA[tema]
     if custom:
         gaya_tema = (f"cerita bertema KHUSUS \"{custom['nama']}\": {custom['deskripsi']}\n"
@@ -1063,7 +1196,11 @@ Balas HANYA JSON:
             if coba == 2:
                 raise RuntimeError("AI 3x mengirim naskah rusak, coba tekan lagi sebentar") from e
             lapor("♻️ Naskah dari AI terpotong/rusak, minta ulang...")
-    if getattr(config, "EDITOR_AI", True):
+    if obrolan:
+        cerita = _pakai_obrolan(cerita, obrolan)
+    if getattr(config, "EDITOR_AI", True) and cerita.get("obrolan_dikunci"):
+        pass   # obrolan fakta sudah ditulis, dinilai juri & dikunci -> tidak diubah lagi oleh editor umum
+    elif getattr(config, "EDITOR_AI", True):
         cerita = _rapikan_struktur(_sunting(cerita, tema, blok_ide, lapor))
         cerita = _rapikan_struktur(_cek_logika(cerita, tema, blok_ide, lapor))
         if tema == "fakta":   # video fakta harus berupa OBROLAN yang nyambung, bukan narator bercerita
