@@ -274,6 +274,14 @@ def _naskah_dan_suara(tema, utama, nama_tokoh, lanjutan, kerja, lapor, wajib_gem
             # ELEVENLABS: tiap kalimat direkam dengan suara tetap milik tokohnya + emosi sesuai adegan,
             # 3 kalimat sekaligus. Waktu per kata ikut didapat (subtitle pas dengan suara).
             lapor("🎙️ Merekam suara tokoh (ElevenLabs)...")
+            sudah_cek = set()
+            for _, _, k_i, _ in siap:          # siapkan suara tetap tiap tokoh dulu (klon Gemini kalau belum ada)
+                if k_i["nama"] not in sudah_cek:
+                    sudah_cek.add(k_i["nama"])
+                    try:
+                        media.suara_el_tokoh(k_i, lapor)
+                    except Exception as e:
+                        print("Siapkan suara tokoh gagal:", e, flush=True)
 
             def _satu_el(i):
                 teks_i, _, k_i, mp3_i = siap[i]
@@ -376,6 +384,8 @@ def _naskah_dan_suara(tema, utama, nama_tokoh, lanjutan, kerja, lapor, wajib_gem
         lapor(f"🎙️ Durasi suara: {total:.0f} detik")
         if total >= config.MIN_DETIK:
             break
+        if config.MESIN_SUARA == "elevenlabs" and total >= config.MIN_DETIK * 0.55:
+            break   # ElevenLabs berbayar per huruf: jangan rekam ulang semua hanya karena kurang sedikit
     return cerita, data, gemini
 
 
@@ -554,9 +564,13 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
         if wajib and media.habis("suara") and not media.cek_suara_nyata():   # cek langsung ke Gemini dulu
             raise SuaraGeminiHabis("Kuota suara Gemini hari ini sudah habis dan stok suara yang cocok kosong.")
         cerita, data, _ = _naskah_dan_suara(tema, utama, nama_tokoh, lanjutan, kerja, lapor, wajib_gemini=wajib)
+    # Video kurang panjang: tambah jeda napas kecil yang merata di antara adegan (maks 0,45 dtk/adegan).
+    # TIDAK lagi menambah hening panjang di adegan terakhir (dulu bikin gambar diam lama di akhir video).
     kurang = config.MIN_DETIK - sum(d["lama"] for d in data)
-    if kurang > 0:
-        data[-1]["lama"] += kurang + 0.5
+    if kurang > 0 and data:
+        tambah = min(0.45, kurang / len(data))
+        for d in data:
+            d["lama"] += tambah
 
     # HOOK: buka video dengan cuplikan 2 detik momen klimaks + teks pemancing, lalu cerita mulai dari awal
     if getattr(config, "HOOK_PEMBUKA", True) and len(cerita["adegan"]) > 4:
@@ -568,8 +582,21 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
         if cuplik.get("tokoh"):
             cuplik["shot"] = "dekat"
         d_cuplik = dict(data[ip])
-        d_cuplik["lama"] = min(2.4, data[ip]["lama_bicara"] + 0.2)
+        # potong cuplikan tepat di akhir kata (bukan di tengah kata) + suara memudar halus
+        batas = min(2.6, data[ip]["lama_bicara"] + 0.2)
+        akhir_kata = [k_[3] for k_ in data[ip].get("kata") or [] if k_[3] <= 2.6]
+        if akhir_kata and data[ip]["lama_bicara"] > 2.6:
+            batas = max(1.4, akhir_kata[-1] + 0.12)
+        d_cuplik["lama"] = batas
         d_cuplik["kata"] = []
+        try:
+            mp3c = kerja / "suara_cuplik.mp3"
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(data[ip]["mp3"]), "-t", f"{batas:.2f}",
+                            "-af", f"afade=t=out:st={max(0.0, batas - 0.25):.2f}:d=0.25",
+                            "-b:a", "192k", str(mp3c)], check=True)
+            d_cuplik["mp3"] = mp3c
+        except Exception as e:
+            print("Cuplikan suara dilewati:", e, flush=True)
         cerita["adegan"].insert(0, cuplik)
         data.insert(0, d_cuplik)
     # Kunci ke frame: durasi suara tiap adegan = tepat n_frame / FPS, dihitung dari waktu kumulatif

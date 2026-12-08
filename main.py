@@ -1205,6 +1205,7 @@ BANTUAN_CERITA = ("❓ <b>PANDUAN DRAGON STUDIO</b>\n" + GARIS + "\n\n"
            "<code>/stoksuara 5</code> — rekam 5 naskah + suara Gemini untuk stok · <code>/stok</code> — lihat stok\n"
            "<code>/mesinsuara</code> — pilih suara cerita: ElevenLabs / Gemini / biasa\n"
            "<code>/suaratokoh</code> — lihat / ganti suara ElevenLabs tiap tokoh\n"
+           "<code>/klonsuara</code> — samakan suara tiap tokoh dengan suara Gemini-nya\n"
            "<code>/suaracadangan</code> — boleh/tidak pakai suara biasa saat kuota Gemini habis\n"
            "<code>/biaya</code> — saldo & perkiraan kapan habis · <code>/carabayar</code> — cara isi saldo\n\n"
            "📺 <b>Seri</b>: tekan <b>Lanjut Part 2</b> di bawah video untuk cerita bersambung.\n\n"
@@ -1730,10 +1731,23 @@ def tangani_teks(teks):
                   "• <code>/mesinsuara elevenlabs</code> — suara ElevenLabs ekspresif\n"
                   "• <code>/mesinsuara gemini</code> — suara Gemini ekspresif\n"
                   "• <code>/mesinsuara edge</code> — suara biasa (gratis)\n"
-                  "• <code>/suaratokoh</code> — lihat / ganti suara tiap tokoh",
+                  "• <code>/suaratokoh</code> — lihat / ganti suara tiap tokoh\n"
+                  "• <code>/klonsuara</code> — buat suara ElevenLabs semua tokoh dari suara Gemini-nya",
                   [[{"text": "🟣 ElevenLabs", "callback_data": "ms:elevenlabs"},
                     {"text": "🔵 Gemini", "callback_data": "ms:gemini"},
                     {"text": "⚪ Biasa", "callback_data": "ms:edge"}]])
+    elif cmd == "/klonsuara":
+        import media
+        if not config.ELEVENLABS_API_KEY:
+            kirim("⚠️ Isi dulu <code>ELEVENLABS_API_KEY</code> di Railway › Variables.")
+        else:
+            kirim("🎭 Mulai mengkloning suara Gemini semua tokoh ke ElevenLabs (sekali saja). "
+                  "Kalau kuota Gemini hari ini habis, sisanya dilanjutkan otomatis nanti.")
+
+            def _jalan():
+                ok, lewat = media.klon_semua(kirim)
+                kirim(f"🎭 Selesai: <b>{ok}</b> suara baru dikloning, {lewat} sudah ada. Cek: /suaratokoh")
+            threading.Thread(target=_jalan, daemon=True).start()
     elif cmd == "/suaratokoh":
         import media
         bagian = str(arg).strip()
@@ -1751,8 +1765,9 @@ def tangani_teks(teks):
                       + ("dipilih otomatis lagi di video berikut." if vid.lower() == "auto" else f"<code>{html.escape(vid)}</code>"))
         else:
             d = media.daftar_suara_tokoh()
-            sumber = {"library": "🇮🇩 Voice Library", "bawaan": "bawaan ElevenLabs", "pilihan": "pilihan sendiri"}
-            isi = "\n".join(f"• <b>{html.escape(n)}</b> — {html.escape(str(v.get('nama_suara', '')))} "
+            sumber = {"library": "sementara: Voice Library", "bawaan": "sementara: bawaan ElevenLabs",
+                      "pilihan": "pilihan sendiri", "klon_gemini": "✅ klon suara Gemini"}
+            isi = "\n".join(f"• <b>{html.escape(n.split('|')[0])}</b> — {html.escape(str(v.get('nama_suara', '')))} "
                             f"({sumber.get(v.get('sumber'), v.get('sumber'))})" for n, v in d.items()) or \
                 "(belum ada — suara tiap tokoh dipilih otomatis saat video pertama dibuat)"
             kirim("🎭 <b>SUARA ELEVENLABS TIAP TOKOH</b>\n" + GARIS + f"\n{isi}\n\n"

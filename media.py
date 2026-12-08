@@ -7,6 +7,7 @@ import time
 import urllib.parse
 
 import requests
+from pathlib import Path
 
 import config
 
@@ -954,9 +955,117 @@ def _cari_library(nama, profil, dipakai):
     return None
 
 
-def suara_el_tokoh(k):
-    """voice_id ElevenLabs untuk tokoh k (tetap sama di semua video)."""
+# ---------------- KLON SUARA GEMINI -> ElevenLabs
+# Supaya tiap tokoh terdengar SAMA seperti suara Gemini-nya (yang sudah disukai), suara Gemini tokoh itu
+# direkam sekali (contoh ±40 detik), lalu "dikloning" di ElevenLabs (Instant Voice Cloning).
+# Hasilnya disimpan & dipakai terus -> suara tiap tokoh berbeda, mirip Gemini, dan tidak berubah-ubah.
+SAMPEL_KLON = ("Halo semuanya, apa kabar? Hari ini aku mau cerita sesuatu yang seru banget. "
+               "Eh, tunggu dulu! Kamu dengar suara itu nggak? Kok aneh ya... "
+               "Aduh, jangan bercanda dong, aku jadi deg-degan nih! "
+               "Hahaha, ternyata cuma kucing tetangga! Ya ampun, bikin kaget saja. "
+               "Serius, kamu tahu nggak? Ini fakta yang bikin aku melongo. "
+               "Ayo kita lihat sama-sama, pelan-pelan saja. "
+               "Wah, keren banget! Aku nggak nyangka bisa begini. "
+               "Pokoknya kalian harus nonton sampai habis, ya!")
+
+
+def _kunci_el(k):
+    voice = (k.get("gemini") or ("", ""))[0]
+    return f"{k.get('nama', 'Narator')}|{voice}" if voice else k.get("nama", "Narator")
+
+
+def _sampel_gemini(k, path):
+    voice, watak = k["gemini"]
+    prompt = (f"Kamu adalah {watak}. Bacakan teks berikut dengan suara aslimu yang khas seperti aktor pengisi "
+              f"suara film kartun: natural, ekspresif, jelas, jangan mengubah warna suaramu dari awal sampai "
+              f"akhir, dan beri jeda alami di antara kalimat:\n\"{SAMPEL_KLON}\"")
+    _rapikan_audio(_gemini_sekali(prompt, voice), path)
+    return [path] if durasi(path) >= 10 else []
+
+
+def _sampel_stok(k, folder):
+    """Ambil rekaman suara Gemini tokoh ini dari stok suara (gratis, tanpa kuota)."""
+    if k.get("efek_suara"):
+        return []            # rekaman stok sudah berefek (gaung dll) -> kurang bersih untuk kloning
+    hasil, total = [], 0.0
+    try:
+        import json as _j
+        akar = config.DATA_DIR / "stok_suara"
+        for d in sorted(akar.iterdir()) if akar.exists() else []:
+            try:
+                cer = _j.loads((d / "cerita.json").read_text())
+                meta = _j.loads((d / "meta.json").read_text())
+            except Exception:
+                continue
+            kurang = set(meta.get("kurang") or [])
+            for i, a in enumerate(cer.get("adegan", [])):
+                if i in kurang or a.get("teaser") or str(a.get("bicara", "")).lower() != k["nama"].lower():
+                    continue
+                f = d / f"suara_{i:02d}.mp3"
+                if f.exists():
+                    lama = durasi(f)
+                    if 1.5 <= lama <= 12:
+                        tujuan = folder / f"stok_{len(hasil):02d}.mp3"
+                        tujuan.write_bytes(f.read_bytes())
+                        hasil.append(tujuan)
+                        total += lama
+                if total >= 45:
+                    return hasil
+    except Exception as e:
+        print("Sampel stok gagal:", e, flush=True)
+    return hasil if total >= 15 else []
+
+
+def klon_gemini(k, lapor=print):
+    """Buat suara ElevenLabs hasil kloning suara Gemini tokoh k. Hasil: voice_id atau None."""
+    import tempfile
+    if not k.get("gemini"):
+        return None
+    folder = Path(tempfile.mkdtemp(prefix="klon_"))
+    sampel = []
+    if config.GEMINI_API_KEY and not habis("suara"):
+        try:
+            sampel = _sampel_gemini(k, folder / "gemini.mp3")
+        except Exception as e:
+            print(f"Sampel Gemini {k['nama']} gagal:", e, flush=True)
+    if not sampel:
+        sampel = _sampel_stok(k, folder)
+    if not sampel:
+        return None
+    lapor(f"🎭 Membuat suara {k['nama']} dari suara Gemini-nya (sekali saja, lalu dipakai terus)...")
+    try:
+        berkas = [("files", (p.name, p.read_bytes(), "audio/mpeg")) for p in sampel]
+        r = requests.post(f"{EL_API}/voices/add", headers=_el_hdr(), files=berkas, timeout=120,
+                          data={"name": f"Dragon {k['nama']} (Gemini {k['gemini'][0]})"[:60],
+                                "description": f"Klon suara Gemini {k['gemini'][0]}: {k['gemini'][1]}"[:450],
+                                "remove_background_noise": "false"})
+        if r.status_code != 200:
+            print("Kloning suara ditolak:", r.status_code, r.text[:200], flush=True)
+            if r.status_code in (401, 403) or "plan" in r.text.lower() or "subscription" in r.text.lower():
+                lapor("⚠️ ElevenLabs menolak kloning suara (perlu paket Starter ke atas / izin Voices). "
+                      "Sementara pakai suara mirip dari Voice Library.")
+            return None
+        js = r.json()
+        if js.get("requires_verification"):
+            return None
+        return js.get("voice_id")
+    except Exception as e:
+        print("Kloning suara gagal:", e, flush=True)
+        return None
+    finally:
+        for p in folder.glob("*"):
+            p.unlink(missing_ok=True)
+        try:
+            folder.rmdir()
+        except Exception:
+            pass
+
+
+def suara_el_tokoh(k, lapor=print):
+    """voice_id ElevenLabs untuk tokoh k (tetap sama di semua video).
+    Urutan: pilihan sendiri -> klon suara Gemini -> (sementara) suara mirip dari Voice Library/bawaan."""
     nama = k.get("nama", "Narator")
+    kunci = _kunci_el(k)
     with _el_kunci:
         d = _el_muat()
         try:
@@ -965,7 +1074,27 @@ def suara_el_tokoh(k):
             pilihan = {}
         if pilihan.get(nama):
             return pilihan[nama]
-        if d.get(nama, {}).get("id"):
+        lama = d.get(kunci) or (d.get(nama) if d.get(nama, {}).get("sumber") == "pilihan" else None)
+        if lama and lama.get("sumber") in ("pilihan", "klon_gemini") and lama.get("id"):
+            return lama["id"]
+        # belum ada klon Gemini: coba kloning (paling lama sekali tiap 6 jam kalau gagal)
+        coba_lagi = time.time() - float((lama or {}).get("klon_gagal", 0)) > 6 * 3600
+        if getattr(config, "KLON_GEMINI", True) and k.get("gemini") and coba_lagi and not k.get("sementara"):
+            vid = klon_gemini(k, lapor)
+            if vid:
+                d[kunci] = {"id": vid, "sumber": "klon_gemini", "nama_suara": f"klon Gemini {k['gemini'][0]}"}
+                _el_simpan(d)
+                print(f"Suara ElevenLabs {nama}: klon Gemini {vid}", flush=True)
+                return vid
+            if lama:
+                lama["klon_gagal"] = time.time()
+                d[kunci] = lama
+                _el_simpan(d)
+        if lama and lama.get("id"):
+            return lama["id"]
+        if d.get(nama, {}).get("id"):          # simpanan versi lama (per nama)
+            d[kunci] = dict(d[nama], klon_gagal=time.time())
+            _el_simpan(d)
             return d[nama]["id"]
         profil = _profil(k)
         dipakai = {x.get("id") for x in d.values()}
@@ -974,10 +1103,36 @@ def suara_el_tokoh(k):
             bawaan = [_PREMADE[x] for x in profil[3]]
             vid = next((x for x in bawaan if x not in dipakai), bawaan[0])
             hasil = {"id": vid, "sumber": "bawaan", "nama_suara": next(n for n, i in _PREMADE.items() if i == vid)}
-        d[nama] = hasil
+        hasil["klon_gagal"] = time.time()
+        d[kunci] = hasil
         _el_simpan(d)
         print(f"Suara ElevenLabs {nama}: {hasil}", flush=True)
         return hasil["id"]
+
+
+def klon_semua(lapor=print):
+    """Kloning suara Gemini semua tokoh tetap (+ narator) sekarang. Berhenti kalau kuota Gemini habis."""
+    import karakter
+    daftar = list(karakter.KARAKTER) + [karakter.NARATOR]
+    ok, lewat = 0, 0
+    for k in daftar:
+        kunci = _kunci_el(k)
+        if _el_muat().get(kunci, {}).get("sumber") in ("klon_gemini", "pilihan"):
+            lewat += 1
+            continue
+        vid = klon_gemini(k, lapor)
+        if vid:
+            with _el_kunci:
+                d = _el_muat()
+                d[kunci] = {"id": vid, "sumber": "klon_gemini", "nama_suara": f"klon Gemini {k['gemini'][0]}"}
+                _el_simpan(d)
+            ok += 1
+            lapor(f"✅ {k['nama']}: suara Gemini {k['gemini'][0]} berhasil dikloning")
+        else:
+            lapor(f"⏸️ {k['nama']}: belum bisa dikloning (kuota Gemini habis / ditolak). Dicoba lagi otomatis nanti.")
+            if habis("suara"):
+                break
+    return ok, lewat
 
 
 TAG_V3 = [   # (kata kunci gaya/ekspresi/suasana, audio tag ElevenLabs v3)
@@ -1035,7 +1190,7 @@ def _kata_dari_alignment(al):
 
 def _el_pengaturan(model):
     if model == "eleven_v3":
-        return {"stability": 0.5, "similarity_boost": 0.8}          # "Natural": ekspresif tapi konsisten
+        return {"stability": 0.5, "similarity_boost": 0.9}          # "Natural": ekspresif, warna suara tetap
     return {"stability": 0.38, "similarity_boost": 0.8, "style": 0.45, "use_speaker_boost": True}
 
 
@@ -1083,6 +1238,7 @@ def suara_eleven(teks, path, k, gaya="", ekspresi="", suasana=""):
         if r.status_code == 404 and "voice" in teks_err:     # suara dihapus dari akun -> pilih ulang
             with _el_kunci:
                 d = _el_muat()
+                d.pop(_kunci_el(k), None)
                 d.pop(k.get("nama", "Narator"), None)
                 _el_simpan(d)
             vid = suara_el_tokoh(k)
@@ -1095,13 +1251,16 @@ def suara_eleven(teks, path, k, gaya="", ekspresi="", suasana=""):
         js = r.json()
         mentah = path.with_name(path.stem + "_el.mp3")
         mentah.write_bytes(_b64.b64decode(js.get("audio_base64") or ""))
+        # hening panjang di AKHIR dibuang (awal dibiarkan supaya waktu per kata tetap tepat)
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(mentah), "-af",
+                        "areverse,silenceremove=start_periods=1:start_threshold=-48dB:start_silence=0.25,areverse,"
                         "highpass=f=70,lowpass=f=14000,loudnorm=I=-16:TP=-1.5:LRA=11",
                         "-ar", "44100", "-b:a", "192k", str(path)], check=True, timeout=120)
         mentah.unlink(missing_ok=True)
         d = durasi(path)
-        if d > n_kata / 1.2 + 4.5 and pakai_tag:      # tag membuat AI bicara terlalu panjang -> ulang tanpa tag
-            terakhir = f"terlalu panjang {d:.1f}s"
+        if d > n_kata / 1.3 + 3.5 or d < n_kata / 7.0:   # terlalu panjang (AI ngelantur) / terlalu pendek (terpotong)
+            terakhir = f"durasi tidak wajar {d:.1f}s untuk {n_kata} kata"
+            print("ElevenLabs:", terakhir, "-> ulang", flush=True)
             continue
         return _kata_dari_alignment(js.get("alignment") or js.get("normalized_alignment"))
     raise RuntimeError(f"ElevenLabs TTS gagal: {terakhir}")

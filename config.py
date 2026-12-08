@@ -47,6 +47,8 @@ MESIN_SUARA = env("MESIN_SUARA", "elevenlabs" if ELEVENLABS_API_KEY else "gemini
 ELEVENLABS_TTS_MODEL = env("ELEVENLABS_TTS_MODEL", "eleven_v3")   # v3 = paling ekspresif (audio tag emosi)
 # (opsional) suara pilihan sendiri per tokoh, JSON: {"Raka": "voice_id", "Narator": "voice_id"}
 ELEVENLABS_SUARA = env("ELEVENLABS_SUARA")
+# 1 = suara tiap tokoh dikloning dari suara Gemini-nya (sekali saja) supaya sama seperti Gemini
+KLON_GEMINI = env("KLON_GEMINI", "1") != "0"
 GEMINI_TTS_MODEL = env("GEMINI_TTS_MODEL")  # kosong = dipilih otomatis
 # Gemini berbayar (billing aktif): tiap kalimat direkam sendiri (lebih ekspresif & akurat), 3 sekaligus,
 # pakai model TTS Pro dulu kalau ada

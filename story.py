@@ -378,11 +378,43 @@ ALUR_FAKTA = """ALUR WAJIB VIDEO FAKTA (obrolan yang NYAMBUNG dari awal sampai a
 ATURAN DIALOG FAKTA:
 - Setiap kalimat WAJIB menanggapi kalimat TEPAT sebelumnya (tanya -> jawab, klaim -> reaksi, tebakan -> bantahan).
   Kalau kalimat diambil satu per satu dari tengah, penonton tetap paham siapa menjawab apa.
-- 1 kalimat utuh di 1 adegan, jangan terbelah ke adegan berikutnya. Kalimat pendek & jelas (maks 14 kata).
+- 1 kalimat utuh di 1 adegan, jangan terbelah ke adegan berikutnya. Tiap adegan 1-2 kalimat (masing-masing
+  maks 14 kata), total naskah TETAP 270-320 kata (16-20 adegan).
 - Pakai 2-3 tokoh saja, konsisten sampai akhir. Tokoh yang menjelaskan fakta selalu tokoh yang SAMA.
-- Narator hanya untuk pembuka & perpindahan tempat (maks 3 adegan), fakta disampaikan lewat dialog.
+- Narator hanya untuk pembuka & perpindahan tempat (maks 2-3 adegan), fakta disampaikan lewat DIALOG.
+  Narator DILARANG melaporkan omongan/gerakan tokoh ("Bang Jali nyaut", "Sari menggelengkan kepala"):
+  biarkan tokohnya langsung bicara, gerakannya cukup ditulis di "aksi"/"ekspresi".
 - Lelucon harus dari topik & situasi yang sama. DILARANG lelucon acak yang lepas dari topik.
 """
+
+
+_KATA_LAPOR = ("nyaut", "menyahut", "menjawab", "berkata", "bilang", "menggelengkan", "mengangguk", "menepuk",
+               "menguraikan", "menjelaskan", "bertanya", "berseru", "berteriak", "melotot", "meloncat")
+
+
+def _cek_fakta(cerita):
+    """Cek otomatis naskah fakta: terlalu banyak narator, narator yang cuma melaporkan omongan tokoh,
+    kalimat terlalu panjang, total kata terlalu sedikit. Hasil: daftar perintah perbaikan untuk editor AI."""
+    adegan = cerita.get("adegan") or []
+    masalah = []
+    narasi = [i for i, a in enumerate(adegan) if str(a.get("bicara", "")).lower() == "narator"]
+    if len(narasi) > 3:
+        masalah.append(f"terlalu banyak narator ({len(narasi)} adegan). Maksimal 2-3 adegan narator (pembuka/"
+                       "perpindahan). Ubah adegan narator lainnya jadi DIALOG langsung tokoh yang saling sahut.")
+    for i in narasi:
+        t = str(adegan[i].get("narasi", "")).lower()
+        if any(k in t for k in _KATA_LAPOR):
+            masalah.append(f"adegan {i + 1}: narator cuma melaporkan aksi/omongan tokoh (\"{t[:60]}\"). Ganti "
+                           "jadi tokoh itu sendiri yang bicara langsung; gerakannya cukup di \"aksi\"/\"ekspresi\".")
+    for i, a in enumerate(adegan):
+        n = len(str(a.get("narasi", "")).split())
+        if n > 30:
+            masalah.append(f"adegan {i + 1}: terlalu panjang ({n} kata), pecah jadi 2 adegan dialog yang saling sahut")
+    total = sum(len(str(a.get("narasi", "")).split()) for a in adegan)
+    if total < 230:
+        masalah.append(f"total naskah baru {total} kata, padahal butuh 270-320 kata: tambah 4-6 adegan dialog "
+                       "(reaksi lucu, tebakan salah, fakta tambahan yang akurat) TANPA mengubah alur")
+    return masalah[:12]
 
 
 def _perbaiki_kutip(t):
@@ -1034,6 +1066,11 @@ Balas HANYA JSON:
     if getattr(config, "EDITOR_AI", True):
         cerita = _rapikan_struktur(_sunting(cerita, tema, blok_ide, lapor))
         cerita = _rapikan_struktur(_cek_logika(cerita, tema, blok_ide, lapor))
+        if tema == "fakta":   # video fakta harus berupa OBROLAN yang nyambung, bukan narator bercerita
+            masalah = _cek_fakta(cerita)
+            if masalah:
+                lapor("🧩 Merapikan obrolan fakta supaya nyambung & seru...")
+                cerita = _rapikan_struktur(_sunting(cerita, tema, blok_ide, lambda *_: None, perbaiki=masalah))
         kaku = _kalimat_kaku(cerita)
         if len(kaku) >= 3:   # masih banyak kalimat kaku -> santaikan sekali lagi
             lapor(f"🗣️ {len(kaku)} kalimat masih kaku, dibuat lebih santai...")

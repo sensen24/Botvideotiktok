@@ -188,7 +188,7 @@ def daftarkan_sementara(daftar):
             if r.get(flag):
                 rupa[flag] = True
         SEMENTARA.append({
-            "nama": nama, "sifat": str(t.get("sifat", ""))[:80],
+            "nama": nama, "sifat": str(t.get("sifat", ""))[:80], "sementara": True,
             "gemini": (voice, str(t.get("watak_suara") or t.get("sifat") or "tokoh legenda")[:120]),
             "suara": ("id-ID-GadisNeural" if jk == "wanita" else "id-ID-ArdiNeural",
                       "-15Hz" if rupa.get("besar") else "+0Hz", "+0%"),
