@@ -122,6 +122,7 @@ def _buat_latar(cerita, kerja, lapor):
     latar = {}
     terpakai = set()   # supaya 2 tempat berbeda tidak memakai gambar bank yang sama
     rencana = []
+    kode_set, pakai_ulang = {}, set()   # Kisah 3D: set tetap (rumah Pak Karto, warung, dll.)
     for kode, info in cerita["latar"].items():
         if isinstance(info, str):
             info = {"gambar": info, "luar": False, "langit": ""}
@@ -167,11 +168,26 @@ def _buat_latar(cerita, kerja, lapor):
                   + ("no people, no humans, no text, " if cerita.get("tema") == "fakta" else
                      "no people, no characters, no animals, no text, ")
                   + "eye-level view, ground visible at the bottom, vertical composition")
+        if cerita.get("tema") == "kisah":     # Kisah 3D: ruangan/tempat 3D tetap yang serasi dengan tokoh 3D
+            import set3d
+            nama_set = set3d.cocok(f"{kode} {desk}")
+            desk_3d = (set3d.deskripsi(nama_set, bool(info.get("luar"))) + ", " + desk) if nama_set else desk
+            prompt = set3d.prompt(desk_3d, cahaya, langit, bool(info.get("luar")))
+            if nama_set:
+                kode_set[path] = set3d.kode_bank(nama_set, bool(info.get("luar")))
+                lama = latar_bank.cari_persis(kode_set[path], info.get("luar"), info.get("langit"))
+                if lama:                      # set ini sudah pernah dibuat: pakai lagi supaya konsisten
+                    import shutil
+                    shutil.copy(lama, path)
+                    pakai_ulang.add(path)
+                    lapor(f"🏠 Set 3D '{nama_set}' dipakai lagi (sama seperti video sebelumnya)")
         rencana.append((kode, info, desk, path, prompt))
 
     # gambar AI semua tempat dibuat bersamaan (2 sekaligus) supaya lebih cepat
     def _gambar_ai(item):
         kode, info, desk, path, prompt = item
+        if path in pakai_ulang:
+            return None
         try:
             media.buat_gambar(prompt, media.seed_acak(), path)
             return None
@@ -187,7 +203,8 @@ def _buat_latar(cerita, kerja, lapor):
             if galat is not None:
                 raise galat
             img = Image.open(path)
-            latar_bank.simpan(path, kode, desk, cerita["tema"], info.get("luar"), info.get("langit"))
+            if path not in pakai_ulang:
+                latar_bank.simpan(path, kode_set.get(path, kode), desk, cerita["tema"], info.get("luar"), info.get("langit"))
         except Exception as e:
             # 1) pakai latar AI yang mirip dari bank (tetap detail), 2) baru latar gambar kode
             lama = latar_bank.cari(kode, desk, cerita["tema"], info.get("luar"), info.get("langit"), hindari=terpakai)

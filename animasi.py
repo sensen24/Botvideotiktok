@@ -291,6 +291,38 @@ def _lut_tint(tint):
     return _LUT[tint]
 
 
+_bayang_jatuh_cache = {}
+
+
+def bayang_jatuh(im, ax, ay, gelap=0.34):
+    """Kisah 3D: bayangan tokoh jatuh ke lantai ke arah kanan-belakang (cahaya utama dari kiri atas, sama
+    dengan arah cahaya latar 3D). Dihitung di resolusi kecil supaya ringan. Hasil: (gambar, x_kaki, y_kaki)."""
+    kunci = (im.size, round(ax), round(ay), im.getbbox())
+    if kunci in _bayang_jatuh_cache:
+        return _bayang_jatuh_cache[kunci]
+    f = 4
+    a = im.getchannel("A").resize((max(2, im.width // f), max(2, im.height // f)), Image.BILINEAR)
+    w, h = a.size
+    tinggi_b = max(2, int(h * 0.13))
+    a = a.resize((w, tinggi_b), Image.BILINEAR)
+    pudar = Image.linear_gradient("L").resize((w, tinggi_b))          # makin jauh dari kaki makin samar
+    a = Image.fromarray((np.asarray(a, np.float32) * (0.3 + 0.7 * np.asarray(pudar, np.float32) / 255)).astype(np.uint8))
+    geser = int(h * 0.3)                      # condong ke kanan (cahaya dari kiri)
+    kan = Image.new("L", (w + geser + 8, tinggi_b + 8), 0)
+    kan.paste(a, (4, 4))
+    kan = kan.transform(kan.size, Image.AFFINE, (1, geser / max(1, tinggi_b), -geser, 0, 1, 0), Image.BILINEAR)
+    kan = kan.filter(ImageFilter.GaussianBlur(max(1, w // 40)))
+    kan = kan.point(lambda v: int(v * gelap))
+    bay = Image.new("RGBA", kan.size, (12, 8, 18, 0))
+    bay.putalpha(kan)
+    bay = bay.resize((bay.width * f, bay.height * f), Image.BILINEAR)
+    hasil = (bay, ax + 4 * f, (tinggi_b + 4) * f)
+    if len(_bayang_jatuh_cache) > 400:
+        _bayang_jatuh_cache.clear()
+    _bayang_jatuh_cache[kunci] = hasil
+    return hasil
+
+
 def tempel_tokoh(frame, im, ax, ay, x, y, putar=0.0, skala=1.0, alpha=1.0, tint=None):
     """Tempel gambar tokoh supaya telapak kakinya di (x, y) layar. tint = warna cahaya tempat."""
     if tint:
@@ -1849,6 +1881,13 @@ class Perender:
                         lirik = 1 if posisi_bicara > gk["x"] + 0.02 else -1 if posisi_bicara < gk["x"] - 0.02 else 0
                 if k.get("gaya3d") and warga3d:     # tokoh "Kisah 3D"
                     im, ax, ay = warga3d.tokoh(k["nama"], gk["ekspresi"] or ek, buka, kedip, tinggi, gk["pose"], lirik)
+                    if gk["bayangan"] and not dekat and not gk.get("motor") and abs(gk["dy"]) < 0.02:
+                        bj, bx_, by_ = bayang_jatuh(im, ax, ay, 0.34 if self.tema == "kisah" else 0.3)
+                        sk = gk["skala"]
+                        if sk != 1.0:
+                            bj = bj.resize((max(1, int(bj.width * sk)), max(1, int(bj.height * sk))), Image.BILINEAR)
+                            bx_, by_ = bx_ * sk, by_ * sk
+                        frame.paste(bj, (int(x - bx_), int(kaki_y - by_)), bj)
                 else:
                     im, ax, ay = boneka.tokoh(k["nama"], gk["ekspresi"] or ek, buka, kedip, tinggi, gk["pose"], lirik)
                 seram = bool(rupa.get("hantu")) or str(rupa.get("wajah", {}).get("mata", "")).startswith("seram")

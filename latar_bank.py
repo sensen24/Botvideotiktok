@@ -58,6 +58,23 @@ def simpan(path_gambar, kode, desk, tema, luar, langit):
         print("Bank latar gagal simpan:", e, flush=True)
 
 
+def cari_persis(kode, luar, langit):
+    """Kisah 3D: cari set tetap yang PERSIS sama (nama set, dalam/luar, waktu). Hasil: path atau None."""
+    for x in sorted(_baca(), key=lambda x: -x.get("pakai", 0)):
+        if x.get("kode") == kode and bool(x.get("luar")) == bool(luar) and (x.get("langit") or "") == (langit or "") \
+                and (FOLDER / x["file"]).exists():
+            try:
+                data = _baca()
+                for y in data:
+                    if y["file"] == x["file"]:
+                        y["pakai"] = time.time()
+                _tulis(data)
+            except Exception:
+                pass
+            return FOLDER / x["file"]
+    return None
+
+
 def cari(kode, desk, tema, luar, langit, hindari=()):
     """Cari latar paling mirip di bank. Hasil: path file atau None."""
     data = _baca()
