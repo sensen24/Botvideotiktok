@@ -447,7 +447,7 @@ MENU_CERITA = {
     "keyboard": [
         [{"text": "🎬 Buat Video"}],
         [{"text": "👻 Horor"}, {"text": "😂 Lucu"}, {"text": "🤡 Horor Lucu"}],
-        [{"text": "📜 Legenda Indonesia"}, {"text": "🏚️ Horor Wonogiri"}],
+        [{"text": "📜 Legenda Indonesia"}],
         [{"text": "🌍 Fakta Unik"}],
         [{"text": "🎭 Karakter"}, {"text": "⏰ Jadwal"}],
         [{"text": "📤 TikTok"}, {"text": "📘 Facebook"}, {"text": "📊 Status"}, {"text": "❓ Bantuan"}],
@@ -676,7 +676,6 @@ PERINTAH = [
     ("lucu", "😂 Video lucu"),
     ("hororlucu", "🤡 Video horor lucu"),
     ("legenda", "📜 Legenda Indonesia"),
-    ("wonogiri", "🏚️ Horor Wonogiri (mitos asli)"),
     ("fakta", "🌍 Fakta unik dunia"),
     ("kisah3d", "🎞️ Kisah 3D: kisah desa animasi 3D (2-3 menit)"),
     ("lagu", "🎵 Lagu dengan ide sendiri, contoh: /lagu naik sepeda"),
@@ -811,7 +810,7 @@ def menu_utama_cerita():
     kirim("⚡ <b>Aksi cepat</b>", [
         [{"text": "🎬 Buat video sekarang", "callback_data": "menu:buat"}],
         [{"text": "👻 Horor", "callback_data": "t:horor"}, {"text": "😂 Lucu", "callback_data": "t:lucu"},
-         {"text": "🏚️ Wonogiri", "callback_data": "t:wonogiri"}],
+         {"text": "🤡 Horor Lucu", "callback_data": "t:horor-lucu"}],
         [{"text": "🌍 Fakta Unik", "callback_data": "t:fakta"}],
         [{"text": "⏰ Jadwal", "callback_data": "j:buka"}, {"text": "📊 Status", "callback_data": "st:buka"}],
         [{"text": "🔁 Ganti ke proyek Lagu Anak", "callback_data": "pr:lagu"}]])
@@ -1333,6 +1332,8 @@ cadangan_sekali = False   # izinkan suara cadangan untuk 1 video berikutnya (dar
 
 def proses(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None, ulang=0):
     global permintaan_terakhir
+    if tema == "wonogiri":          # menu Horor Wonogiri sudah dihapus: jadwal lama otomatis jadi Horor
+        tema = "horor"
     if GAGAL_MUAT:
         kirim("❌ Bot belum bisa bikin video karena ada file yang hilang/rusak di GitHub:\n"
               f"<code>{html.escape(GAGAL_MUAT[:500])}</code>\n\nUpload ulang semua file terbaru.")
@@ -1570,7 +1571,7 @@ def upload_bg(path):
 # Lagu anak: anak menonton saat sarapan, pulang sekolah/sore, dan menjelang tidur; akhir pekan pagi paling ramai.
 JADWAL_REK_CERITA = {
     "harian": {"06:45": "fakta", "11:45": "lucu", "18:15": "horor-lucu", "20:45": "horor"},
-    "khusus": {"kamis 20:45": "wonogiri",        # malam Jumat: konten horor paling dicari
+    "khusus": {"kamis 20:45": "horor",           # malam Jumat: horor kisah nyata paling dicari
                "sabtu 08:45": "legenda", "minggu 08:45": "legenda"},   # akhir pekan pagi: tontonan keluarga
 }
 JADWAL_REK_LAGU = {
@@ -1595,7 +1596,7 @@ def teks_jadwal_rekomendasi():
     baris += [f"• {tayang(j)} — {nama[t]}" for j, t in sorted(jadwal_rek()["harian"].items())]
     baris += ["", "<b>Khusus:</b>"]
     baris += [f"• {k.split()[0].capitalize()} {tayang(k.split()[1])} — {nama[t]}"
-              + ((" (menggantikan Horor, malam Jumat)" if t == "wonogiri" else " (tambahan, tontonan keluarga)")
+              + ((" (malam Jumat, kisah nyata)" if k.startswith("kamis") else " (tambahan, tontonan keluarga)")
                  if not mode_lagu() else " (tambahan)")
               for k, t in jadwal_rek()["khusus"].items()]
     baris += ["", "<i>Video lagu ±15–25 menit dibuat, jadi bot mulai lebih awal; upload otomatis kalau Auto YT/FB ON. "
@@ -1716,9 +1717,9 @@ def tangani_teks(teks):
     elif cmd == "/legenda" or low == "📜 legenda indonesia":
         kirim("📜 <b>Legenda Indonesia</b>\nPilih cerita (tokohnya dibuat khusus sesuai legenda):",
               tombol_legenda())
-    elif cmd == "/wonogiri" or low == "🏚️ horor wonogiri":
-        kirim("🏚️ <b>Horor Wonogiri</b>\nCerita seram berdasarkan mitos & tempat angker asli Wonogiri. "
-              "Pilih tempat:", tombol_legenda("wonogiri"))
+    elif cmd == "/wonogiri" or low == "🏚️ horor wonogiri":    # menu lama: sekarang jadi Horor kisah nyata
+        kirim("👻 Horor Wonogiri sudah digabung ke <b>Horor</b> (kisah nyata, urban legend & legenda hantu). "
+              "Pilih tokoh utama:", tombol_karakter("horor"))
     elif cmd == "/kisah" or low == "🎞️ kisah 3d":
         kirim("🎞️ <b>Kisah 3D</b>\nKisah desa yang seru & menyentuh, animasi gaya 3D, 2–3 menit. Pilih ide cerita:",
               tombol_legenda("kisah"))

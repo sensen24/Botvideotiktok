@@ -50,24 +50,31 @@ GAYA_TEMA = {
         "cerita LEGENDA / CERITA RAKYAT INDONESIA yang diceritakan ulang dengan seru dan dramatis untuk "
         "anak muda. Setia pada inti legenda aslinya (tokoh, kejadian penting, akhir cerita, dan pesan "
         "moralnya), tapi dibawakan hidup: banyak dialog, ketegangan, emosi, dan momen ajaib. "
-        "Tanpa darah atau kekerasan sadis. Tutup dengan pesan moral singkat."
+        "Sisipkan 1-3 momen LUCU ringan dari tokoh pendukung (celetukan, reaksi konyol) yang TIDAK mengubah "
+        "pakem cerita. Tanpa darah atau kekerasan sadis. Tutup dengan pesan moral singkat."
     ),
     "horor": (
-        "cerita HOROR kartun ala Indonesia yang bikin merinding (hantu lokal: kuntilanak, pocong, "
-        "tuyul, genderuwo, kuyang, wewe gombel, banaspati, babi ngepet, leak, vampir china/jiangshi; tempat: kos angker, sekolah malam, rumah nenek, jalan sepi, warung tengah "
-        "malam). Hantunya harus BENAR-BENAR SERAM: muncul tiba-tiba, berbisik, tertawa melengking, "
-        "mendekat pelan-pelan, menghilang lalu muncul lagi di belakang tokoh. Ketegangan naik pelan-pelan, ada momen jumpscare, dan ENDING TWIST yang bikin "
-        "penonton merinding atau mikir ulang. Tanpa darah/kekerasan sadis."
+        "cerita HOROR kartun yang diangkat dari KISAH NYATA yang viral / dipercaya warga, URBAN LEGEND, atau "
+        "LEGENDA HANTU Indonesia (sesuai bahan yang diberikan). Inti kisahnya (nama tempat, asal-usul, mitos, "
+        "pantangan, kejadian yang diceritakan orang) WAJIB setia pada bahan; jangan mengarang fakta baru. "
+        "Sampaikan sebagai kisah yang dipercaya ('konon', 'kata warga', 'kisah ini viral'), tokoh kartunnya fiksi. "
+        "Hantunya BENAR-BENAR SERAM: muncul tiba-tiba, berbisik, tertawa melengking, mendekat pelan, menghilang "
+        "lalu muncul di belakang tokoh. Ketegangan naik pelan-pelan, ada jumpscare, ending bikin merinding. "
+        "Tetap SERU & sedikit LUCU: 1-2 momen kocak kecil (tokoh penakut salah paham, celetukan polos, kaget "
+        "konyol) untuk napas sebelum seram lagi; JANGAN di puncak seram. Tanpa darah/kekerasan sadis."
     ),
     "lucu": (
         "cerita KOMEDI kartun sehari-hari Indonesia yang relate (anak kos, emak-emak, ojol, sekolah, "
-        "tetangga julid, kerja, nongkrong). Banyak salah paham, kejadian konyol beruntun, dialog "
-        "nyeleneh, dan PUNCHLINE di akhir yang bikin ngakak."
+        "tetangga julid, kerja, nongkrong) dengan ALUR UTUH yang nyambung seperti film pendek: satu tujuan, "
+        "satu masalah, salah paham yang makin bertumpuk (pola tiga kali), running gag yang muncul lagi di "
+        "akhir (callback), twist lucu yang petunjuknya sudah ditanam di awal, dan PUNCHLINE yang bikin ngakak. "
+        "Lucunya lahir dari kejadian & sifat tokoh, bukan lelucon acak. Boleh ada sedikit momen hangat."
     ),
     "horor-lucu": (
         "cerita HOROR KOMEDI kartun: awalnya benar-benar seram dan tegang (hantu lokal Indonesia), "
         "lalu berbalik jadi konyol — hantunya ternyata punya masalah receh, salah paham, atau "
-        "malah takut sama manusia. Ending punchline yang lucu. Tanpa darah/kekerasan."
+        "malah takut sama manusia. Alurnya utuh & nyambung (petunjuk twist ditanam sejak awal), komedi "
+        "makin pecah menjelang akhir, ending punchline yang lucu. Tanpa darah/kekerasan."
     ),
 }
 
@@ -287,23 +294,56 @@ IDE = {
         "danau Situ Bagendit. Pesan: jangan kikir, berbagi dengan sesama.",
     ],
     "horor": [
-        "pesanan ojek online ke alamat yang ternyata rumah kosong bertahun-tahun",
-        "chat WhatsApp dari nomor teman yang sudah pindah jauh, minta dibukain pintu jam 2 pagi",
-        "kos baru yang murah banget, tapi ada satu kamar yang dilarang dibuka",
-        "pulang les malam, angkot terakhir penumpangnya diam semua dan wajahnya pucat",
-        "lomba uji nyali di sekolah, tapi jumlah peserta bertambah satu",
-        "nenek di kampung selalu menyiapkan satu piring lebih saat makan malam",
-        "rekaman CCTV warung menunjukkan ada yang belanja tengah malam tanpa bayangan",
-        "suara ketukan dari dalam lemari kamar yang baru dipindah",
-        "jalan pintas lewat kebun bambu yang tidak pernah ada ujungnya",
-        "boneka di rumah peninggalan kakek yang posisinya selalu pindah",
-        "bidan desa didatangi tamu tengah malam, ternyata kepala tanpa badan (kuyang) mengincar bayi",
-        "anak yang main petak umpet sampai magrib hilang dibawa wewe gombel",
-        "bola api (banaspati) mengejar motor di jalan sepi tengah sawah",
-        "uang warga hilang tiap malam, lilin di rumah tetangga selalu menyala (babi ngepet)",
-        "suara langkah raksasa dan bau menyengat di pohon beringin tua (genderuwo)",
-        "turis menginap di Bali melihat kepala melayang dengan lidah menjulur (leak)",
-        "malam Imlek di pecinan, peti tua di klenteng terbuka dan vampir China gendut melompat keluar",
+        "KKN di Desa Penari (Jawa Timur) | FAKTA: Kisah horor yang viral di Twitter tahun 2019 lewat akun "
+        "SimpleMan, lalu difilmkan tahun 2022. Konon sekelompok mahasiswa KKN di desa terpencil di hutan Jawa "
+        "Timur melanggar pantangan desa. Muncul sosok penari cantik bernama Badarawuhi, suara gamelan di tengah "
+        "hutan, dan tempat terlarang yang tidak boleh didatangi. Pesan warga: hormati aturan tempat yang kamu datangi.",
+        "Lawang Sewu, Semarang | FAKTA: Gedung tua peninggalan Belanda, dulu kantor perusahaan kereta api "
+        "Hindia Belanda (NIS), dibangun awal 1900-an. Dijuluki Lawang Sewu (seribu pintu) karena pintu dan "
+        "jendelanya sangat banyak. Saat pendudukan Jepang, ruang bawah tanahnya konon dipakai sebagai penjara. "
+        "Banyak pengunjung mengaku melihat sosok noni Belanda dan mendengar suara dari ruang bawah tanah.",
+        "Si Manis Jembatan Ancol, Jakarta | FAKTA: Legenda urban Jakarta tentang arwah perempuan cantik bernama "
+        "Mariam yang konon meninggal tragis di sekitar Jembatan Ancol pada zaman dulu. Konon ia menampakkan diri "
+        "sebagai gadis manis yang menumpang kendaraan di malam hari lalu menghilang. Kisahnya pernah dibuat film "
+        "dan sinetron.",
+        "Asal-usul nama Pontianak | FAKTA: Legenda Kalimantan Barat: saat Sultan Syarif Abdurrahman Alkadrie "
+        "membuka wilayah di pertemuan Sungai Kapuas dan Sungai Landak (1771), rombongannya konon diganggu "
+        "kuntilanak. Sultan mengusirnya dengan tembakan meriam, lalu tempat itu dinamai Pontianak (dari kata "
+        "kuntilanak). Tradisi meriam karbit di sana dikaitkan dengan kisah ini.",
+        "Wewe Gombel, Semarang | FAKTA: Legenda Jawa Tengah dari daerah Bukit Gombel, Semarang. Wewe gombel "
+        "konon sosok perempuan tua yang menyembunyikan anak-anak yang ditelantarkan orang tuanya atau main "
+        "sampai magrib, dan baru mengembalikannya bila orang tuanya menyesal. Pesan: anak pulang sebelum magrib, "
+        "orang tua sayangi anaknya.",
+        "Pantangan baju hijau di Pantai Selatan | FAKTA: Mitos pesisir selatan Jawa (seperti Parangtritis dan "
+        "Pelabuhan Ratu): pengunjung dilarang memakai baju hijau karena konon warna kesukaan Nyi Roro Kidul, "
+        "dan yang melanggar bisa 'diambil' ombak. Ombak pantai selatan memang besar dan berbahaya (arus balik), "
+        "jadi warga selalu mengingatkan untuk berhati-hati.",
+        "Pasar Setan Gunung Lawu | FAKTA: Cerita yang sering dibagikan pendaki Gunung Lawu (perbatasan Jawa "
+        "Tengah & Jawa Timur): di jalur pendakian konon terdengar suara pasar ramai orang tawar-menawar padahal "
+        "tidak ada siapa pun. Pendaki dianjurkan tetap sopan, tidak sombong, dan tidak berkata kasar di gunung.",
+        "Kuyang dari Kalimantan | FAKTA: Legenda Kalimantan tentang manusia (biasanya perempuan) penganut ilmu "
+        "hitam yang kepalanya bisa lepas dan terbang di malam hari dengan organ tubuh menjuntai, konon mengincar "
+        "bayi dan ibu yang baru melahirkan. Warga memasang benda tajam seperti duri atau daun berduri di sekitar "
+        "rumah untuk menangkalnya.",
+        "Heboh babi ngepet di Depok 2021 | FAKTA: April 2021 warga Depok heboh menangkap 'babi ngepet' yang "
+        "dikira pesugihan pencuri uang. Belakangan polisi mengungkap kejadian itu rekayasa: babinya dibeli "
+        "online dan pembuat hoaksnya ditangkap. Mitos babi ngepet sendiri dipercaya turun-temurun: orang yang "
+        "berubah jadi babi untuk mencuri uang, dijaga temannya yang menunggui lilin.",
+        "Pocong dan tali yang lupa dilepas | FAKTA: Kepercayaan warga di Jawa: pocong konon arwah yang kain "
+        "kafannya masih terikat karena tali pocongnya lupa dilepas saat dimakamkan, sehingga ia meloncat-loncat "
+        "dan menampakkan diri untuk minta talinya dibuka.",
+        "Tuyul pencuri uang | FAKTA: Kepercayaan di Jawa: tuyul makhluk kecil seperti anak botak yang konon "
+        "dipelihara orang untuk pesugihan dan disuruh mencuri uang tetangga. Warga percaya tuyul bisa dikecoh "
+        "dengan menaruh kepiting, kacang hijau, atau mainan karena tuyul suka bermain dan lupa tugasnya.",
+        "Genderuwo di pohon besar | FAKTA: Mitos Jawa tentang genderuwo, makhluk besar berbulu lebat berbau "
+        "menyengat yang konon tinggal di pohon besar, batu besar, atau bangunan tua. Konon suka menggoda manusia "
+        "dan bisa menyamar jadi orang yang dikenal.",
+        "Leak di Bali | FAKTA: Dalam kepercayaan Bali, leak adalah orang yang mempelajari ilmu hitam dan konon bisa "
+        "berubah wujud (misalnya kepala melayang atau bola api) di malam hari. Kisahnya terkait mitologi Calon "
+        "Arang dan Rangda dalam pertunjukan Barong.",
+        "Alas Roban, Batang | FAKTA: Hutan di jalur Pantura Jawa Tengah (Kabupaten Batang) yang terkenal "
+        "dengan tanjakan dan tikungan tajamnya. Sejak lama warga dan sopir truk bercerita tentang kejadian "
+        "mistis di sana, sehingga banyak yang membunyikan klakson sebagai tanda permisi saat melintas.",
     ],
     "lucu": [
         "salah kirim pesan curhat ke grup keluarga",
@@ -651,8 +691,12 @@ Judul baru, jangan mirip: {hindari}
 Balas HANYA JSON: {{"judul": "...", "tokoh": ["nama tokoh yang dipakai"], "rencana": {{"tujuan": "...",
 "masalah": "...", "twist": "...", "alur": ["..."], "tempat": ["..."]}},
 "baris": [{{"bicara": "Narator", "kalimat": "...", "gaya": "...", "suasana": "tegang"}}]}}"""
+    global _TEMPAT_KARTUN
+    _TEMPAT_KARTUN = {}
     if tema == "kisah":
         dasar += "\n\n" + _blok_kisah()
+    elif tema in ALUR_KARTUN:
+        dasar += "\n\n" + _blok_kartun(tema)
     terbaik, nilai_terbaik, catatan, sebelumnya = None, -1, "", None
     lapor("✍️ Menulis cerita (alur direncanakan dulu)...")
     for putaran in range(3):
@@ -682,7 +726,11 @@ Balas HANYA JSON: {{"judul": "...", "tokoh": ["nama tokoh yang dipakai"], "renca
                                                  f"yang bicara; tempat & waktu tiap baris konsisten dan setiap "
                                                  f"perpindahan diceritakan Narator; 8 babak (hook, perkenalan, masalah, "
                                                  f"konflik naik, titik terendah, twist yang petunjuknya sudah ditanam, "
-                                                 f"resolusi, pesan) lengkap & berurutan") if tema == "kisah" else "")
+                                                 f"resolusi, pesan) lengkap & berurutan") if tema == "kisah" else
+                                       (f"\n- \"karakter\": 8 babak ({ALUR_KARTUN[tema][0]}) lengkap & berurutan; "
+                                        f"tempat & waktu tiap baris konsisten dan setiap perpindahan diceritakan "
+                                        f"Narator; tokoh bertindak sesuai sifatnya; "
+                                        f"{ALUR_KARTUN[tema][1]}") if tema in ALUR_KARTUN else "")
         if nilai > nilai_terbaik:
             terbaik, nilai_terbaik = hasil, nilai
         if nilai >= 8:
@@ -693,6 +741,10 @@ Balas HANYA JSON: {{"judul": "...", "tokoh": ["nama tokoh yang dipakai"], "renca
     if not terbaik:
         return None, None, None
     lapor(f"✅ Cerita siap (nilai juri {nilai_terbaik}/10)")
+    if tema in ALUR_KARTUN:     # simpan daftar tempat rencana penulis untuk mengunci latar
+        for t in ((terbaik.get("rencana") or {}).get("tempat") or []):
+            if isinstance(t, dict) and t.get("kode") and t.get("gambar"):
+                _TEMPAT_KARTUN[_kode(t["kode"])] = t
     baris = [b for b in terbaik["baris"] if isinstance(b, dict) and str(b.get("kalimat", "")).strip()]
     tokoh = [str(t) for t in (terbaik.get("tokoh") or []) if str(t).strip()]
     return baris, str(terbaik.get("judul") or "").strip(), tokoh
@@ -806,6 +858,81 @@ def _kunci_tempat_kisah(cerita, baris):
     if latar:
         cerita["latar"] = latar
     return cerita
+
+# ================================================================ CERITA KARTUN: alur seperti Kisah 3D + lucu
+ALUR_KARTUN = {   # tema: (8 babak, syarat tambahan juri)
+    "horor": ("HOOK seram dari kisah aslinya ('Kisah ini konon benar-benar terjadi di...'), PERKENALAN tokoh + "
+              "tempat + tanam 1 petunjuk, KEJADIAN ANEH pertama, TEROR NAIK, PUNCAK/JUMPSCARE, TERBONGKAR sesuai "
+              "kisah/mitos aslinya, AKHIR yang merinding, PESAN + pertanyaan 'Kamu percaya?'",
+              "isi kisah setia pada bahan kisah nyata/legenda; ada 1-2 momen lucu kecil yang tidak merusak ketegangan"),
+    "lucu": ("HOOK absurd, PERKENALAN + tanam petunjuk/running gag, MASALAH kecil, SALAH PAHAM BERTUMPUK (pola "
+             "tiga kali), KACAU DI PUNCAK, TWIST LUCU (callback ke petunjuk), AKIBAT/kena batunya, PUNCHLINE + "
+             "ajakan komentar",
+             "benar-benar lucu: minimal 4 momen yang bikin ketawa, lucunya dari kejadian bukan celetukan acak"),
+    "horor-lucu": ("HOOK seram, PERKENALAN + tanam petunjuk, KEJADIAN SERAM, TEROR NAIK, PUNCAK SERAM, TWIST berbalik "
+                   "KONYOL (hantunya punya masalah receh/salah paham), KEKACAUAN LUCU, PUNCHLINE + ajakan komentar",
+                   "seram dulu lalu berbalik lucu; twistnya masuk akal karena petunjuk sudah ditanam"),
+    "legenda": ("HOOK, PERKENALAN tokoh legenda, MASALAH, KONFLIK NAIK, PUNCAK, KEAJAIBAN/KUTUKAN sesuai pakem, "
+                "AKHIR sesuai pakem, PESAN MORAL + pertanyaan",
+                "setia pada pakem legenda; ada 1-3 momen lucu ringan dari tokoh pendukung"),
+}
+_TEMPAT_KARTUN = {}
+
+
+def _kode(t):
+    return re.sub(r"[^a-z0-9_]+", "_", str(t).strip().lower()).strip("_")[:40] or "tempat"
+
+
+def _blok_kartun(tema):
+    babak = ALUR_KARTUN[tema][0]
+    return f"""KHUSUS CERITA KARTUN - STRUKTUR 8 BABAK (ikuti urutannya, tiap babak AKIBAT babak sebelumnya):
+{babak}.
+Bagi baris kira-kira: hook 1, perkenalan 2-3, lalu babak tengah 2-4 baris, penutup 1-2 baris.
+
+TEMPAT & WAKTU (WAJIB): di "rencana" tulis "tempat" sebagai daftar 2-3 OBJEK:
+{{"kode": "rumah_nek_warsih", "nama": "Rumah Nek Warsih", "gambar": "deskripsi visual tempat dalam bahasa Inggris
+15-25 kata (benda khas, suasana)", "luar": false}}.
+Tiap baris punya "tempat" (salah satu kode itu) dan "waktu" (pagi | siang | sore | malam). Tempat/waktu hanya
+boleh berganti kalau Narator menceritakan perpindahannya di baris itu ("Malam itu, di pos ronda..."). Tokoh yang
+bicara harus memang ada di tempat itu.
+Format tiap baris: {{"bicara": "...", "kalimat": "...", "gaya": "...", "suasana": "...", "tempat": "rumah_nek_warsih", "waktu": "malam"}}"""
+
+
+def _kunci_tempat_kartun(cerita, baris):
+    """Cerita Kartun: latar tiap adegan dikunci sesuai tempat & waktu di naskah final (tidak loncat),
+    kartu tempat/waktu otomatis muncul saat berganti. Kalau penulis tidak memberi tempat, cerita dibiarkan."""
+    adegan = cerita.get("adegan") or []
+    peta = dict(_TEMPAT_KARTUN)
+    if not peta or len(adegan) != len(baris) or not any(_kode(b.get("tempat", "")) in peta for b in baris):
+        return cerita
+    label_waktu = {"pagi": "Pagi", "siang": "Siang", "sore": "Sore", "malam": "Malam", "subuh": "Subuh"}
+    latar, sebelum = {}, None
+    tempat_akhir, waktu_akhir = None, "malam" if cerita.get("tema") in ("horor", "horor-lucu") else "siang"
+    for a, b in zip(adegan, baris):
+        tk = _kode(b.get("tempat", ""))
+        tempat = tk if tk in peta else tempat_akhir
+        waktu = str(b.get("waktu") or waktu_akhir).lower()
+        if waktu not in WAKTU_LANGIT:
+            waktu = waktu_akhir
+        if not tempat:
+            continue
+        tempat_akhir, waktu_akhir = tempat, waktu
+        info = peta[tempat]
+        kode = f"{tempat}_{waktu}"
+        if kode not in latar:
+            latar[kode] = {"gambar": str(info.get("gambar", "")), "luar": bool(info.get("luar")),
+                           "langit": WAKTU_LANGIT[waktu]}
+        a["latar"] = kode
+        if (tempat, waktu) != sebelum:
+            nama = str(info.get("nama") or tempat.replace("_", " ")).strip()
+            a["kartu"] = f"{label_waktu.get(waktu, waktu.title())} · {nama[:1].upper() + nama[1:]}"[:42]
+        elif a.get("kartu"):
+            a["kartu"] = ""
+        sebelum = (tempat, waktu)
+    if latar:
+        cerita["latar"] = latar
+    return cerita
+
 
 _KATA_3D = None
 
@@ -1303,6 +1430,9 @@ def buang_setan(cerita, cadangan):
     return cerita
 
 
+IDE["horor"] = IDE["horor"] + IDE.get("wonogiri", [])   # mitos asli Wonogiri ikut jadi bahan Horor (kisah nyata)
+
+
 def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=None, lanjutan=None):
     """Tulis naskah. Mode berbayar: semua tahap memakai model Gemini PRO (alur lebih matang)."""
     global _pakai_pro
@@ -1323,6 +1453,8 @@ def _buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=N
         except Exception:
             custom = None
         tema = custom["dasar"] if custom else "horor"
+    if tema == "wonogiri":            # menu Horor Wonogiri dihapus: jadwal/tombol lama diarahkan ke Horor
+        tema = "horor"
     if tema not in GAYA_TEMA:
         tema = "horor"
     hindari = ", ".join(_baca_riwayat()[-25:]) or "-"
@@ -1335,7 +1467,7 @@ def _buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=N
         pemeran = karakter.daftar_teks(tanpa_setan=(tema == "fakta"))   # fakta unik: tanpa tokoh hantu/setan
 
     ide = _pilih_fakta() if tema == "fakta" else random.choice(IDE[tema])
-    if tema in ("legenda", "wonogiri", "fakta", "kisah") and legenda:
+    if tema in ("legenda", "horor", "fakta", "kisah") and legenda:
         # cocokkan dengan daftar (supaya pakem/fakta ikut terpakai), kalau tidak ada pakai teks bebas
         cocok = [x for x in IDE[tema] if legenda.lower()[:25] in x.lower() or
                  x.split(" - ")[0].split(" | ")[0].split(" (")[0].lower() in legenda.lower()]
@@ -1388,13 +1520,14 @@ def _buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=N
         blok_ide = (f"Topik: {judul_ide.strip()}\nFAKTA ASLI (WAJIB dipakai apa adanya: nama tempat, "
                     f"kecamatan, mitos, pantangan. Jangan mengarang fakta lain tentang tempat ini. Tokoh dan "
                     f"kejadian boleh fiksi, sampaikan sebagai 'kata warga'/'konon'):\n{fakta.strip()}\n"
-                    f"Caption wajib menyebut nama tempatnya dan memuat #wonogiri #ceritamistis.")
+                    f"Caption wajib menyebut nama tempat/asal kisahnya dan memuat #kisahnyata #ceritahoror #misteri.")
     elif tema == "legenda":
         blok_ide = (f"Legenda: {ide}\nGunakan versi cerita rakyat yang PALING UMUM dikenal; jangan mengubah "
                     f"tokoh utama, kejadian penting, dan akhir ceritanya.")
     else:
         blok_ide = f"Ide awal (kembangkan dengan kreatif, boleh diubah asal tetap seru): {ide}"
-    if tema not in ("legenda", "wonogiri", "fakta") and not lanjutan and getattr(config, "PREMIS_AI", True):
+    if tema not in ("legenda", "wonogiri", "fakta") and "| FAKTA:" not in ide and not lanjutan \
+            and getattr(config, "PREMIS_AI", True):
         premis = _premis_terbaik(tema, ide, utama, pemeran, hindari, lapor)
         if premis:
             blok_ide += f"\nPREMIS TERPILIH (WAJIB dipakai sebagai inti cerita): {premis}"
@@ -1639,6 +1772,9 @@ Balas HANYA JSON:
         for l in cerita.get("latar", []) if l.get("kode")}
     if tema == "kisah" and obrolan:       # Kisah 3D: tempat & waktu dikunci sesuai naskah final
         cerita = _kunci_tempat_kisah(cerita, obrolan)
+    elif tema in ALUR_KARTUN and obrolan and not custom:   # Cerita Kartun: sama, dengan tempat dari penulis
+        cerita["tema"] = tema
+        cerita = _kunci_tempat_kartun(cerita, obrolan)
     cerita["tema"] = tema
     if custom:
         cerita["tema_custom"], cerita["tema_nama"] = custom["kode"], custom["nama"]
