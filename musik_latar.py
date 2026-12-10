@@ -18,8 +18,12 @@ def _env(n, serang=0.005, lepas=0.4):
 def _nada(f, lama, lepas=0.4, harmonik=((1, 1.0),), keras=0.3):
     n = int(SR * lama)
     t = np.arange(n) / SR
-    s = sum(a * np.sin(2 * np.pi * f * h * t) for h, a in harmonik)
-    return s * _env(n, 0.004, lepas) * keras
+    s = sum(a * np.sin(2 * np.pi * f * h * t) for h, a in harmonik if f * h < 7000)   # tanpa nada terlalu tinggi
+    env = _env(n, 0.008, lepas)
+    ujung = min(n, int(SR * 0.06))                 # 60 ms terakhir memudar ke nol: tanpa bunyi 'klik'
+    if ujung > 0:
+        env[-ujung:] *= np.linspace(1, 0, ujung) ** 2
+    return s * env * keras
 
 
 def _tambah(buf, sinyal, mulai):
@@ -40,7 +44,12 @@ def horor(lama, rng):
     lfo = 0.6 + 0.4 * np.sin(2 * np.pi * 0.07 * t)
     dengung = (np.sin(2 * np.pi * 55 * t) + 0.7 * np.sin(2 * np.pi * 55.6 * t)
                + 0.35 * np.sin(2 * np.pi * 82.4 * t)) * 0.10 * lfo
-    angin = _haluskan(rng.standard_normal(n), 120) * (0.5 + 0.5 * np.sin(2 * np.pi * 0.05 * t + 1)) * 0.5
+    desir = rng.standard_normal(n)              # angin: hanya frekuensi rendah (tanpa desis 'kresek')
+    X = np.fft.rfft(desir)
+    X *= 1 / (1 + (np.fft.rfftfreq(n, 1 / SR) / 450) ** 8)
+    desir = np.fft.irfft(X, n)
+    desir /= np.sqrt(np.mean(desir ** 2)) + 1e-9
+    angin = desir * 0.03 * (0.5 + 0.5 * np.sin(2 * np.pi * 0.05 * t + 1))
     buf = dengung + angin
     skala = [220.0, 233.1, 261.6, 293.7, 311.1, 349.2, 392.0]  # A frigia (gelap)
     waktu = rng.uniform(2, 5)
@@ -72,7 +81,7 @@ def lucu(lama, rng):
             # ketukan kayu lembut (nada murni, bukan derau -> tidak terdengar "kresek")
             m = int(SR * 0.05)
             tt = np.arange(m) / SR
-            klik = np.sin(2 * np.pi * 1650 * tt) * np.exp(-tt * 140)
+            klik = np.sin(2 * np.pi * 1650 * tt) * np.exp(-tt * 140) * np.clip(tt / 0.003, 0, 1)
             _tambah(buf, klik * 0.035, waktu)
         waktu += ketuk / 2
         i += 1

@@ -309,11 +309,15 @@ def suara_gemini(teks, path, voice, watak, gaya):
     """Suara ekspresif Gemini. Simpan mp3. Kembalikan [] (tanpa waktu per kata).
     Dijaga supaya AI tidak ikut membacakan arahan gayanya."""
     n_kata = max(1, len(teks.split()))
-    batas_wajar = n_kata / 1.6 + 1.8          # detik maksimal yang masuk akal untuk kalimat ini
-    arahan = (f"Kamu adalah {watak}. {konteks_cerita}Ucapkan kalimat ini seperti aktor pengisi suara film kartun, "
-              f"{gaya or 'ekspresif dan natural'}, penuh penghayatan sesuai karaktermu. {JAGA_SUARA} "
-              f"JANGAN ucapkan arahan ini, ucapkan hanya kalimatnya")
-    for prompt in (f"{arahan}:\n\"{teks}\"", teks):   # kalau kepanjangan, ulangi tanpa arahan
+    batas_wajar = n_kata / 1.4 + 2.4          # detik maksimal (ekspresif boleh ada jeda dramatis)
+    emosi = gaya or "ekspresif dan natural"
+    arahan = (f"Kamu aktor pengisi suara film kartun Indonesia yang sangat ekspresif. Karaktermu: {watak}. "
+              f"{konteks_cerita}EMOSI kalimat ini: {emosi}. Bawakan emosinya dengan KUAT dan jelas terdengar, "
+              f"jangan datar seperti membaca: mainkan tinggi-rendah nada, cepat-lambat, keras-pelan, tekanan "
+              f"di kata penting, napas, desahan, tawa kecil, getar, atau bisikan bila sesuai emosinya. "
+              f"{JAGA_SUARA} JANGAN ucapkan arahan ini, ucapkan HANYA kalimatnya persis")
+    pendek = f"Ucapkan dengan {emosi}, ekspresif seperti aktor kartun"
+    for prompt in (f"{arahan}:\n\"{teks}\"", f"{pendek}:\n\"{teks}\""):   # kepanjangan -> arahan singkat
         _rapikan_audio(_gemini_sekali(prompt, voice), path)
         if durasi(path) <= batas_wajar:
             return []
@@ -372,7 +376,7 @@ EFEK_SUARA = {   # efek khas tiap tokoh (dipakai untuk Gemini maupun suara cadan
     "kuyang": "aecho=0.8:0.7:90|180:0.35|0.2,flanger=delay=3:depth=2",
     "genderuwo": _geser_nada(0.74) + ",lowpass=f=3200,aecho=0.8:0.6:35:0.3",
     "wewe": _geser_nada(0.9) + ",vibrato=f=4.5:d=0.2,aecho=0.8:0.7:80:0.3",
-    "api": _geser_nada(0.85) + ",acrusher=bits=10:mix=0.22,aecho=0.8:0.6:40:0.25",
+    "api": _geser_nada(0.85) + ",aecho=0.8:0.6:40:0.25,chorus=0.5:0.9:30:0.4:0.25:2",   # tanpa acrusher (bunyi kresek)
     "babi": _geser_nada(0.9) + ",chorus=0.5:0.9:40:0.4:0.3:1.5",
     "leak": _geser_nada(0.84) + ",aecho=0.8:0.8:200:0.35",
     "vampir": _geser_nada(0.82) + ",lowpass=f=3600,vibrato=f=4:d=0.12",
@@ -391,7 +395,7 @@ EFEK_ALAMI.update({
 })
 
 
-def terapkan_efek(path, k, gaya="", ekspresi="", alami=False):
+def terapkan_efek(path, k, gaya="", ekspresi="", alami=False, tanpa_emosi=False):
     """Tambahkan efek khas tokoh + nuansa emosi (gemetar, bisik, teriak) ke file suara.
     alami=True (suara ElevenLabs): emosi sudah dibawakan oleh suaranya sendiri, jadi hanya efek khas tokoh
     (gaung kunti, suara berat genderuwo, dll) yang ditambahkan, tanpa mengubah tinggi nada."""
@@ -400,8 +404,8 @@ def terapkan_efek(path, k, gaya="", ekspresi="", alami=False):
     if efek:
         saring.append(efek)
     t = f"{gaya} {ekspresi}".lower()
-    if alami:
-        t = ""
+    if alami or tanpa_emosi:
+        t = ""                 # emosi sudah dibawakan suaranya sendiri (ElevenLabs/Gemini): nada tidak diolah lagi
     # tinggi-rendah suara mengikuti emosi tokoh & suasana cerita (lebih tinggi saat panik/senang,
     # lebih berat saat marah/sedih/seram), tanpa mengubah durasi
     f = 1.0
@@ -409,7 +413,7 @@ def terapkan_efek(path, k, gaya="", ekspresi="", alami=False):
         if any(x in t for x in kata):
             f = kali
             break
-    if alami:
+    if alami or tanpa_emosi:
         pass
     elif tema_cerita in ("horor", "wonogiri") and f <= 1.0:
         f *= 0.98                     # suasana horor: sedikit lebih berat & gelap

@@ -355,7 +355,7 @@ def _naskah_dan_suara(tema, utama, nama_tokoh, lanjutan, kerja, lapor, wajib_gem
             if _durasi_aman(mp3):
                 # suara ElevenLabs/Gemini sudah membawakan emosinya sendiri: cukup efek khas tokoh (alami)
                 media.terapkan_efek(mp3, k, f'{a.get("gaya", "")} {a.get("suasana", "")}', ekspresi[i],
-                                    alami=(i in batas_el) or gemini[-1])
+                                    alami=i in batas_el, tanpa_emosi=gemini[-1])
             lama = _durasi_aman(mp3)
             if lama is None:  # file suara rusak/kosong -> buat ulang pakai suara cadangan
                 gemini[-1] = False

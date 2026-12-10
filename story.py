@@ -493,7 +493,8 @@ ATURAN WAJIB:
 - Penutup kembali ke situasi baris 1 (callback) + 1 pertanyaan ke penonton.
 - Narator maksimal 2 baris. Bahasa ngobrol santai (nggak, banget, kok, dong), mudah dimengerti anak SD.
 - Fakta HARUS akurat sesuai bahan: jangan mengarang angka/klaim baru.
-- "gaya" = cara mengucapkan singkat (contoh: "kaget heboh", "polos penasaran", "ngeles kocak").
+- "gaya" = arahan AKTING suara yang hidup: emosi + kekuatan + tempo (contoh: "kaget heboh sampai teriak",
+  "polos penasaran, pelan", "ngeles kocak sambil ketawa", "takjub berbisik"). Tiap baris emosinya beda.
 - "suasana" salah satu: lucu | heboh | tegang | lega | sedih | seram.
 Balas HANYA JSON: {{"baris": [{{"bicara": "Narator", "kalimat": "...", "gaya": "...", "suasana": "lucu"}}]}}"""
     terbaik, nilai_terbaik, catatan = None, -1, ""
@@ -637,7 +638,9 @@ ATURAN ASYIK:
   karena tokohnya bicara sendiri. Dialog sekitar separuh baris.
 - Baris terakhir: 1 kalimat pesan/punchline + ajakan komentar yang BERHUBUNGAN dengan cerita.
 PANJANG: {bmin}-{bmaks} baris, total {kata} kata. Tiap baris 1-2 kalimat utuh (maks ±20 kata).
-"gaya" = cara mengucapkan, singkat (contoh: "berbisik takut", "teriak panik", "lirih terharu").
+"gaya" = arahan AKTING suara yang hidup: emosi + kekuatan + tempo (contoh: "berbisik gemetar ketakutan,
+pelan", "teriak panik napas terengah, cepat", "ketawa ngakak sampai tersedak", "lirih terharu menahan tangis",
+"ngomel kesal nada naik", "polos penasaran, polos sekali"). Tiap baris emosinya beda sesuai kejadian.
 "suasana" salah satu: seram | tegang | lucu | sedih | lega | heboh.
 Judul baru, jangan mirip: {hindari}
 Balas HANYA JSON: {{"judul": "...", "tokoh": ["nama tokoh yang dipakai"], "rencana": {{"tujuan": "...",
