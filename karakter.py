@@ -303,6 +303,7 @@ WATAK_NARATOR = {
     "kisah": "pendongeng kisah desa yang hangat dan menyentuh, tempo tenang, penuh penghayatan, kadang lirih saat sedih",
     "fakta": "pembawa acara pengetahuan yang antusias, ceria, dan bikin penasaran, seperti host acara sains anak",
     "horor": "pendongeng horor bersuara dalam dan misterius, kadang berbisik, membuat merinding",
+    "kisah-kartun": "pendongeng kisah kampung yang hangat dan jenaka, tempo santai, lirih saat haru, ceria saat lucu",
     "lucu": "narator komedi yang heboh dan jenaka seperti pembawa acara lawak, banyak penekanan lucu",
     "horor-lucu": "narator dramatis yang sok seram tapi kocak, suka berlebihan lalu menahan tawa",
     "legenda": "pendongeng Indonesia yang hangat, dramatis, dan penuh penghayatan",

@@ -416,7 +416,8 @@ def _konteks(cerita):
     suasana = {"horor": "cerita horor yang mencekam", "lucu": "cerita komedi yang kocak",
                "fakta": "video fakta unik yang seru, ceria, dan bikin penasaran",
                "horor-lucu": "cerita horor-komedi: seram tapi lucu", "legenda": "dongeng legenda Indonesia",
-               "wonogiri": "cerita horor misteri dari Wonogiri"}
+               "wonogiri": "cerita horor misteri dari Wonogiri",
+               "kisah-kartun": "kisah kampung yang menyentuh, hangat, dan lucu"}
     t = suasana.get(cerita.get("tema"), f"cerita {cerita.get('tema', '')}")
     ringkas = str(cerita.get("ringkasan") or "")[:160]
     return f"Ini {t} berjudul \"{str(cerita.get('judul', ''))[:60]}\". {ringkas} ".replace("  ", " ")
@@ -693,7 +694,7 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
     if not lagu and config.MUSIK_OTOMATIS and musik_latar:
         try:
             bagian = None
-            if cerita["tema"] == "kisah":   # Kisah 3D: musik ikut perasaan tiap adegan (sedih/senang/tegang)
+            if cerita["tema"] in ("kisah", "kisah-kartun"):   # musik ikut perasaan tiap adegan (sedih/senang/tegang)
                 bagian, t_ = [], SAMPUL_AWAL
                 for a_, d_ in zip(cerita["adegan"], data):
                     bagian.append((t_, d_["lama"], a_.get("suasana", "")))

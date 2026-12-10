@@ -24,7 +24,8 @@ W, H = 1080, 1920
 URL_FONT = "https://github.com/google/fonts/raw/main/ofl/anton/Anton-Regular.ttf"
 NAMA_CHANNEL = config.env("NAMA_CHANNEL", "CERITA WARGA PIXEL")
 LABEL_TEMA = {"fakta": "FAKTA UNIK", "horor": "HOROR", "lucu": "KOMEDI", "horor-lucu": "HOROR KOMEDI", "legenda": "LEGENDA",
-              "wonogiri": "MISTERI WONOGIRI", "kisah": "KISAH DESA"}
+              "wonogiri": "MISTERI WONOGIRI", "kisah": "KISAH DESA",
+              "kisah-kartun": "KISAH KAMPUNG"}
 # (warna aksen, warna cahaya tokoh, warna bayangan grading)
 GAYA = {"fakta": ((0, 150, 255), (120, 230, 255), (5, 35, 70)),
         "horor": ((214, 28, 40), (90, 170, 255), (10, 30, 60)),
@@ -32,7 +33,8 @@ GAYA = {"fakta": ((0, 150, 255), (120, 230, 255), (5, 35, 70)),
         "horor-lucu": ((140, 60, 255), (255, 90, 170), (30, 12, 60)),
         "lucu": ((255, 140, 0), (255, 220, 90), (60, 25, 0)),
         "legenda": ((20, 150, 100), (255, 210, 120), (10, 40, 30)),
-        "kisah": ((232, 150, 50), (255, 214, 140), (45, 25, 8))}
+        "kisah": ((232, 150, 50), (255, 214, 140), (45, 25, 8)),
+        "kisah-kartun": ((240, 120, 60), (255, 214, 140), (45, 22, 10))}
 
 
 def _font(ukuran):
@@ -78,7 +80,7 @@ def _tokoh(nama, ekspresi, tinggi, pose=None):
     k = karakter.cari(nama) or {}
     if k.get("gaya3d"):          # tokoh Kisah 3D
         import warga3d
-        tinggi = int(tinggi * 0.62)    # kepala besar: jangan terlalu memenuhi sampul
+        tinggi = int(tinggi * 0.82)    # topi/caping tetap muat di sampul
         im, _, _ = warga3d.tokoh(k["nama"], ekspresi if ekspresi in warga3d.EKSPRESI else "kaget",
                                  2 if buka > 0.5 else 1, 0, tinggi, pose or {})
     else:

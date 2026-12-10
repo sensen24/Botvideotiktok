@@ -297,7 +297,7 @@ def kisah_emosi(lama, rng, bagian, gamelan=False):
 
 def buat(path, lama, tema, seed=0, bagian=None, gamelan=False):
     rng = np.random.default_rng(seed)
-    if tema == "kisah" and bagian:     # Kisah 3D: musik mengikuti perasaan tiap bagian cerita
+    if tema in ("kisah", "kisah-kartun") and bagian:     # Kisah 3D & Kisah Kartun: musik ikut perasaan cerita
         mono = kisah_emosi(lama + 1, rng, bagian, gamelan)
     else:
         gaya = {"lucu": lucu, "fakta": lucu, "legenda": legenda, "kisah": legenda}.get(tema, horor)

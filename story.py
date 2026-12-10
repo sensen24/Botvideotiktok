@@ -63,6 +63,16 @@ GAYA_TEMA = {
         "Tetap SERU & sedikit LUCU: 1-2 momen kocak kecil (tokoh penakut salah paham, celetukan polos, kaget "
         "konyol) untuk napas sebelum seram lagi; JANGAN di puncak seram. Tanpa darah/kekerasan sadis."
     ),
+    "kisah-kartun": (
+        "KISAH KAMPUNG yang seru, menyentuh, dan LUCU dengan tokoh kartun (gaya kisah inspiratif seperti 'Kisah 3D'): "
+        "kehidupan sehari-hari di gang/kampung Indonesia (kos Mak Ijah, pangkalan ojol, pos ronda, warung, sekolah, "
+        "rumah Nek Warsih). Buka dengan HOOK misteri/emosi ('Tiap malam Bang Jali selalu menyisihkan satu bungkus nasi...'), "
+        "konflik yang makin seru, dan TWIST yang bikin terharu (orang yang dikira galak/jahat ternyata baik, barang "
+        "sepele ternyata berharga, rahasia kebaikan yang terbongkar). Banyak momen LUCU dari sifat tokohnya (Mak Ijah "
+        "galak dengan sapunya, Pak RT sok berani, Bang Jali suka ngeles, Dodi polos kepo, Ustad Gopur & Mbah Suro sok "
+        "sakti), tapi ending tetap hangat. Realistis: TANPA hantu/sihir. Tutup dengan 1 kalimat pesan yang menyentuh + "
+        "ajakan komentar. Tokoh diperkenalkan Narator dulu sebelum bicara."
+    ),
     "lucu": (
         "cerita KOMEDI kartun sehari-hari Indonesia yang relate (anak kos, emak-emak, ojol, sekolah, "
         "tetangga julid, kerja, nongkrong) dengan ALUR UTUH yang nyambung seperti film pendek: satu tujuan, "
@@ -345,6 +355,20 @@ IDE = {
         "dengan tanjakan dan tikungan tajamnya. Sejak lama warga dan sopir truk bercerita tentang kejadian "
         "mistis di sana, sehingga banyak yang membunyikan klakson sebagai tanda permisi saat melintas.",
     ],
+    "kisah-kartun": [
+        "Mak Ijah si ibu kos galak diam-diam selalu membayar uang kuliah anak kosnya yang menunggak",
+        "Bang Jali selalu menyisihkan satu bungkus nasi tiap malam, ternyata untuk kakek penjaga palang kereta",
+        "Dodi menabung receh berbulan-bulan untuk membelikan kacamata baru Nek Warsih",
+        "Pak RT Darto yang penakut berani masuk rumah terbakar demi menyelamatkan kucing Dodi",
+        "Mas Gendeng yang dianggap gila ternyata dulu guru yang menyelamatkan murid-muridnya dari banjir",
+        "Raka pura-pura sakit tiap Jumat, ternyata diam-diam bekerja demi biaya berobat ibunya",
+        "Sari kalah lomba cerdas cermat karena menolong peserta lain yang pingsan",
+        "Ustad Gopur yang sok sakti akhirnya mengaku tidak bisa apa-apa, tapi justru warga makin sayang padanya",
+        "Mbah Suro diam-diam merawat makam tua yang ternyata makam sahabat masa kecilnya",
+        "dompet berisi foto lama ditemukan Bang Jali, pemiliknya ternyata pelanggan pertamanya 10 tahun lalu",
+        "warga kampung patungan membuat kejutan ulang tahun untuk Mak Ijah yang selalu galak",
+        "Nek Warsih menunggu surat dari cucunya setiap sore di depan gang, Dodi diam-diam menulisinya surat",
+    ],
     "lucu": [
         "salah kirim pesan curhat ke grup keluarga",
         "pura-pura sakit biar nggak sekolah, tapi emak terlalu peka",
@@ -434,6 +458,8 @@ GAYA_GAMBAR = {  # gaya gambar LATAR saja; suasana/warna/waktu diambil dari desk
              "detailed props, Indonesian horror, eerie haunted atmosphere, deep shadows, thin fog",
     "lucu": "flat 2D vector cartoon background illustration, clean bold shapes, soft gradients, "
             "detailed props, cheerful atmosphere",
+    "kisah-kartun": "flat 2D vector cartoon background illustration, Indonesian kampung neighborhood, clean bold "
+                    "shapes, soft gradients, detailed props, warm heartfelt cinematic lighting",
     "horor-lucu": "flat 2D vector cartoon background illustration, clean bold shapes, soft gradients, "
                   "detailed props, mysterious but playful atmosphere, light fog",
 }
@@ -632,6 +658,7 @@ def _pakai_obrolan(cerita, baris):
 #   3) cerita final dikunci, AI berikutnya HANYA menata gambar/kamera/aksi (kalimat tidak boleh diubah)
 PANJANG_CERITA = {   # tema: (baris min, baris maks, kata)
     "kisah": (22, 28, "360-420"),
+    "kisah-kartun": (20, 26, "330-400"),
     "legenda": (18, 24, "300-360"),
 }
 
@@ -872,6 +899,10 @@ ALUR_KARTUN = {   # tema: (8 babak, syarat tambahan juri)
     "horor-lucu": ("HOOK seram, PERKENALAN + tanam petunjuk, KEJADIAN SERAM, TEROR NAIK, PUNCAK SERAM, TWIST berbalik "
                    "KONYOL (hantunya punya masalah receh/salah paham), KEKACAUAN LUCU, PUNCHLINE + ajakan komentar",
                    "seram dulu lalu berbalik lucu; twistnya masuk akal karena petunjuk sudah ditanam"),
+    "kisah-kartun": ("HOOK misteri/janji emosi, PERKENALAN tokoh + tempat + tanam 1 petunjuk, MASALAH pemicu, KONFLIK "
+                     "NAIK (dengan momen lucu dari sifat tokoh), TITIK TERENDAH/salah paham memuncak, TWIST mengharukan "
+                     "(dijelaskan dengan petunjuk babak 2), RESOLUSI hangat, PESAN + pertanyaan untuk penonton",
+                     "ada minimal 3 momen lucu dan twist yang bikin terharu; tanpa hantu/sihir"),
     "legenda": ("HOOK, PERKENALAN tokoh legenda, MASALAH, KONFLIK NAIK, PUNCAK, KEAJAIBAN/KUTUKAN sesuai pakem, "
                 "AKHIR sesuai pakem, PESAN MORAL + pertanyaan",
                 "setia pada pakem legenda; ada 1-3 momen lucu ringan dari tokoh pendukung"),
@@ -1464,7 +1495,9 @@ def _buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=N
         jumlah_adegan = max(jumlah_adegan, 22)
     else:
         utama = utama or karakter.pilih_utama()
-        pemeran = karakter.daftar_teks(tanpa_setan=(tema == "fakta"))   # fakta unik: tanpa tokoh hantu/setan
+        if tema == "kisah-kartun" and karakter.adalah_setan(utama):   # kisah realistis: tokoh utama manusia
+            utama = karakter.pilih_utama()
+        pemeran = karakter.daftar_teks(tanpa_setan=(tema in ("fakta", "kisah-kartun")))   # tanpa tokoh hantu/setan
 
     ide = _pilih_fakta() if tema == "fakta" else random.choice(IDE[tema])
     if tema in ("legenda", "horor", "fakta", "kisah") and legenda:
@@ -1764,7 +1797,7 @@ Balas HANYA JSON:
                 if isinstance(t.get(kunci), str):
                     t[kunci] = t[kunci].strip().lower().replace(" ", "-").replace("_", "-")
     cerita["adegan"] = adegan
-    if tema == "fakta":
+    if tema in ("fakta", "kisah-kartun"):
         buang_setan(cerita, pengisi)
     cerita["latar"] = {
         l.get("kode"): {"gambar": l.get("gambar", ""), "luar": bool(l.get("luar")),

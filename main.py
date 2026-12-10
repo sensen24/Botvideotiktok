@@ -70,7 +70,8 @@ kunci_buat = threading.Lock()
 kunci_upload = threading.Lock()
 
 TEMA_CERITA = {"horor": "👻 Horor", "lucu": "😂 Lucu", "horor-lucu": "🤡 Horor Lucu",
-               "legenda": "📜 Legenda", "wonogiri": "🏚️ Horor Wonogiri", "fakta": "🌍 Fakta Unik"}
+               "legenda": "📜 Legenda", "wonogiri": "🏚️ Horor Wonogiri", "fakta": "🌍 Fakta Unik",
+               "kisah-kartun": "🎞️ Kisah Kartun"}
 TEMA_KISAH = {"kisah": "🎞️ Kisah 3D"}
 TEMA_LAGU = dict(lagu_mod.NAMA_KATEGORI) if lagu_mod else {}   # kategori lagu anak
 TEMA_NAMA = {**TEMA_CERITA, **TEMA_KISAH, **TEMA_LAGU, **({"anak": "🎲 Lagu acak"} if lagu_mod else {})}
@@ -447,7 +448,7 @@ MENU_CERITA = {
     "keyboard": [
         [{"text": "🎬 Buat Video"}],
         [{"text": "👻 Horor"}, {"text": "😂 Lucu"}, {"text": "🤡 Horor Lucu"}],
-        [{"text": "📜 Legenda Indonesia"}],
+        [{"text": "📜 Legenda Indonesia"}, {"text": "🎞️ Kisah Kartun"}],
         [{"text": "🌍 Fakta Unik"}],
         [{"text": "🎭 Karakter"}, {"text": "⏰ Jadwal"}],
         [{"text": "📤 TikTok"}, {"text": "📘 Facebook"}, {"text": "📊 Status"}, {"text": "❓ Bantuan"}],
@@ -676,6 +677,7 @@ PERINTAH = [
     ("lucu", "😂 Video lucu"),
     ("hororlucu", "🤡 Video horor lucu"),
     ("legenda", "📜 Legenda Indonesia"),
+    ("kisahkartun", "🎞️ Kisah Kartun: kisah kampung seru, haru & lucu"),
     ("fakta", "🌍 Fakta unik dunia"),
     ("kisah3d", "🎞️ Kisah 3D: kisah desa animasi 3D (2-3 menit)"),
     ("lagu", "🎵 Lagu dengan ide sendiri, contoh: /lagu naik sepeda"),
@@ -883,6 +885,8 @@ def tombol_karakter(tema):
     baris, isi = [], []
     for k in karakter.KARAKTER:
         if k in getattr(karakter, "ANAK", []):
+            continue
+        if tema == "kisah-kartun" and karakter.adalah_setan(k):    # Kisah Kartun realistis: tanpa hantu
             continue
         isi.append({"text": k["nama"], "callback_data": f"k:{tema}:{k['nama']}"[:64]})
         if len(isi) == 2:
@@ -1712,6 +1716,9 @@ def tangani_teks(teks):
         kirim("🎬 <b>Buat video baru</b>\nPilih tema:", tombol_tema(False))
     elif cmd == "/horor" or low == "👻 horor":
         kirim("👻 Pilih tokoh utama:", tombol_karakter("horor"))
+    elif cmd == "/kisahkartun" or low == "🎞️ kisah kartun":
+        kirim("🎞️ <b>Kisah Kartun</b>\nKisah kampung yang seru, mengharukan & lucu (alur seperti Kisah 3D). "
+              "Pilih tokoh utama:", tombol_karakter("kisah-kartun"))
     elif cmd == "/lucu" or low == "😂 lucu":
         kirim("😂 Pilih tokoh utama:", tombol_karakter("lucu"))
     elif cmd == "/legenda" or low == "📜 legenda indonesia":
