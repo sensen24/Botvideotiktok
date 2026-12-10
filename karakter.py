@@ -457,4 +457,5 @@ def cari_3d(nama):
 
 
 def daftar_teks_3d():
-    return "\n".join(f"{n + 1}. {w['nama']} — {w['sifat']}" for n, w in enumerate(WARGA_3D))
+    return "\n".join(f"{n + 1}. {w['nama']} — {w['sifat']}" + (f" (hubungan: {w['hubungan']})" if w.get("hubungan") else "")
+                     for n, w in enumerate(WARGA_3D))

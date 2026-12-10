@@ -20,7 +20,12 @@ GAYA_TEMA = {
         "'20 tahun Pak Karto menyimpan satu rahasia...'), konflik yang makin menegangkan, dan TWIST di akhir "
         "yang bikin merinding/terharu (orang yang dikira jahat ternyata baik, barang sepele ternyata berharga, "
         "janji lama yang ternyata ditepati). Tutup dengan 1 kalimat pesan yang menyentuh + ajakan komentar. "
-        "Realistis (tanpa hantu/sihir), bahasa ngobrol santai yang hangat, kalimat pendek, emosi jelas."
+        "Realistis (tanpa hantu/sihir), bahasa ngobrol santai yang hangat, kalimat pendek, emosi jelas. "
+        "PEMERAN: pakai HANYA warga di daftar pemeran, sesuai sifat & HUBUNGAN keluarganya (jangan diubah: "
+        "Pak Karto suami Bu Ningsih, anaknya Lastri & Tole; Ayu cucu Mbok Darmi; dst). Pakai 2-4 tokoh saja. "
+        "Tokoh diperkenalkan Narator dulu sebelum bicara, dan tokoh yang bicara HARUS sedang berada di tempat itu. "
+        "Orang di luar daftar (dukun, polisi, tamu kota, dll) boleh disebut Narator tapi TIDAK boleh bicara. "
+        "Jangan menulis 'terima kasih sudah menonton' (sudah otomatis)."
     ),
     "fakta": (
         "video FAKTA UNIK dunia yang dibawakan lewat obrolan seru para tokoh kartun. Dodi (atau tokoh "
@@ -376,8 +381,8 @@ ALUR HARUS NYAMBUNG (sangat penting):
 - Sebelum menjawab, baca ulang seluruh cerita dan perbaiki bagian yang tidak nyambung."""
 
 GAYA_GAMBAR = {  # gaya gambar LATAR saja; suasana/warna/waktu diambil dari deskripsi tiap tempat
-    "kisah": "stylized low poly 3D render like a Blender animated short film, simple clean geometric shapes, "
-             "soft warm lighting, gentle ambient occlusion, muted natural colors, rural Javanese Indonesian "
+    "kisah": "stylized 3D animated film render like a Pixar or Blender short film, soft rounded shapes, "
+             "soft warm lighting, gentle ambient occlusion, natural colors, rural Javanese Indonesian "
              "village, wooden houses, rice fields, no people, no text",
     "fakta": "bright colorful 2D cartoon illustration background, educational kids show style, clean bold shapes, "
              "soft gradients, cheerful daylight, highly detailed, the subject of the fact clearly visible",
@@ -668,7 +673,11 @@ Balas HANYA JSON: {{"judul": "...", "tokoh": ["nama tokoh yang dipakai"], "renca
         if len(baris) < bmin - 4 or total < int(kata.split("-")[0]) * 0.75:
             sebelumnya, catatan = hasil, f"- Terlalu pendek ({len(baris)} baris, {total} kata): buat {bmin}-{bmaks} baris, {kata} kata, tanpa mengubah alur."
             continue
-        nilai, catatan = _nilai_naskah(baris, hasil.get("rencana"), blok_ide, lapor)
+        nilai, catatan = _nilai_naskah(baris, hasil.get("rencana"), blok_ide, lapor,
+                                       tambahan=(f"\n- \"karakter\": tiap tokoh bertindak & bicara sesuai sifat dan "
+                                                 f"hubungannya di daftar ini:\n{pemeran}\n  tokoh yang bicara sudah "
+                                                 f"diperkenalkan & berada di tempat itu; tidak ada orang di luar daftar "
+                                                 f"yang bicara") if tema == "kisah" else "")
         if nilai > nilai_terbaik:
             terbaik, nilai_terbaik = hasil, nilai
         if nilai >= 8:
@@ -684,7 +693,7 @@ Balas HANYA JSON: {{"judul": "...", "tokoh": ["nama tokoh yang dipakai"], "renca
     return baris, str(terbaik.get("judul") or "").strip(), tokoh
 
 
-def _nilai_naskah(baris, rencana, blok_ide, lapor=print):
+def _nilai_naskah(baris, rencana, blok_ide, lapor=print, tambahan=""):
     """Juri: baca cerita seperti penonton. Hasil (nilai terendah 1-10, catatan perbaikan spesifik)."""
     teks = "\n".join(f"{i + 1}. {b.get('bicara')}: {b.get('kalimat')}" for i, b in enumerate(baris))
     prompt = f"""Kamu juri konten TikTok yang sangat tegas dan teliti. Baca cerita ini dari awal sampai akhir
@@ -700,9 +709,9 @@ Beri nilai 1-10 untuk:
 - "logis": tidak ada yang bertentangan, twist masuk akal (ada petunjuk sebelumnya), sesuai bahan/fakta
 - "seru": hook kuat di baris 1, ada kejutan/tawa/ketegangan baru tiap beberapa baris, tidak datar
 - "ending": menjawab tujuan/pertanyaan di awal, punchline/pesan terasa, ajakan komentar nyambung
-- "bahasa": santai, natural, enak didengar, tidak kaku seperti buku
+- "bahasa": santai, natural, enak didengar, tidak kaku seperti buku{tambahan}
 Tulis catatan perbaikan yang SPESIFIK (sebut nomor baris & cara memperbaikinya).
-Balas HANYA JSON: {{"nilai": {{"nyambung": 0, "logis": 0, "seru": 0, "ending": 0, "bahasa": 0}}, "catatan": ["baris 4: ..."]}}"""
+Balas HANYA JSON: {{"nilai": {{"nyambung": 0, "logis": 0, "seru": 0, "ending": 0, "bahasa": 0{', "karakter": 0' if tambahan else ''}}}, "catatan": ["baris 4: ..."]}}"""
     try:
         h = _baca_json(_tanya_gemini(prompt, lapor))
         n = h.get("nilai") or {}
@@ -711,6 +720,44 @@ Balas HANYA JSON: {{"nilai": {{"nyambung": 0, "logis": 0, "seru": 0, "ending": 0
     except Exception as e:
         print("Juri cerita dilewati:", e, flush=True)
         return 8, ""
+
+
+_KATA_3D = None
+
+
+def _tata_adegan_3d(a):
+    """Kisah 3D: tokoh yang bicara selalu ada & terlihat sejak awal adegan; tokoh yang disebut Narator ikut
+    tampil; kartu 'terima kasih/follow' dibuang (penutup sudah otomatis)."""
+    global _KATA_3D
+    if _KATA_3D is None:
+        _KATA_3D = []
+        for w in karakter.WARGA_3D:
+            kata = [k for k in w["nama"].split() if k.lower() not in ("pak", "bu", "mbok", "mas", "mbah")]
+            _KATA_3D.append((w["nama"], [k.lower() for k in kata]))
+    nama_ada = [t["nama"] for t in a["tokoh"]]
+    tambah = []
+    if a.get("bicara") and a["bicara"] != "Narator":
+        if a["bicara"] not in nama_ada:
+            tambah.append(a["bicara"])
+    else:
+        teks = str(a.get("narasi", "")).lower()
+        for nama, kata in _KATA_3D:
+            if nama not in nama_ada and any(re.search(rf"\b{re.escape(k)}\b", teks) for k in kata):
+                tambah.append(nama)
+    if tambah:
+        tokoh = [{"nama": n, "posisi": "tengah", "ekspresi": "normal", "aksi": "diam"} for n in tambah] + a["tokoh"]
+        # maksimal 3 tokoh; yang bicara tidak pernah dibuang
+        tokoh = [t for t in tokoh if t["nama"] == a.get("bicara")] + [t for t in tokoh if t["nama"] != a.get("bicara")]
+        tokoh = tokoh[:3]
+        urut = {1: ["tengah"], 2: ["kiri", "kanan"], 3: ["kiri", "tengah", "kanan"]}[len(tokoh)]
+        for t, pos in zip(sorted(tokoh, key=lambda t: {"kiri": 0, "tengah": 1, "kanan": 2}.get(t.get("posisi"), 1)), urut):
+            t["posisi"] = pos
+        a["tokoh"] = tokoh
+    for t in a["tokoh"]:      # yang bicara tidak boleh baru masuk / sudah keluar layar saat bicara
+        if t["nama"] == a.get("bicara") and t.get("aksi") in ("masuk", "keluar", "jalan", "lari"):
+            t["aksi"] = "diam"
+    if a.get("kartu") and re.search(r"terima kasih|menonton|follow|subscribe|sampai jumpa", str(a["kartu"]).lower()):
+        a["kartu"] = ""
 
 def _perbaiki_kutip(t):
     """Escape tanda kutip di dalam teks yang bikin JSON rusak, mis: "narasi": "Dia bilang "awas" lalu lari"."""
@@ -1487,6 +1534,7 @@ Balas HANYA JSON:
                 [{"nama": pengisi, "posisi": "tengah", "ekspresi": "normal", "aksi": "diam"}]
             for t in a["tokoh"]:
                 t["nama"] = karakter.cari_3d(t["nama"])["nama"]
+            _tata_adegan_3d(a)
         else:
             a["tokoh"] = [t for t in a["tokoh"] if not (karakter.cari(t.get("nama")) or {}).get("gaya3d")] or \
                 [{"nama": pengisi, "posisi": "tengah", "ekspresi": "normal", "aksi": "diam"}]

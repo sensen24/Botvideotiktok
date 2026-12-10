@@ -1822,8 +1822,6 @@ class Perender:
                     kecil = 1.35 if rupa.get("bulu") else 1.15   # genderuwo menjulang tinggi
                 if shot == "sedang" and len(tokoh) >= 2:
                     kecil *= 0.92          # 2 tokoh berdampingan: sedikit mundur supaya tidak bertumpuk
-                if k.get("gaya3d") and dekat:
-                    kecil *= 0.8           # tokoh 3D berkepala besar: close-up sedikit mundur supaya kepala utuh
                 tinggi = int(LH * t_skala * kecil)
                 x = LW * gk["x"]
                 if shot == "sedang" and len(tokoh) == 2 and aksi in ("diam", "lambai", "tunjuk", "kaget",
@@ -1902,7 +1900,10 @@ class Perender:
             if f in kilat_frame or (f - 1) in kilat_frame:
                 frame.alpha_composite(Image.new("RGBA", (LW, LH), (235, 240, 255, 170)))
 
-            if kartu:
+            if kartu and self.tema == "kisah":   # Kisah 3D: kartu tempat/waktu tidak menabrak subtitle & judul
+                if not (judul and t < 2.6):
+                    frame.paste(kartu, ((LW - kartu.width) // 2, int(LH * 0.13)), kartu)
+            elif kartu:
                 ky = int(LH * (0.275 if judul else 0.13))   # adegan berjudul: kartu tetap di bawah judul (tidak melompat)
                 frame.paste(kartu, ((LW - kartu.width) // 2, ky), kartu)
 
