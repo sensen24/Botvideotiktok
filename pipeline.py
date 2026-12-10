@@ -572,6 +572,22 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
         for d in data:
             d["lama"] += tambah
 
+    # AWAL VIDEO: beri jeda 0,35 dtk sebelum kalimat pertama + suara masuk halus, supaya suku kata pertama
+    # tidak "kepotong" (pemutar TikTok/HP sering memakan awal audio) dan judul sempat tampil dulu.
+    if data and not getattr(config, "HOOK_PEMBUKA", False):
+        awal = 0.35
+        try:
+            d0 = data[0]
+            mp3a = kerja / "suara_awal.mp3"
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(d0["mp3"]), "-af",
+                            f"afade=t=in:d=0.04,adelay={int(awal * 1000)}:all=1", "-b:a", "192k", str(mp3a)],
+                           check=True)
+            d0["mp3"] = mp3a
+            d0["lama"] += awal
+            d0["kata"] = [(k_[0], k_[1], k_[2] + awal, k_[3] + awal) for k_ in d0.get("kata") or []]
+        except Exception as e:
+            print("Jeda awal dilewati:", e, flush=True)
+
     # HOOK: buka video dengan cuplikan 2 detik momen klimaks + teks pemancing, lalu cerita mulai dari awal
     if getattr(config, "HOOK_PEMBUKA", True) and len(cerita["adegan"]) > 4:
         import copy
