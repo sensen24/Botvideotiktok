@@ -164,6 +164,56 @@ def _gemb(lapis, gambar, warna, W_, H_, tebal=0.35, kilap=0.12, rim=0.38, bulu=0
     lapis.alpha_composite(gembung(m, c, tebal=tebal, kilap=kilap, rim=rim, bulu=bulu, seed=seed, ao=ao))
 
 
+def _blur(img, r):
+    """Gaussian blur hanya di area yang ada isinya (jauh lebih cepat untuk lapisan kecil di kanvas besar)."""
+    r = max(0.3, float(r))
+    bb = img.getbbox() if img.mode in ("RGBA", "LA", "L") else None
+    if not bb:
+        return img.filter(ImageFilter.GaussianBlur(r)) if img.mode not in ("RGBA", "LA", "L") else img
+    pad = int(r * 3) + 2
+    x0, y0 = max(0, bb[0] - pad), max(0, bb[1] - pad)
+    x1, y1 = min(img.width, bb[2] + pad), min(img.height, bb[3] + pad)
+    out = Image.new(img.mode, img.size, 0 if img.mode == "L" else (0,) * len(img.mode))
+    out.paste(img.crop((x0, y0, x1, y1)).filter(ImageFilter.GaussianBlur(r)), (x0, y0))
+    return out
+
+
+def _tenun(c, kuat=0.06, seed=3):
+    """Tekstur serat kain halus (tenunan) supaya baju tidak terlihat seperti plastik."""
+    w, h = c.size
+    rng = np.random.default_rng(seed)
+    n = rng.random((max(2, h // 2), max(2, w // 2)), dtype=np.float32)
+    n = np.asarray(Image.fromarray((n * 255).astype(np.uint8)).resize((w, h), Image.NEAREST), np.float32) / 255
+    garis = (np.sin(np.arange(w, dtype=np.float32) * 1.3)[None, :] + np.sin(np.arange(h, dtype=np.float32) * 1.3)[:, None]) * 0.25
+    a = np.asarray(c, np.float32) * (1 + kuat * (n - 0.5 + garis * 0.5))[..., None]
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+
+
+def _jahitan(d, titik, warna, lebar, putus):
+    """Garis jahitan putus-putus mengikuti titik-titik."""
+    for (x0, y0), (x1, y1) in zip(titik, titik[1:]):
+        pj = math.hypot(x1 - x0, y1 - y0)
+        n = max(1, int(pj / (putus * 2)))
+        for k in range(n):
+            t0, t1 = k / n, (k + 0.5) / n
+            d.line([(x0 + (x1 - x0) * t0, y0 + (y1 - y0) * t0), (x0 + (x1 - x0) * t1, y0 + (y1 - y0) * t1)],
+                   fill=warna, width=max(1, int(lebar)))
+
+
+def _lipatan(c, garis, f=0.7, lebar=4, blur=3, terang=None):
+    """Lipatan/kerutan kain: garis gelap (dan sorot terang di sebelahnya) yang dilembutkan, di peta warna."""
+    lap = Image.new("RGBA", c.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(lap)
+    for g in garis:
+        d.line(g, fill=(0, 0, 0, int(255 * (1 - f))), width=max(1, int(lebar)), joint="curve")
+        if terang:
+            d.line([(x + lebar * 0.9, y - lebar * 0.4) for x, y in g], fill=(255, 255, 255, terang), width=max(1, int(lebar * 0.6)))
+    lap = _blur(lap, (blur))
+    base = c.convert("RGBA")
+    base.alpha_composite(lap)
+    return base.convert("RGB")
+
+
 def _kapsul(d, x0, y0, x1, y1, r0, r1=None, fill=255):
     """Bentuk lonjong dari titik (x0,y0) ke (x1,y1) dengan jari-jari ujung r0 & r1 (meruncing)."""
     r1 = r0 if r1 is None else r1
@@ -196,7 +246,7 @@ def _badan(nama, H):
     leher_r = p["hw"] * u * 0.2
     _gemb(lapis, lambda d: d.rounded_rectangle([cx - leher_r, Y(p["hu"] * 0.80), cx + leher_r, bahu_y + hu * 0.18],
                                                radius=int(leher_r * 0.6), fill=255),
-          _c(w["kulit"], 0.86), W_, H_, tebal=0.5, seed=3)
+          _c(w["kulit"], 0.76), W_, H_, tebal=0.5, seed=3)
     bawahan = w.get("bawahan")
     panjang_bawah = bawahan in ("rok", "jarik", "sarung", "terusan")
     # ------------- bawahan panjang (rok/jarik/sarung) - di belakang atasan
@@ -324,7 +374,11 @@ def _badan(nama, H):
         tk = _c(w["baju"], 0.9 if atasan != "batik" else 0.65)
         dc.line([(cx, bahu_y - hu * 0.05), (cx, batas_bawah)], fill=gelap, width=tl)
         for k in range(5):
-            _elips(dc, cx + hu * 0.04, bahu_y + hu * 0.18 + k * hu * 0.38, hu * 0.028, hu * 0.028, (236, 230, 215))
+            kx, ky = cx + hu * 0.04, bahu_y + hu * 0.18 + k * hu * 0.38
+            _elips(dc, kx, ky, hu * 0.03, hu * 0.03, (236, 230, 215))
+            _elips(dc, kx, ky, hu * 0.022, hu * 0.022, (214, 206, 190))
+            for ox, oy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+                _elips(dc, kx + ox * hu * 0.008, ky + oy * hu * 0.008, hu * 0.004, hu * 0.004, (150, 140, 125))
         for s in (-1, 1):
             dc.polygon([(cx, bahu_y + hu * 0.06), (cx + s * hu * 0.36, bahu_y - hu * 0.12),
                         (cx + s * hu * 0.42, bahu_y + hu * 0.1)], fill=tk)
@@ -348,6 +402,28 @@ def _badan(nama, H):
         for s in (-1, 1):            # kerah jaket
             dc.polygon([(cx + s * bahu * 0.36, bahu_y - hu * 0.1), (cx + s * bahu * 0.75, bahu_y - hu * 0.02),
                         (cx + s * bahu * 0.38, bahu_y + hu * 0.45)], fill=_c(w["baju"], 0.82))
+    # lipatan kain di badan: dari ketiak menyerong ke pinggang + kerut di pinggang
+    lip = []
+    for s in (-1, 1):
+        lip.append([(cx + s * bahu * 0.78, bahu_y + hu * 0.35), (cx + s * bahu * 0.55, bahu_y + hu * 0.8),
+                    (cx + s * pg * 0.6, pg_y - hu * 0.05)])
+        lip.append([(cx + s * bahu * 0.85, bahu_y + hu * 0.55), (cx + s * pg * 0.8, pg_y + hu * 0.05)])
+        lip.append([(cx + s * pg * 0.2, pg_y + hu * 0.02), (cx + s * pg * 0.7, pg_y - hu * 0.04)])
+    c = _lipatan(c, lip, f=0.78, lebar=hu * 0.03, blur=hu * 0.025, terang=40)
+    dc = ImageDraw.Draw(c)
+    benang = _c(w["baju"], 0.62) if atasan != "jaket" else (205, 160, 80)
+    for s in (-1, 1):                # jahitan bahu, sisi badan, kelim bawah
+        _jahitan(dc, [(cx + s * hu * 0.3, bahu_y - hu * 0.08), (cx + s * bahu * 0.92, bahu_y + hu * 0.02)], benang, hu * 0.012, hu * 0.035)
+        _jahitan(dc, [(cx + s * bahu * 0.96, bahu_y + hu * 0.3), (cx + s * pg * 0.95, pg_y), (cx + s * pl * 0.98, batas_bawah - hu * 0.05)],
+                 benang, hu * 0.012, hu * 0.035)
+    if not panjang_bawah or atasan in ("kebaya", "batik", "lurik", "dinas", "jaket"):
+        _jahitan(dc, [(cx - pl, batas_bawah - hu * 0.06), (cx + pl, batas_bawah - hu * 0.06)], benang, hu * 0.012, hu * 0.035)
+    if atasan in ("kemeja", "batik", "dinas", "lurik"):
+        for k in range(5):           # lubang kancing di sisi kiri
+            dc.line([(cx - hu * 0.06, bahu_y + hu * 0.18 + k * hu * 0.38), (cx - hu * 0.01, bahu_y + hu * 0.18 + k * hu * 0.38)],
+                    fill=_c(w["baju"], 0.55), width=max(1, int(hu * 0.012)))
+    c = _tenun(c, 0.07, seed=hash(nama) & 0xFF)
+    dc = ImageDraw.Draw(c)
     # sabuk (kemeja dimasukkan)
     if atasan in ("kemeja", "kaos") and not panjang_bawah:
         dc.rectangle([cx - pl * 1.05, batas_bawah - hu * 0.13, cx + pl * 1.05, batas_bawah], fill=_c(w["celana"], 0.9))
@@ -406,6 +482,12 @@ def _tungkai(nama, H, sisi, sudut):
             dc.line([(0, py + batas - hu * 0.07), (W_, py + batas - hu * 0.07)], fill=_c(w["celana"], 0.8), width=max(2, int(hu * 0.02)))
         dc.line([(px + sisi * tk * 0.25, py + lutut * 0.2), (px + sisi * tk * 0.2, py + batas - hu * 0.1)],
                 fill=_c(w["celana"], 0.82), width=max(2, int(hu * 0.02)))      # lipatan setrika
+        if batas > lutut:            # kerut di lutut & mata kaki
+            lip = [[(px - tk * 0.8, py + lutut - tk * 0.3 + k * tk * 0.35), (px + tk * 0.1, py + lutut - tk * 0.1 + k * tk * 0.35),
+                    (px + tk * 0.8, py + lutut - tk * 0.35 + k * tk * 0.35)] for k in (0, 1)]
+            lip.append([(px - tk * 0.8, py + batas - tk * 0.5), (px + tk * 0.8, py + batas - tk * 0.65)])
+            c = _lipatan(c, lip, f=0.78, lebar=tk * 0.12, blur=tk * 0.1, terang=35)
+            dc = ImageDraw.Draw(c)
         if w.get("celana") == "#2E3F5E":                                         # jahitan jeans
             dc.line([(px - sisi * tk * 0.6, py), (px - sisi * tk * 0.5, py + batas)], fill=(190, 150, 80), width=max(1, int(hu * 0.012)))
 
@@ -485,7 +567,7 @@ def _tangan(d_mask, x, y, arah, panjang, lebar, sisi, kepal=False):
 
 
 @lru_cache(maxsize=1024)
-def _lengan(nama, H, sisi, sudut, akimbo=False):
+def _lengan(nama, H, sisi, sudut, akimbo=False, kepal=False, tekuk_paksa=None):
     """Lengan atas + siku + lengan bawah + tangan 5 jari, diputar di bahu. sudut (derajat): 0 = tergantung,
     90 = ke samping, 160 = ke atas. Siku menekuk alami sesuai posisi. Hasil: (img, px, py) titik bahu."""
     w = _w(nama)
@@ -502,6 +584,8 @@ def _lengan(nama, H, sisi, sudut, akimbo=False):
     tekuk = math.radians(-8 + 26 * min(1, max(0, (sudut - 30) / 90)))    # turun: tangan ke paha; angkat: siku menekuk
     if akimbo:                       # tangan di pinggang: siku keluar, telapak kembali ke pinggang
         tekuk = math.radians(-112)
+    if tekuk_paksa is not None:
+        tekuk = math.radians(tekuk_paksa)
     # arah keluar dari bahu: sisi kanan layar (+1) ke kanan
     def arah(t):
         return math.pi / 2 - sisi * t           # 0 rad = turun; naik ke samping sesuai sisi
@@ -548,9 +632,34 @@ def _lengan(nama, H, sisi, sudut, akimbo=False):
             for i in range(-12, 13):
                 for j in range(-12, 13):
                     _elips(dc, px + i * hu * 0.28, py + j * hu * 0.28, hu * 0.05, hu * 0.05, _c(w.get("motif", "#FFFFFF")))
+        if lengan == "panjang":      # kerutan kain di siku
+            arah_x, arah_y = math.cos(a1), math.sin(a1)
+            lip = []
+            for k in (-1, 0, 1):
+                bx, by = sx - arah_x * tl * (0.6 + 0.5 * k), sy - arah_y * tl * (0.6 + 0.5 * k)
+                lip.append([(bx - arah_y * tl * 0.9, by + arah_x * tl * 0.9), (bx + arah_y * tl * 0.5 + arah_x * tl * 0.2,
+                                                                                by - arah_x * tl * 0.5 + arah_y * tl * 0.2)])
+            c = _lipatan(c, lip, f=0.75, lebar=tl * 0.16, blur=tl * 0.12, terang=35)
+            dc = ImageDraw.Draw(c)
         if lengan == "gulung":       # gulungan di siku
             dc.ellipse([ex - tl * 1.2, ey - tl * 1.2, ex + tl * 1.2, ey + tl * 1.2], fill=_c(w["baju"], 1.12))
-        _gemb(lapis, seg, None, W_, H_, tebal=0.42, rim=0.35, bulu=0.02, seed=25, warna_img=c)
+        dc = ImageDraw.Draw(c)
+        arah2 = (ex - px, ey - py)
+        pj2 = math.hypot(*arah2) or 1
+        nx2, ny2 = -arah2[1] / pj2, arah2[0] / pj2
+        _jahitan(dc, [(ex - arah2[0] / pj2 * tl * 0.35 + nx2 * tl * 1.1, ey - arah2[1] / pj2 * tl * 0.35 + ny2 * tl * 1.1),
+                      (ex - arah2[0] / pj2 * tl * 0.35 - nx2 * tl * 1.1, ey - arah2[1] / pj2 * tl * 0.35 - ny2 * tl * 1.1)],
+                 _c(w["baju"], 0.6), tl * 0.08, tl * 0.15)                               # kelim ujung lengan
+        c = _tenun(c, 0.07, seed=(hash(nama) + 5) & 0xFF)
+
+        def seg_bahu(d):
+            seg(d)
+            # pangkal lengan masuk ke dalam badan: sambungan bahu tetap menyatu saat lengan bergerak
+            masuk = min(1.0, max(0.0, (sudut - 25) / 55))      # lengan turun: bahu badan sudah menutup sambungan
+            if masuk > 0:
+                _kapsul(d, px - sisi * tl * 0.95 * masuk, py + tl * 0.45 * masuk, px + (sx - px) * 0.3, py + (sy - py) * 0.3,
+                        tl * (1.0 + 0.12 * masuk), tl * 1.08)
+        _gemb(lapis, seg_bahu, None, W_, H_, tebal=0.42, rim=0.35, bulu=0.02, seed=25, warna_img=c)
         if lengan == "panjang":      # manset
             g = ImageDraw.Draw(lapis)
             g.line([(ex - math.sin(a2) * tl * 0.9, ey + math.cos(a2) * tl * 0.9),
@@ -559,7 +668,7 @@ def _lengan(nama, H, sisi, sudut, akimbo=False):
     # tangan
     a3 = a2 + sisi * math.radians(-6)
     th = p["tangan"] * u
-    _gemb(lapis, lambda d: _tangan(d, gx, gy, a3, th, tl * 1.45, sisi), kulit, W_, H_, tebal=0.32, rim=0.3,
+    _gemb(lapis, lambda d: _tangan(d, gx, gy, a3, th, tl * 1.45, sisi, kepal), kulit, W_, H_, tebal=0.32, rim=0.3,
           bulu=0.01, seed=27)
     g = ImageDraw.Draw(lapis)
     ux, uy = math.cos(a3), math.sin(a3)
@@ -569,6 +678,12 @@ def _lengan(nama, H, sisi, sudut, akimbo=False):
         by = gy + uy * th * 0.5 - sisi * ux * o
         g.line([(bx, by), (bx + ux * th * 0.42, by + uy * th * 0.42)], fill=_c(w["kulit"], 0.7, 160),
                width=max(1, int(tl * 0.06)))
+    for k in range(4):               # kuku jari
+        o = (k - 1.5) / 1.5 * tl * 1.45 * 0.42
+        pj = th * (0.28 if kepal else 0.5) * (0.92, 1.0, 0.95, 0.78)[k]
+        bx = gx + ux * th * 0.5 * 0.55 + ux * th * 0.5 * 0.45 + sisi * uy * o + ux * pj * 0.85
+        by = gy + uy * th * 0.5 * 0.55 + uy * th * 0.5 * 0.45 - sisi * ux * o + uy * pj * 0.85
+        _elips(g, bx, by, tl * 0.08, tl * 0.08, _c(w["kulit"], 1.1, 140))
     if w.get("jam") and sisi < 0:    # jam tangan
         _kapsul(g, gx - ux * tl * 0.5, gy - uy * tl * 0.5, gx - ux * tl * 0.2, gy - uy * tl * 0.2, tl * 0.66, tl * 0.66,
                 fill=(40, 40, 44, 255))
@@ -695,7 +810,7 @@ def _kepala_dasar(nama, H, belakang=False):
     for s in (-1, 1):
         _elips(dc, cx + s * hw * 0.2, mata_y - hu * 0.015, hw * 0.13, hu * 0.06, _c(w["kulit"], 0.93))   # rongga mata
         _elips(dc, cx + s * hw * 0.27, top + hu * 0.7, hw * 0.12, hu * 0.06,
-               _campur(w["kulit"], "#E0606A", 0.32 if w.get("pipi_merah") else 0.14))                        # pipi
+               _campur(w["kulit"], "#E0606A", 0.24 if w.get("pipi_merah") else 0.1))                         # pipi
     dc.polygon([(cx - hw * 0.035, mata_y + hu * 0.03), (cx + hw * 0.035, mata_y + hu * 0.03), (cx + hw * 0.06, top + hu * 0.7),
                 (cx - hw * 0.06, top + hu * 0.7)], fill=_c(w["kulit"], 1.04))                         # batang hidung terang
     _elips(dc, cx, top + hu * 0.762, hw * 0.08, hu * 0.014, _c(w["kulit"], 0.9))                        # bayang bawah hidung
@@ -704,7 +819,7 @@ def _kepala_dasar(nama, H, belakang=False):
                width=max(2, int(hu * 0.012)))
     if w.get("jenggot"):             # bayang jenggot tipis (bekas cukur)
         dc.chord([cx - hw * 0.4, top + hu * 0.55, cx + hw * 0.4, top + hu * 1.02], 0, 180, fill=_campur(w["kulit"], "#3A3A3A", 0.28))
-    c = c.filter(ImageFilter.GaussianBlur(hu * 0.012))
+    c = _blur(c, (hu * 0.012))
     g(lambda d: d.polygon(pts, fill=255), None, tebal=0.38, kilap=0.1, rim=0.42, bulu=0.015, seed=39, ao=0.25, warna_img=c)
     # hidung 3D
     jenis_h = w.get("hidung", "sedang")
@@ -721,7 +836,7 @@ def _kepala_dasar(nama, H, belakang=False):
           _c(w["kulit"], 0.96), tebal=0.6, kilap=0.1, rim=0.1, seed=43, ao=0.1)
     gd = ImageDraw.Draw(lapis)
     for s in (-1, 1):                # lubang hidung
-        _elips(gd, cx + s * lebar_h * 0.42, hid_y + hu * 0.035, lebar_h * 0.2, hu * 0.014, _c(w["kulit"], 0.45, 230))
+        _elips(gd, cx + s * lebar_h * 0.42, hid_y + hu * 0.035, lebar_h * 0.18, hu * 0.012, _c(w["kulit"], 0.5, 200))
     # tanda khas: bintik pipi, tahi lalat, bekas luka alis
     if w.get("bintik"):
         for s in (-1, 1):
@@ -745,8 +860,8 @@ def _kepala_dasar(nama, H, belakang=False):
             yy = top + hu * (0.24 + k * 0.045)
             gg.arc([cx - hw * 0.3, yy, cx + hw * 0.3, yy + hu * 0.06], 200, 340, fill=warna_k, width=lebar_k)
         for s in (-1, 1):            # garis senyum (nasolabial) & kaki gagak
-            gg.arc([cx + s * hw * 0.1 - hw * 0.18, top + hu * 0.66, cx + s * hw * 0.1 + hw * 0.18, top + hu * 0.95],
-                   *((100, 160) if s > 0 else (20, 80)), fill=warna_k, width=lebar_k * 2)
+            gg.line([(cx + s * hw * 0.13, top + hu * 0.71), (cx + s * hw * 0.17, top + hu * 0.77),
+                     (cx + s * hw * 0.19, top + hu * 0.84)], fill=warna_k, width=lebar_k * 2, joint="curve")
             for k in range(kr):
                 ex = cx + s * hw * 0.36
                 gg.line([(ex, mata_y + (k - 0.5) * hu * 0.03), (ex + s * hw * 0.07, mata_y + (k - 1) * hu * 0.05)],
@@ -756,7 +871,7 @@ def _kepala_dasar(nama, H, belakang=False):
                        10, 170, fill=warna_k, width=lebar_k)
                 gg.arc([cx + s * hw * 0.3 - hw * 0.12, top + hu * 0.8, cx + s * hw * 0.3 + hw * 0.12, top + hu * 1.0],
                        *((90, 150) if s > 0 else (30, 90)), fill=warna_k, width=lebar_k)
-        lapis.alpha_composite(garis.filter(ImageFilter.GaussianBlur(max(0.6, hu * 0.003))))
+        lapis.alpha_composite(_blur(garis, (max(0.6, hu * 0.003))))
     # jenggot putih tipis (Mbah Kromo)
     if w.get("jenggot_putih"):
         g(lambda d: d.polygon([(cx - hw * 0.1, top + hu * 0.9), (cx + hw * 0.1, top + hu * 0.9),
@@ -910,15 +1025,41 @@ def _almond(ex, ey, rx, ry_atas, ry_bawah, condong=0.0, n=24):
     return atas, bawah
 
 
+@lru_cache(maxsize=256)
+def _iris_img(r, warna, pupil, seed=0):
+    """Iris realistis (gaya film 3D): serat radial, cincin gelap di tepi, pupil, dua kilau basah."""
+    n = max(4, int(r * 2))
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+    c = (n - 1) / 2
+    dx, dy = (xx - c) / r, (yy - c) / r
+    rr = np.sqrt(dx * dx + dy * dy)
+    sudut = np.arctan2(dy, dx)
+    rng = np.random.default_rng(seed)
+    fase = rng.random(6) * 6.28
+    serat = sum(np.sin(sudut * f + fase[k]) * a for k, (f, a) in enumerate(((23, .35), (41, .25), (67, .2), (11, .2))))
+    base = np.array(_rgb(warna), np.float32)
+    terang = 0.75 + 0.55 * np.clip(rr, 0, 1) ** 0.8 * (rr < 0.82) + 0.12 * serat * (rr > pupil)
+    terang = np.where(rr > 0.82, 0.45 + 0.3 * (1 - rr), terang)              # cincin limbal gelap
+    terang *= 1 - 0.35 * np.clip((-dy - 0.1), 0, 1)                           # bayang kelopak di atas iris
+    rgb = np.clip(base[None, None, :] * terang[..., None] * 1.15, 0, 1)
+    rgb = np.where((rr < pupil)[..., None], np.array([0.03, 0.02, 0.02]), rgb)   # pupil
+    alpha = np.clip((1.0 - rr) * r, 0, 1)
+    im = Image.fromarray(np.dstack([rgb * 255, alpha * 255]).astype(np.uint8), "RGBA")
+    d = ImageDraw.Draw(im)
+    _elips(d, c - r * 0.34, c - r * 0.36, r * 0.24, r * 0.2, (255, 255, 255, 240))      # kilau utama
+    _elips(d, c + r * 0.3, c + r * 0.34, r * 0.1, r * 0.08, (255, 255, 255, 170))       # kilau kecil
+    return im
+
+
 @lru_cache(maxsize=2048)
 def _wajah(nama, H, ekspresi, buka, kedip, lirik):
     w = _w(nama)
     p = _prop(w)
     u = H * SS
     hu, hw = p["hu"] * u, p["hw"] * u
-    W_, H_ = int(hu * 3.6), int(hu * 2.6)
+    W_, H_ = int(hw * 1.4) // SS * SS, int(hu * 1.42) // SS * SS     # hanya area wajah (cepat)
     cx = W_ / 2
-    top = H_ * 0.78 - hu
+    top = hu * 0.14
     img = Image.new("RGBA", (W_, H_), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     bm, an, am, sn, lm = EKSP.get(ekspresi, EKSP["normal"])
@@ -929,8 +1070,8 @@ def _wajah(nama, H, ekspresi, buka, kedip, lirik):
     anak = w.get("umur") == "anak"
     mata_y = top + hu * 0.5
     jarak = hw * 0.205 * w.get("jarak_mata", 1.0)
-    rx = hw * (0.1 if not anak else 0.11)
-    ry = hu * (0.04 if not anak else 0.048)
+    rx = hw * (0.125 if not anak else 0.135)
+    ry = hu * (0.052 if not anak else 0.062)
     mt = w.get("mata")
     dasar_condong = 0.0
     if mt == "besar":
@@ -961,20 +1102,27 @@ def _wajah(nama, H, ekspresi, buka, kedip, lirik):
                                   ry * (0.55 if not senyum_mata else 0.25) * (1.0 if bm > 0.6 else 0.7), condong)
             poli = atas + bawah[::-1]
             # bagian putih mata
-            d.polygon(poli, fill=(240, 234, 228, 255))
+            d.polygon(poli, fill=(242, 236, 230, 255))
+            putih = Image.new("RGBA", (W_, H_), (0, 0, 0, 0))
+            dp = ImageDraw.Draw(putih)
+            for sisi_x in (ex - rx * 0.95, ex + rx * 0.95):        # sudut mata lebih gelap (bola mata membulat)
+                _elips(dp, sisi_x, mata_y, rx * 0.45, ry * 1.3, (170, 150, 150, 110))
+            _elips(dp, ex - s * rx * 0.92, mata_y + ry * 0.15, rx * 0.12, ry * 0.3, (215, 130, 130, 200))   # karunkula
+            putih = _blur(putih, (rx * 0.12))
+            mk0 = Image.new("L", (W_, H_), 0)
+            ImageDraw.Draw(mk0).polygon(poli, fill=255)
+            putih.putalpha(Image.fromarray(np.minimum(np.asarray(putih.split()[-1]), np.asarray(mk0)).astype(np.uint8)))
+            img.alpha_composite(putih)
+            d = ImageDraw.Draw(img)
             # iris + pupil (dipotong bentuk mata)
             iris = Image.new("RGBA", (W_, H_), (0, 0, 0, 0))
             di = ImageDraw.Draw(iris)
             ir = ry * 1.05 if not anak else ry * 1.15
             ix = ex + (lirik * rx * 0.38 if ekspresi != "pusing" else -s * rx * 0.3)
             iy = mata_y + ry * 0.05
-            iw = w.get("iris", "#3E2717")
-            _elips(di, ix, iy, ir, ir, _c(iw, 0.6, 255))
-            _elips(di, ix, iy, ir * 0.82, ir * 0.82, _c(iw, 1.0, 255))
-            _elips(di, ix + ir * 0.1, iy + ir * 0.15, ir * 0.55, ir * 0.55, _c(iw, 1.3, 255))
-            _elips(di, ix, iy, ir * (0.42 if ekspresi not in ("kaget", "takut") else 0.3), ir * 0.42 if ekspresi not in ("kaget", "takut") else ir * 0.3, (12, 8, 8, 255))
-            _elips(di, ix - ir * 0.35, iy - ir * 0.38, ir * 0.22, ir * 0.2, (255, 255, 255, 235))   # kilau mata
-            _elips(di, ix + ir * 0.3, iy + ir * 0.3, ir * 0.09, ir * 0.09, (255, 255, 255, 180))
+            pup = {"kaget": 0.28, "takut": 0.26, "senang": 0.46, "sedih": 0.44}.get(ekspresi, 0.4)
+            ii = _iris_img(int(ir), w.get("iris", "#3E2717"), pup, hash(nama) & 0xFF)
+            iris.alpha_composite(ii, (int(ix - ii.width / 2), int(iy - ii.height / 2)))
             mk = Image.new("L", (W_, H_), 0)
             ImageDraw.Draw(mk).polygon(poli, fill=255)
             iris.putalpha(Image.fromarray(np.minimum(np.asarray(iris.split()[-1]), np.asarray(mk)).astype(np.uint8)))
@@ -982,7 +1130,7 @@ def _wajah(nama, H, ekspresi, buka, kedip, lirik):
             # bayangan kelopak atas di bola mata
             bay = Image.new("RGBA", (W_, H_), (0, 0, 0, 0))
             ImageDraw.Draw(bay).line(atas, fill=(60, 40, 35, 120), width=max(2, int(ry * 0.5)))
-            bay = bay.filter(ImageFilter.GaussianBlur(ry * 0.15))
+            bay = _blur(bay, (ry * 0.15))
             bay.putalpha(Image.fromarray(np.minimum(np.asarray(bay.split()[-1]), np.asarray(mk)).astype(np.uint8)))
             img.alpha_composite(bay)
             d = ImageDraw.Draw(img)
@@ -998,6 +1146,12 @@ def _wajah(nama, H, ekspresi, buka, kedip, lirik):
                     d.line([(bx, by), (bx + s * rx * 0.12, by - ry * (0.45 + 0.1 * k))], fill=bulu_mata,
                            width=max(1, int(hu * 0.007)))
             d.line(bawah, fill=_c(w["kulit"], 0.62, 200), width=max(1, int(hu * 0.006)))
+            d.line(bawah[2:-2], fill=(255, 235, 225, 90), width=max(1, int(hu * 0.004)))     # garis air mata basah
+            if w.get("jk") == "wanita" or anak:                     # bulu mata bawah halus
+                for t in (0.62, 0.78, 0.9):
+                    i = int(t * (len(bawah) - 1)) if s > 0 else int((1 - t) * (len(bawah) - 1))
+                    bx, by = bawah[i]
+                    d.line([(bx, by), (bx + s * rx * 0.06, by + ry * 0.22)], fill=(40, 28, 24, 200), width=max(1, int(hu * 0.004)))
             # lipatan kelopak
             lip = [(x, y - ry * (0.45 + 0.2 * (1.25 - min(1.25, bm)))) for x, y in atas[3:-3]]
             d.line(lip, fill=_c(w["kulit"], 0.7, 200), width=max(1, int(hu * 0.007)))
@@ -1049,15 +1203,46 @@ def _wajah(nama, H, ekspresi, buka, kedip, lirik):
         if ekspresi in ("marah", "takut", "sedih"):    # kerut di antara alis
             d.line([(cx + s * hw * 0.04, ay - hu * 0.01), (cx + s * hw * 0.03, ay + hu * 0.04)], fill=_c(w["kulit"], 0.7, 150),
                    width=max(1, int(hu * 0.006)))
+    # detail ekspresi pada kulit (lapisan lembut)
+    ek = Image.new("RGBA", (W_, H_), (0, 0, 0, 0))
+    de = ImageDraw.Draw(ek)
+    garis_k = _c(w["kulit"], 0.62, 170)
+    tl_k = max(1, int(hu * 0.008))
+    if ekspresi in ("kaget", "takut"):           # dahi berkerut karena alis terangkat
+        for k in range(3):
+            yy = top + hu * (0.2 + k * 0.045)
+            de.arc([cx - hw * 0.26, yy, cx + hw * 0.26, yy + hu * 0.07], 200, 340, fill=garis_k, width=tl_k)
+    if ekspresi == "marah":                       # kerut di pangkal hidung & pipi memerah
+        for s in (-1, 1):
+            de.line([(cx + s * hw * 0.03, top + hu * 0.47), (cx + s * hw * 0.06, top + hu * 0.56)], fill=garis_k, width=tl_k)
+            _elips(de, cx + s * hw * 0.27, top + hu * 0.68, hw * 0.12, hu * 0.05, (220, 70, 60, 40))
+        de.arc([cx - hw * 0.08, top + hu * 0.58, cx + hw * 0.08, top + hu * 0.64], 200, 340, fill=garis_k, width=tl_k)
+    if ekspresi == "senang" or sn > 0.6:         # pipi terangkat & merona
+        for s in (-1, 1):
+            _elips(de, cx + s * hw * 0.25, top + hu * 0.66, hw * 0.13, hu * 0.06, (255, 225, 210, 45))
+            _elips(de, cx + s * hw * 0.27, top + hu * 0.7, hw * 0.11, hu * 0.045, (235, 95, 95, 35))
+            de.arc([cx + s * hw * 0.16 - hw * 0.1, top + hu * 0.7, cx + s * hw * 0.16 + hw * 0.1, top + hu * 0.86],
+                   *((280, 20) if s > 0 else (160, 260)), fill=garis_k, width=tl_k)
+    if ekspresi == "sedih":                       # dagu mengkerut menahan tangis
+        de.arc([cx - hw * 0.06, top + hu * 0.9, cx + hw * 0.06, top + hu * 0.96], 200, 340, fill=garis_k, width=tl_k)
+    img.alpha_composite(_blur(ek, (hu * 0.01)))
+    d = ImageDraw.Draw(img)
     # air mata & keringat
     if ekspresi == "sedih":
         for s in (-1, 1):
             ex = cx + s * jarak
-            d.line([(ex + s * rx * 0.3, mata_y + ry * 0.6), (ex + s * rx * 0.4, mata_y + hu * 0.25)],
-                   fill=(170, 210, 240, 200), width=max(2, int(hu * 0.02)))
-            _elips(d, ex + s * rx * 0.4, mata_y + hu * 0.26, hu * 0.016, hu * 0.022, (190, 225, 250, 220))
-    if ekspresi in ("takut", "pusing"):
-        _elips(d, cx + hw * 0.36, top + hu * 0.28, hu * 0.025, hu * 0.04, (200, 230, 250, 220))
+            d.line([(ex + s * rx * 0.3, mata_y + ry * 0.6), (ex + s * rx * 0.45, mata_y + hu * 0.18),
+                    (ex + s * rx * 0.4, mata_y + hu * 0.3)], fill=(170, 210, 240, 190), width=max(2, int(hu * 0.018)), joint="curve")
+            d.line([(ex + s * rx * 0.28, mata_y + ry * 0.9), (ex + s * rx * 0.4, mata_y + hu * 0.16)],
+                   fill=(255, 255, 255, 200), width=max(1, int(hu * 0.005)))                       # kilau air mata
+            _elips(d, ex + s * rx * 0.4, mata_y + hu * 0.31, hu * 0.016, hu * 0.022, (190, 225, 250, 220))
+            d.line(_almond(ex, mata_y, rx, ry, ry * 0.55)[1][3:-3], fill=(200, 230, 255, 180), width=max(2, int(hu * 0.01)))
+    if ekspresi in ("takut", "pusing", "kaget"):   # keringat (tetes dengan kilau)
+        for (kx, ky, ks) in ((0.38, 0.26, 1.0), (-0.42, 0.36, 0.7)) if ekspresi != "kaget" else ((0.4, 0.24, 0.9),):
+            x0, y0, r0 = cx + kx * hw, top + ky * hu, hu * 0.03 * ks
+            d.polygon([(x0, y0 - r0 * 2.0), (x0 - r0, y0), (x0 + r0, y0)], fill=(200, 232, 252, 230))
+            _elips(d, x0, y0, r0, r0, (200, 232, 252, 230))
+            _elips(d, x0 - r0 * 0.35, y0 - r0 * 0.2, r0 * 0.3, r0 * 0.35, (255, 255, 255, 240))
     # mulut
     my = top + hu * 0.83
     mw = hw * 0.17 * lm * {"mungil": 0.75, "tebal": 1.08, "penuh": 1.0, "tipis": 1.0}.get(w.get("bibir"), 1.0)
@@ -1069,9 +1254,15 @@ def _wajah(nama, H, ekspresi, buka, kedip, lirik):
     buka_ = buka if buka else (2 if ekspresi == "kaget" else 0)
     if buka_ > 0 or (ekspresi == "senang" and sn > 0.8):
         tinggi = hu * (0.03 + 0.03 * buka_) if buka_ else hu * 0.035
+        if buka_ == 1:                 # bunyi "e/i": lebar, tipis
+            mw *= 1.08
+            tinggi = hu * 0.032
+        elif buka_ == 3:               # bunyi "o/u": bulat
+            mw *= 0.72
+            tinggi = hu * 0.085
         if ekspresi == "kaget":
             mw *= 0.8
-            tinggi = max(tinggi, hu * 0.09)
+            tinggi = max(tinggi, hu * 0.1)
         # rongga mulut
         poli = [(cx - mw, my - naik), (cx - mw * 0.5, my - tinggi * 0.45), (cx + mw * 0.5, my - tinggi * 0.45),
                 (cx + mw, my - naik), (cx + mw * 0.55, my + tinggi * 0.9), (cx - mw * 0.55, my + tinggi * 0.9)]
@@ -1091,7 +1282,13 @@ def _wajah(nama, H, ekspresi, buka, kedip, lirik):
         if w.get("gigi") == "kelinci":
             di.rounded_rectangle([cx - hu * 0.034, my - tinggi * 0.6, cx + hu * 0.034, my - tinggi * 0.6 + hu * 0.045],
                                  radius=int(hu * 0.006), fill=(250, 248, 240, 255))
+        if buka_ in (1, 2) or sn > 0.5:   # gigi bawah
+            di.rectangle([cx - mw * 0.8, my + tinggi * 0.9 - hu * 0.02, cx + mw * 0.8, my + tinggi * 1.3], fill=(236, 230, 218, 255))
+        for k in range(-3, 4):             # sela antar gigi
+            di.line([(cx + k * mw * 0.22, my - tinggi * 0.6), (cx + k * mw * 0.22, my - tinggi * 0.6 + hu * 0.028)],
+                    fill=(205, 196, 185, 255), width=max(1, int(hu * 0.003)))
         _elips(di, cx, my + tinggi * 0.95, mw * 0.6, tinggi * 0.45, (196, 92, 100, 255))   # lidah
+        _elips(di, cx, my + tinggi * 0.8, mw * 0.25, tinggi * 0.12, (226, 140, 145, 255))   # kilau lidah
         isi.putalpha(Image.fromarray(np.minimum(np.asarray(isi.split()[-1]), np.asarray(mk)).astype(np.uint8)))
         img.alpha_composite(isi)
         d = ImageDraw.Draw(img)
@@ -1154,7 +1351,13 @@ def _wajah(nama, H, ekspresi, buka, kedip, lirik):
 @lru_cache(maxsize=384)
 def _kepala(nama, H, ekspresi, buka, kedip, lirik, deg):
     k = _kepala_dasar(nama, H).copy()
-    k.alpha_composite(_wajah(nama, H, ekspresi, buka, kedip, lirik))
+    wj = _wajah(nama, H, ekspresi, buka, kedip, lirik)
+    p = _prop(_w(nama))
+    hu_s = p["hu"] * H * SS
+    top_k = int(hu_s * 2.6) * 0.78 - hu_s                 # ubun-ubun di kanvas kepala (ukuran SS)
+    ox = (int(hu_s * 3.6) / 2 - (int(p["hw"] * H * SS * 1.4) // SS * SS) / 2) / SS
+    oy = (top_k - hu_s * 0.14) / SS
+    k.alpha_composite(wj, (int(round(ox)), int(round(oy))))
     px, py = k.width / 2, k.height * 0.78 + _prop(_w(nama))["hu"] * H * 0.1     # titik leher
     k2, qx, qy = _putar(k, -deg, px, py)
     bb = k2.getbbox() or (0, 0, k2.width, k2.height)
@@ -1174,7 +1377,7 @@ def _kepala_belakang(nama, H, deg):
 def _bayang(w, h, a=90):
     im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     ImageDraw.Draw(im).ellipse([w * 0.15, h * 0.2, w * 0.85, h * 0.8], fill=(30, 18, 16, a))
-    return im.filter(ImageFilter.GaussianBlur(h * 0.25))
+    return _blur(im, (h * 0.25))
 
 
 # ================================================================ TOKOH LENGKAP
@@ -1216,7 +1419,16 @@ def tokoh(nama, ekspresi="normal", buka=0, kedip=0, tinggi=400, pose=None, lirik
     bahu_x = p["bahu"] * H * 0.86
 
     def lengan(sisi, sudut):
-        if w.get("akimbo") and sudut < 16:
+        diam = sudut < 16
+        if diam and ekspresi == "marah":                 # marah: tangan mengepal tegang
+            img, qx, qy = _lengan(nama, H, sisi, 14, False, True)
+        elif diam and ekspresi == "takut":               # takut: tangan merapat ke dada
+            img, qx, qy = _lengan(nama, H, sisi, 30, False, True, -128)
+        elif diam and ekspresi == "kaget":               # kaget: tangan terbuka ke samping
+            img, qx, qy = _lengan(nama, H, sisi, 40)
+        elif diam and ekspresi == "sedih":               # sedih: lengan lunglai
+            img, qx, qy = _lengan(nama, H, sisi, 0)
+        elif w.get("akimbo") and diam:
             img, qx, qy = _lengan(nama, H, sisi, 50, True)
         else:
             img, qx, qy = _lengan(nama, H, sisi, q(max(0, min(175, sudut))))
@@ -1228,6 +1440,11 @@ def tokoh(nama, ekspresi="normal", buka=0, kedip=0, tinggi=400, pose=None, lirik
             turun.append((sisi, sudut))
     deg = int(round(float(pose.get("kepala", 0)) / 2.0)) * 2
     angguk = float(pose.get("angguk", 0)) * 0.002 * H
+    if ekspresi == "sedih":          # kepala tertunduk & miring sedikit
+        angguk += 0.012 * H
+        deg += 4
+    elif ekspresi == "marah":        # dagu maju menantang
+        angguk -= 0.006 * H
     turun_bungkuk = p["hu"] * H * {"bungkuk": 0.1, "bungkuk_sedikit": 0.05, "tegap": -0.03}.get(
         "bungkuk" if w.get("bungkuk") else w.get("postur"), 0)
     kepala_y = atas + (p["hu"] + p["hu"] * 0.1) * H + angguk + turun_bungkuk
@@ -1236,6 +1453,13 @@ def tokoh(nama, ekspresi="normal", buka=0, kedip=0, tinggi=400, pose=None, lirik
         tempel(rb, fx - qx, kepala_y - qy)
     bd = _badan(nama, H)
     tempel(bd, fx - bd.width / 2, fy - bd.height)
+    # bayang dagu di leher & dada (hanya di atas badan)
+    bay = Image.new("RGBA", kan.size, (0, 0, 0, 0))
+    gelap = _c(w["kulit"], 0.45)
+    _elips(ImageDraw.Draw(bay), fx, atas + p["hu"] * H * 1.06, p["hw"] * H * 0.34, p["hu"] * H * 0.09, gelap + (120,))
+    bay = _blur(bay, (p["hu"] * H * 0.04))
+    bay.putalpha(Image.fromarray((np.asarray(bay.split()[-1], np.float32) * np.asarray(kan.split()[-1], np.float32) / 255).astype(np.uint8)))
+    kan.alpha_composite(bay)
     for sisi, sudut in ((-1, lk), (1, lr)):
         if sudut <= 100:
             lengan(sisi, sudut)
