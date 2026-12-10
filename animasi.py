@@ -1,3 +1,4 @@
+import re
 """Mesin animasi 2D: latar + karakter bergerak + lip-sync + efek + subtitle per kata.
 Frame digambar dengan Pillow lalu dialirkan langsung ke ffmpeg."""
 import math
@@ -1951,7 +1952,7 @@ class Perender:
 
             # --- judul pembuka & ajakan follow
             if judul and t < 2.6:
-                self._tempel_kartu_besar(frame, judul, t, 2.6, int(LH * 0.16), KUNING)
+                self._tempel_kartu_besar(frame, re.sub(r'[^\w\s.,!?\'"()%&:+\-]', '', judul).strip(), t, 2.6, int(LH * 0.16), KUNING)
             if outro and t > (n_frame / FPS) - 2.8:
                 self._tempel_kartu_besar(frame, "FOLLOW buat cerita\nseru lainnya!", t - (n_frame / FPS - 2.8),
                                          2.8, int(LH * 0.16), (255, 255, 255))
