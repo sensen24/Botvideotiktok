@@ -131,13 +131,14 @@ def simpan(**ubah):
     return s
 
 
-MESIN_NAMA = {"elevenlabs": "ElevenLabs (ekspresif)", "gemini": "Gemini (ekspresif)", "edge": "Suara biasa (gratis)"}
+MESIN_NAMA = {"elevenlabs": "ElevenLabs (ekspresif)", "gemini": "Gemini AI Studio (ekspresif, utama)", "edge": "Suara biasa (gratis)"}
 
 
 def terapkan_mesin_suara():
     """Mesin suara cerita yang dipilih lewat /mesinsuara menang atas variable Railway."""
-    m = str(setelan().get("mesin_suara") or "").lower()
-    if m in MESIN_NAMA:
+    s = setelan()
+    m = str(s.get("mesin_suara") or "").lower()
+    if m in MESIN_NAMA and s.get("mesin_suara_v") == 2:   # pilihan lama (sebelum pindah ke Gemini) diabaikan
         config.MESIN_SUARA = m
     return config.MESIN_SUARA
 
@@ -1809,7 +1810,7 @@ def tangani_teks(teks):
             if pilih == "elevenlabs" and not config.ELEVENLABS_API_KEY:
                 kirim("⚠️ Isi dulu <code>ELEVENLABS_API_KEY</code> di Railway › Variables.")
             else:
-                simpan(mesin_suara=pilih)
+                simpan(mesin_suara=pilih, mesin_suara_v=2)
                 terapkan_mesin_suara()
                 kirim(f"🎙️ Suara proyek cerita sekarang: <b>{MESIN_NAMA[pilih]}</b>."
                       + ("\nSuara Gemini OFF. Tiap tokoh memakai 1 suara ElevenLabs yang tetap + emosi sesuai adegan."

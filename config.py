@@ -42,8 +42,8 @@ KECEPATAN_SUARA = env("KECEPATAN_SUARA", "+0%")
 #   "elevenlabs" = suara ekspresif tiap karakter dari ElevenLabs v3 (pakai ELEVENLABS_API_KEY)
 #   "gemini"     = suara ekspresif Gemini (pakai GEMINI_API_KEY)
 #   "edge"       = suara biasa (gratis)
-# Bawaan: ElevenLabs kalau kuncinya ada, selain itu Gemini. Bisa diganti di bot: /mesinsuara
-MESIN_SUARA = env("MESIN_SUARA", "elevenlabs" if ELEVENLABS_API_KEY else "gemini").lower()
+# Bawaan: Gemini. Bisa diganti di bot: /mesinsuara
+MESIN_SUARA = env("MESIN_SUARA", "gemini").lower()   # bawaan: suara Gemini (AI Studio berbayar)
 ELEVENLABS_TTS_MODEL = env("ELEVENLABS_TTS_MODEL", "eleven_v3")   # v3 = paling ekspresif (audio tag emosi)
 # (opsional) suara pilihan sendiri per tokoh, JSON: {"Raka": "voice_id", "Narator": "voice_id"}
 ELEVENLABS_SUARA = env("ELEVENLABS_SUARA")
@@ -52,7 +52,7 @@ KLON_GEMINI = env("KLON_GEMINI", "1") != "0"
 GEMINI_TTS_MODEL = env("GEMINI_TTS_MODEL")  # kosong = dipilih otomatis
 # Gemini berbayar (billing aktif): tiap kalimat direkam sendiri (lebih ekspresif & akurat), 3 sekaligus,
 # pakai model TTS Pro dulu kalau ada
-GEMINI_BERBAYAR = env("GEMINI_BERBAYAR", "0").lower() in ("1", "true", "ya", "on")
+GEMINI_BERBAYAR = env("GEMINI_BERBAYAR", "1").lower() in ("1", "true", "ya", "on")
 
 # --- Video ---
 MIN_DETIK = int(env("MIN_DETIK", "90"))

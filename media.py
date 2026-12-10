@@ -171,7 +171,7 @@ def _cari_model_tts():
             if "tts" in m["name"] and "generateContent" in m.get("supportedGenerationMethods", [])]
     if not nama:
         raise RuntimeError("Tidak ada model Gemini TTS")
-    nama.sort(key=lambda n: (("pro" not in n) if config.GEMINI_BERBAYAR else ("pro" in n), "lite" in n,
+    nama.sort(key=lambda n: ("pro" in n, "lite" in n,   # flash dulu: warna suara sama seperti video sebelumnya
                              [-int(x) for x in re.findall(r"\d+", n)[:2]]))
     _tts_daftar = nama
     print("Model TTS:", nama, flush=True)
@@ -309,7 +309,9 @@ def suara_gemini(teks, path, voice, watak, gaya):
     Dijaga supaya AI tidak ikut membacakan arahan gayanya."""
     n_kata = max(1, len(teks.split()))
     batas_wajar = n_kata / 1.6 + 1.8          # detik maksimal yang masuk akal untuk kalimat ini
-    arahan = f"{konteks_cerita}Ucapkan dengan {gaya or 'ekspresif dan natural'} ({watak}). {JAGA_SUARA}"
+    arahan = (f"Kamu adalah {watak}. {konteks_cerita}Ucapkan kalimat ini seperti aktor pengisi suara film kartun, "
+              f"{gaya or 'ekspresif dan natural'}, penuh penghayatan sesuai karaktermu. {JAGA_SUARA} "
+              f"JANGAN ucapkan arahan ini, ucapkan hanya kalimatnya")
     for prompt in (f"{arahan}:\n\"{teks}\"", teks):   # kalau kepanjangan, ulangi tanpa arahan
         _rapikan_audio(_gemini_sekali(prompt, voice), path)
         if durasi(path) <= batas_wajar:
