@@ -77,6 +77,9 @@ WAKTU = {"malam": "night", "senja": "late afternoon golden hour", "siang": "dayt
 def cocok(teks):
     """Cari set yang paling cocok untuk kode/deskripsi tempat dari naskah. Hasil: nama set atau None."""
     t = " " + re.sub(r"[^a-z ]+", " ", str(teks).lower().replace("_", " ")) + " "
+    for nama in SET:                          # kode set dari naskah Kisah 3D (mis. "warung_darmi_dalam_pagi")
+        if f" {nama.replace('_', ' ')} " in t:
+            return nama
     terbaik, panjang = None, 0
     for nama, (kunci, _, _) in SET.items():
         for k in kunci:

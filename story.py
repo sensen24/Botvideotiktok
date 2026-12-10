@@ -651,6 +651,8 @@ Judul baru, jangan mirip: {hindari}
 Balas HANYA JSON: {{"judul": "...", "tokoh": ["nama tokoh yang dipakai"], "rencana": {{"tujuan": "...",
 "masalah": "...", "twist": "...", "alur": ["..."], "tempat": ["..."]}},
 "baris": [{{"bicara": "Narator", "kalimat": "...", "gaya": "...", "suasana": "tegang"}}]}}"""
+    if tema == "kisah":
+        dasar += "\n\n" + _blok_kisah()
     terbaik, nilai_terbaik, catatan, sebelumnya = None, -1, "", None
     lapor("✍️ Menulis cerita (alur direncanakan dulu)...")
     for putaran in range(3):
@@ -677,7 +679,10 @@ Balas HANYA JSON: {{"judul": "...", "tokoh": ["nama tokoh yang dipakai"], "renca
                                        tambahan=(f"\n- \"karakter\": tiap tokoh bertindak & bicara sesuai sifat dan "
                                                  f"hubungannya di daftar ini:\n{pemeran}\n  tokoh yang bicara sudah "
                                                  f"diperkenalkan & berada di tempat itu; tidak ada orang di luar daftar "
-                                                 f"yang bicara") if tema == "kisah" else "")
+                                                 f"yang bicara; tempat & waktu tiap baris konsisten dan setiap "
+                                                 f"perpindahan diceritakan Narator; 8 babak (hook, perkenalan, masalah, "
+                                                 f"konflik naik, titik terendah, twist yang petunjuknya sudah ditanam, "
+                                                 f"resolusi, pesan) lengkap & berurutan") if tema == "kisah" else "")
         if nilai > nilai_terbaik:
             terbaik, nilai_terbaik = hasil, nilai
         if nilai >= 8:
@@ -695,7 +700,8 @@ Balas HANYA JSON: {{"judul": "...", "tokoh": ["nama tokoh yang dipakai"], "renca
 
 def _nilai_naskah(baris, rencana, blok_ide, lapor=print, tambahan=""):
     """Juri: baca cerita seperti penonton. Hasil (nilai terendah 1-10, catatan perbaikan spesifik)."""
-    teks = "\n".join(f"{i + 1}. {b.get('bicara')}: {b.get('kalimat')}" for i, b in enumerate(baris))
+    teks = "\n".join(f"{i + 1}. " + (f"[{b.get('tempat')}, {b.get('waktu')}] " if b.get("tempat") else "")
+                     + f"{b.get('bicara')}: {b.get('kalimat')}" for i, b in enumerate(baris))
     prompt = f"""Kamu juri konten TikTok yang sangat tegas dan teliti. Baca cerita ini dari awal sampai akhir
 seperti PENONTON yang baru pertama kali mendengar (tanpa melihat gambar):
 {teks}
@@ -721,6 +727,85 @@ Balas HANYA JSON: {{"nilai": {{"nyambung": 0, "logis": 0, "seru": 0, "ending": 0
         print("Juri cerita dilewati:", e, flush=True)
         return 8, ""
 
+
+
+# ================================================================ KISAH 3D: struktur cerita & tempat terkunci
+WAKTU_LANGIT = {"pagi": "siang", "siang": "siang", "sore": "senja", "malam": "malam", "subuh": "subuh"}
+
+
+def _tempat_kisah():
+    """Daftar kode tempat Kisah 3D = set 3D tetap (dalam & luar)."""
+    try:
+        import set3d
+    except Exception:
+        return {}
+    label = {"rumah_karto": "rumah Pak Karto", "warung_darmi": "warung kopi Mbok Darmi",
+             "rumah_juragan": "rumah besar Juragan Wiryo", "gudang_juragan": "gudang beras Juragan Wiryo",
+             "balai_desa": "balai desa", "rumah_kromo": "rumah tua Mbah Kromo", "sawah": "sawah",
+             "jalan_desa": "jalan desa / pos ronda", "sungai": "sungai desa", "pasar": "pasar desa"}
+    hasil = {}
+    for nama in set3d.SET:
+        hasil[f"{nama}_dalam"] = (nama, False, f"di dalam {label.get(nama, nama)}")
+        hasil[f"{nama}_luar"] = (nama, True, f"di luar / halaman {label.get(nama, nama)}")
+    return hasil
+
+
+def _blok_kisah():
+    daftar = "\n".join(f"- {k}: {v[2]}" for k, v in _tempat_kisah().items())
+    return f"""KHUSUS KISAH 3D - STRUKTUR 8 BABAK (ikuti urutannya, tiap babak AKIBAT babak sebelumnya):
+1. HOOK (1 baris): Narator membuka dengan misteri/janji emosi ("Dua puluh tahun Pak Karto menyimpan...").
+2. PERKENALAN (2-3 baris): siapa tokoh utama, keadaannya, di mana & kapan. Tanam 1 PETUNJUK kecil untuk twist.
+3. MASALAH (3-4 baris): kejadian pemicu yang membuat tokoh harus bertindak.
+4. KONFLIK NAIK (4-6 baris): usaha tokoh, rintangan, tokoh kedua ikut terlibat; ketegangan makin naik.
+5. TITIK TERENDAH (2-3 baris): tokoh hampir menyerah / salah paham memuncak.
+6. TWIST (3-4 baris): rahasia terbongkar, dijelaskan dengan PETUNJUK dari babak 2 supaya masuk akal.
+7. RESOLUSI (3-4 baris): perasaan para tokoh, keadaan berubah, hubungan membaik.
+8. PESAN (1-2 baris): Narator menutup dengan 1 kalimat hikmah + 1 pertanyaan untuk penonton.
+
+TEMPAT & WAKTU (WAJIB): tiap baris punya "tempat" (pilih kode dari daftar ini, pakai 2-3 tempat saja dalam satu
+cerita) dan "waktu" (pagi | siang | sore | malam). Tempat/waktu hanya boleh berganti kalau Narator menceritakan
+perpindahannya di baris itu ("Sore itu, di warung Mbok Darmi..."). Tokoh yang bicara harus memang ada di tempat itu.
+{daftar}
+Format tiap baris: {{"bicara": "...", "kalimat": "...", "gaya": "...", "suasana": "...", "tempat": "warung_darmi_dalam", "waktu": "pagi"}}"""
+
+
+def _kunci_tempat_kisah(cerita, baris):
+    """Kisah 3D: tempat & waktu tiap adegan dikunci sesuai naskah final (latar tidak loncat), memakai set 3D
+    tetap, dan kartu tempat/waktu otomatis muncul setiap kali tempat atau waktu berganti."""
+    peta = _tempat_kisah()
+    adegan = cerita.get("adegan") or []
+    if not peta or len(adegan) != len(baris) or not any(b.get("tempat") in peta for b in baris):
+        return cerita
+    try:
+        import set3d
+    except Exception:
+        return cerita
+    label_waktu = {"pagi": "Pagi", "siang": "Siang", "sore": "Sore", "malam": "Malam", "subuh": "Subuh"}
+    latar = {}
+    sebelum = None
+    tempat_akhir, waktu_akhir = None, "pagi"
+    for a, b in zip(adegan, baris):
+        tempat = b.get("tempat") if b.get("tempat") in peta else tempat_akhir
+        waktu = str(b.get("waktu") or waktu_akhir).lower()
+        if waktu not in WAKTU_LANGIT:
+            waktu = waktu_akhir
+        if not tempat:
+            continue
+        tempat_akhir, waktu_akhir = tempat, waktu
+        nama, luar, label = peta[tempat]
+        kode = f"{tempat}_{waktu}"
+        if kode not in latar:
+            latar[kode] = {"gambar": set3d.deskripsi(nama, luar), "luar": luar, "langit": WAKTU_LANGIT[waktu]}
+        a["latar"] = kode
+        if (tempat, waktu) != sebelum:          # tempat/waktu berganti: kartu otomatis
+            teks_label = label.replace("di dalam ", "").replace("di luar / halaman ", "")
+            a["kartu"] = f"{label_waktu.get(waktu, waktu.title())} · {teks_label[0].upper() + teks_label[1:]}"
+        elif a.get("kartu"):
+            a["kartu"] = ""
+        sebelum = (tempat, waktu)
+    if latar:
+        cerita["latar"] = latar
+    return cerita
 
 _KATA_3D = None
 
@@ -1552,6 +1637,8 @@ Balas HANYA JSON:
         l.get("kode"): {"gambar": l.get("gambar", ""), "luar": bool(l.get("luar")),
                         "langit": str(l.get("langit") or "").lower()}
         for l in cerita.get("latar", []) if l.get("kode")}
+    if tema == "kisah" and obrolan:       # Kisah 3D: tempat & waktu dikunci sesuai naskah final
+        cerita = _kunci_tempat_kisah(cerita, obrolan)
     cerita["tema"] = tema
     if custom:
         cerita["tema_custom"], cerita["tema_nama"] = custom["kode"], custom["nama"]
