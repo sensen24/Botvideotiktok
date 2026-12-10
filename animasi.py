@@ -1991,14 +1991,14 @@ def mulai_ffmpeg(audio, musik, out):
         # musik otomatis mengecil saat ada suara (ducking), lalu naik lagi saat hening
         cmd += ["-stream_loop", "-1", "-i", str(musik), "-filter_complex",
                 "[0:v]" + _VF + "[v];"
-                "[1:a]asplit=2[s1][s2];[2:a]volume=0.30[m0];"
+                "[1:a]volume=0.84,asplit=2[s1][s2];[2:a]volume=0.30[m0];"
                 "[m0][s1]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=450[md];"
                 "[s2][md]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
-                "alimiter=limit=0.89:attack=5:release=60:level=false[a]",
+                "alimiter=limit=0.89:attack=8:release=200:asc=1:level=false[a]",
                 "-map", "[v]", "-map", "[a]"]
     else:
         cmd += ["-vf", _VF,
-                "-af", "alimiter=limit=0.89:attack=5:release=60:level=false", "-map", "0:v", "-map", "1:a"]
+                "-af", "alimiter=limit=0.89:attack=8:release=200:asc=1:level=false", "-map", "0:v", "-map", "1:a"]
     cmd += ["-aspect", "9:16"] + ENC + [
             "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest", str(out)]
     return subprocess.Popen(cmd, stdin=subprocess.PIPE)
@@ -2043,13 +2043,13 @@ def gabung_segmen(segmen, audio, musik, out):
     cmd = ["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(daftar), "-i", str(audio)]
     if musik:
         cmd += ["-stream_loop", "-1", "-i", str(musik), "-filter_complex",
-                "[1:a]asplit=2[s1][s2];[2:a]volume=0.30[m0];"
+                "[1:a]volume=0.84,asplit=2[s1][s2];[2:a]volume=0.30[m0];"
                 "[m0][s1]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=450[md];"
                 "[s2][md]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
-                "alimiter=limit=0.89:attack=5:release=60:level=false,apad[a]",
+                "alimiter=limit=0.89:attack=8:release=200:asc=1:level=false,apad[a]",
                 "-map", "0:v", "-map", "[a]"]
     else:
-        cmd += ["-af", "alimiter=limit=0.89:attack=5:release=60:level=false,apad", "-map", "0:v", "-map", "1:a"]
+        cmd += ["-af", "alimiter=limit=0.89:attack=8:release=200:asc=1:level=false,apad", "-map", "0:v", "-map", "1:a"]
     pemilik = config.env("NAMA_CHANNEL", "CERITA WARGA PIXEL")
     cmd += ["-metadata", f"artist={pemilik}", "-metadata", f"copyright=© {pemilik} - dilarang upload ulang",
             "-metadata", f"comment=Karya asli {pemilik} {config.env('AKUN_TIKTOK', '')}".strip()]

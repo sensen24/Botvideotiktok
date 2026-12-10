@@ -500,12 +500,16 @@ Balas HANYA JSON: {{"baris": [{{"bicara": "Narator", "kalimat": "...", "gaya": "
     lapor("🎭 Menulis obrolan fakta...")
     for putaran in range(2):
         prompt = dasar + (f"\n\nVERSI SEBELUMNYA DINILAI KURANG. PERBAIKI MASALAH INI:\n{catatan}" if catatan else "")
+        global _pikir_dalam
+        _pikir_dalam = True
         try:
             hasil = _baca_json(_tanya_gemini(prompt, lapor))
             baris = [b for b in (hasil.get("baris") or []) if isinstance(b, dict) and str(b.get("kalimat", "")).strip()]
         except Exception as e:
             print("Obrolan fakta gagal:", e, flush=True)
             continue
+        finally:
+            _pikir_dalam = False
         if len(baris) < 12:
             catatan = "Terlalu pendek: buat 16-20 baris, total 270-320 kata."
             continue
@@ -572,6 +576,138 @@ def _pakai_obrolan(cerita, baris):
     cerita["obrolan_dikunci"] = True
     return cerita
 
+
+
+# ================================================================ CERITA DULU, BARU GAMBAR (semua tema)
+# Masalah lama: AI menulis cerita SAMBIL mengatur gambar/kamera/aksi dalam 1 kali tulis, lalu diedit
+# berkali-kali -> alurnya sering loncat & banyak celetukan yang tidak nyambung. Sekarang 3 tahap:
+#   1) penulis merencanakan (tujuan, masalah, twist + petunjuknya, 5 langkah alur) lalu menulis cerita murni
+#   2) juri membaca seperti penonton & menilai; kalau < 8 ditulis ulang dari versi itu (bukan dari nol)
+#   3) cerita final dikunci, AI berikutnya HANYA menata gambar/kamera/aksi (kalimat tidak boleh diubah)
+PANJANG_CERITA = {   # tema: (baris min, baris maks, kata)
+    "kisah": (22, 28, "360-420"),
+    "legenda": (18, 24, "300-360"),
+}
+
+
+def _tulis_naskah_cerita(tema, gaya_tema, blok_ide, pemeran, utama, hindari, lanjutan_blok="", lapor=print):
+    """Tahap 1+2: tulis cerita murni (rencana + baris), dinilai juri, ditulis ulang bila perlu.
+    Hasil: (baris, judul, nama_tokoh_legenda) atau (None, None, None)."""
+    global _pikir_dalam
+    bmin, bmaks, kata = PANJANG_CERITA.get(tema, (16, 22, "270-320"))
+    legenda = tema == "legenda"
+    if legenda:
+        blok_pemeran = ("Buat SENDIRI 2-5 tokoh asli legenda itu (nama asli dari cerita rakyatnya), tulis di \"tokoh\". "
+                        "Narasi dibacakan \"Narator\".")
+    else:
+        blok_pemeran = (f"Pemeran (HANYA tokoh ini, tulis nama PERSIS; pakai 2-4 tokoh saja):\n{pemeran}\n"
+                        f"Tokoh utama: {utama['nama']}. \"Narator\" = pendongeng yang tidak terlihat.")
+    dasar = f"""Kamu penulis cerita & skenario animasi TikTok Indonesia yang paling jago bercerita.
+Tulis CERITA UTUH dulu (belum perlu gambar/kamera). Jenis cerita:
+{gaya_tema}
+
+{blok_pemeran}
+
+{blok_ide}
+{lanjutan_blok}
+
+LANGKAH 1 - RENCANAKAN dulu di "rencana" (jangan dilewati):
+- "tujuan": apa yang diinginkan/dicari tokoh utama (1 kalimat)
+- "masalah": apa yang menghalanginya
+- "twist": jawaban/kejutan di akhir + PETUNJUK yang sudah ditanam di awal cerita (supaya masuk akal)
+- "alur": 5 langkah (pembuka, masalah, makin parah, klimaks, ending), tiap langkah AKIBAT langkah sebelumnya
+- "tempat": 2-3 tempat sesuai urutan kejadian
+
+LANGKAH 2 - tulis "baris": naskah berurutan, 1 baris = 1 adegan = diucapkan 1 orang (Narator atau tokoh).
+ATURAN NYAMBUNG (paling penting, cek SETIAP baris):
+- Tiap baris lanjutan LANGSUNG dari baris sebelumnya. Penonton yang hanya mendengar dari awal sampai
+  baris itu harus paham apa yang terjadi, siapa bicara ke siapa, dan di mana.
+- Dialog WAJIB menanggapi baris tepat sebelumnya (tanya->jawab, kejadian->reaksi, ajakan->keputusan).
+  DILARANG celetukan/lelucon acak yang tidak berhubungan dengan kejadian saat itu.
+- Satu cerita = satu tujuan & satu masalah. Jangan ganti topik di tengah jalan.
+- Tokoh diperkenalkan Narator dulu sebelum pertama kali bicara. Perpindahan tempat/waktu diceritakan.
+- Tidak ada yang bertentangan (sifat tokoh, benda, waktu, tempat tetap konsisten).
+- Twist masuk akal karena petunjuknya sudah ada sebelumnya. Ending MENJAWAB tujuan/pertanyaan di awal.
+- Lucu/seram/haru lahir dari kejadian itu sendiri. Ciri bicara tokoh dipakai hanya kalau pas, jangan dipaksakan.
+ATURAN ASYIK:
+- Baris 1 = hook misteri/kaget yang langsung bikin penasaran (tanpa basa-basi).
+- Tiap 3-4 baris ada hal baru: kejutan, tawa, atau ketegangan yang naik.
+- Bahasa ngobrol santai yang hidup (nggak, udah, banget, kok...), kalimat pendek bertenaga.
+- Narator = storyteller yang menghubungkan kejadian; Narator DILARANG melaporkan omongan ("dia bilang...")
+  karena tokohnya bicara sendiri. Dialog sekitar separuh baris.
+- Baris terakhir: 1 kalimat pesan/punchline + ajakan komentar yang BERHUBUNGAN dengan cerita.
+PANJANG: {bmin}-{bmaks} baris, total {kata} kata. Tiap baris 1-2 kalimat utuh (maks ±20 kata).
+"gaya" = cara mengucapkan, singkat (contoh: "berbisik takut", "teriak panik", "lirih terharu").
+"suasana" salah satu: seram | tegang | lucu | sedih | lega | heboh.
+Judul baru, jangan mirip: {hindari}
+Balas HANYA JSON: {{"judul": "...", "tokoh": ["nama tokoh yang dipakai"], "rencana": {{"tujuan": "...",
+"masalah": "...", "twist": "...", "alur": ["..."], "tempat": ["..."]}},
+"baris": [{{"bicara": "Narator", "kalimat": "...", "gaya": "...", "suasana": "tegang"}}]}}"""
+    terbaik, nilai_terbaik, catatan, sebelumnya = None, -1, "", None
+    lapor("✍️ Menulis cerita (alur direncanakan dulu)...")
+    for putaran in range(3):
+        if sebelumnya:
+            prompt = (dasar + "\n\nINI VERSI SEBELUMNYA:\n" + json.dumps(sebelumnya, ensure_ascii=False) +
+                      f"\n\nJURI MENILAI MASIH KURANG. Tulis ulang dari versi itu: perbaiki SEMUA masalah ini, "
+                      f"pertahankan bagian yang sudah bagus:\n{catatan}")
+        else:
+            prompt = dasar
+        _pikir_dalam = True
+        try:
+            hasil = _baca_json(_tanya_gemini(prompt, lapor))
+            baris = [b for b in (hasil.get("baris") or []) if isinstance(b, dict) and str(b.get("kalimat", "")).strip()]
+        except Exception as e:
+            print("Tulis cerita gagal:", e, flush=True)
+            continue
+        finally:
+            _pikir_dalam = False
+        total = sum(len(str(b["kalimat"]).split()) for b in baris)
+        if len(baris) < bmin - 4 or total < int(kata.split("-")[0]) * 0.75:
+            sebelumnya, catatan = hasil, f"- Terlalu pendek ({len(baris)} baris, {total} kata): buat {bmin}-{bmaks} baris, {kata} kata, tanpa mengubah alur."
+            continue
+        nilai, catatan = _nilai_naskah(baris, hasil.get("rencana"), blok_ide, lapor)
+        if nilai > nilai_terbaik:
+            terbaik, nilai_terbaik = hasil, nilai
+        if nilai >= 8:
+            break
+        sebelumnya = hasil
+        if putaran < 2:
+            lapor(f"🧐 Juri menilai cerita {nilai}/10, ditulis ulang supaya lebih nyambung & seru...")
+    if not terbaik:
+        return None, None, None
+    lapor(f"✅ Cerita siap (nilai juri {nilai_terbaik}/10)")
+    baris = [b for b in terbaik["baris"] if isinstance(b, dict) and str(b.get("kalimat", "")).strip()]
+    tokoh = [str(t) for t in (terbaik.get("tokoh") or []) if str(t).strip()]
+    return baris, str(terbaik.get("judul") or "").strip(), tokoh
+
+
+def _nilai_naskah(baris, rencana, blok_ide, lapor=print):
+    """Juri: baca cerita seperti penonton. Hasil (nilai terendah 1-10, catatan perbaikan spesifik)."""
+    teks = "\n".join(f"{i + 1}. {b.get('bicara')}: {b.get('kalimat')}" for i, b in enumerate(baris))
+    prompt = f"""Kamu juri konten TikTok yang sangat tegas dan teliti. Baca cerita ini dari awal sampai akhir
+seperti PENONTON yang baru pertama kali mendengar (tanpa melihat gambar):
+{teks}
+
+Rencana penulis: {json.dumps(rencana or {}, ensure_ascii=False)}
+Bahan/aturan cerita: {blok_ide[:1500]}
+
+Beri nilai 1-10 untuk:
+- "nyambung": tiap baris lanjutan langsung baris sebelumnya, dialog menanggapi baris sebelumnya, tidak ada
+  celetukan acak, tokoh diperkenalkan sebelum bicara, perpindahan tempat jelas
+- "logis": tidak ada yang bertentangan, twist masuk akal (ada petunjuk sebelumnya), sesuai bahan/fakta
+- "seru": hook kuat di baris 1, ada kejutan/tawa/ketegangan baru tiap beberapa baris, tidak datar
+- "ending": menjawab tujuan/pertanyaan di awal, punchline/pesan terasa, ajakan komentar nyambung
+- "bahasa": santai, natural, enak didengar, tidak kaku seperti buku
+Tulis catatan perbaikan yang SPESIFIK (sebut nomor baris & cara memperbaikinya).
+Balas HANYA JSON: {{"nilai": {{"nyambung": 0, "logis": 0, "seru": 0, "ending": 0, "bahasa": 0}}, "catatan": ["baris 4: ..."]}}"""
+    try:
+        h = _baca_json(_tanya_gemini(prompt, lapor))
+        n = h.get("nilai") or {}
+        nilai = min(int(v) for v in n.values()) if n else 0
+        return nilai, "\n".join(f"- {c}" for c in (h.get("catatan") or [])[:12])
+    except Exception as e:
+        print("Juri cerita dilewati:", e, flush=True)
+        return 8, ""
 
 def _perbaiki_kutip(t):
     """Escape tanda kutip di dalam teks yang bikin JSON rusak, mis: "narasi": "Dia bilang "awas" lalu lari"."""
@@ -888,12 +1024,42 @@ def _daftar_model():
     return utama + lite
 
 
+_pakai_pro = False      # True selama menulis cerita (mode berbayar): pakai model Gemini PRO dulu
+_pikir_dalam = False    # True saat menulis naskah inti: AI "berpikir" lebih lama supaya alurnya matang
+_model_pro = None
+
+
+def _cari_pro():
+    """Model Gemini PRO teks terbaru yang tersedia (untuk menulis cerita). '' kalau tidak ada."""
+    global _model_pro
+    if _model_pro is not None:
+        return _model_pro
+    _model_pro = ""
+    try:
+        r = requests.get(f"{BASE}/models", params={"pageSize": 200}, timeout=30,
+                         headers={"x-goog-api-key": config.GEMINI_API_KEY})
+        r.raise_for_status()
+        nama = [m["name"].split("/")[-1] for m in r.json().get("models", [])
+                if "generateContent" in m.get("supportedGenerationMethods", [])]
+        nama = [n for n in nama if "-pro" in n and not any(
+            x in n for x in ("tts", "image", "audio", "live", "embedding", "vision", "computer", "exp", "tools"))]
+        nama.sort(key=lambda n: ([-int(x) for x in re.findall(r"\d+", n)[:2]], "preview" in n))
+        _model_pro = nama[0] if nama else ""
+        print("Model cerita PRO:", _model_pro or "(tidak ada)", flush=True)
+    except Exception as e:
+        print("Cari model pro gagal:", e, flush=True)
+    return _model_pro
+
+
 def _tanya_gemini(prompt, lapor=print, gambar=None):
     """Coba model pilihan dulu. Kalau sibuk (503/429/500), kelamaan (timeout) atau tidak ada (404),
     pindah ke model Gemini lain. Selalu melapor supaya tidak terlihat 'diam'."""
     global _model_aktif
     dasar = {"responseMimeType": "application/json", "temperature": 1.0, "maxOutputTokens": 16384}
     antrian = [m for m in (_model_aktif, config.GEMINI_MODEL) if m]
+    pro = _cari_pro() if _pakai_pro else ""
+    if pro:
+        antrian = [pro] + [m for m in antrian if m != pro]
     sudah_cari, terakhir, mulai = False, "", time.time()
     while antrian:
         model = antrian.pop(0)
@@ -901,7 +1067,7 @@ def _tanya_gemini(prompt, lapor=print, gambar=None):
         for coba in range(3):
             cfg = dict(dasar)
             if hemat_pikir:
-                cfg["thinkingConfig"] = {"thinkingLevel": "low"}
+                cfg["thinkingConfig"] = {"thinkingLevel": "high" if (_pikir_dalam and model == pro) else "low"}
             bagian_isi = [{"text": prompt}]
             if gambar:   # (bytes, mime) -> foto ikut dikirim untuk dianalisis
                 import base64
@@ -909,7 +1075,8 @@ def _tanya_gemini(prompt, lapor=print, gambar=None):
                                                       "data": base64.b64encode(gambar[0]).decode()}})
             body = {"contents": [{"parts": bagian_isi}], "generationConfig": cfg}
             try:
-                r = requests.post(f"{BASE}/models/{model}:generateContent", json=body, timeout=200,
+                r = requests.post(f"{BASE}/models/{model}:generateContent", json=body,
+                                  timeout=360 if model == pro else 200,
                                   headers={"x-goog-api-key": config.GEMINI_API_KEY})
             except requests.exceptions.RequestException as e:
                 terakhir = f"{model}: {type(e).__name__}"
@@ -926,7 +1093,8 @@ def _tanya_gemini(prompt, lapor=print, gambar=None):
                     pass
                 raise RuntimeError("Saldo Gemini habis (402 Payment Required). Isi ulang di AI Studio.")
             if r.status_code == 200:
-                _model_aktif = model
+                if model != pro:
+                    _model_aktif = model
                 try:
                     import biaya
                     biaya.catat_gemini(model, r.json().get("usageMetadata"))
@@ -1001,6 +1169,16 @@ def buang_setan(cerita, cadangan):
 
 
 def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=None, lanjutan=None):
+    """Tulis naskah. Mode berbayar: semua tahap memakai model Gemini PRO (alur lebih matang)."""
+    global _pakai_pro
+    _pakai_pro = bool(getattr(config, "GEMINI_BERBAYAR", False) and getattr(config, "GEMINI_PRO_CERITA", True))
+    try:
+        return _buat_cerita(tema, jumlah_adegan, utama, lapor, legenda, lanjutan)
+    finally:
+        _pakai_pro = False
+
+
+def _buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=None, lanjutan=None):
     tema = tema or random.choice(config.TEMA)
     custom = None
     if str(tema).startswith("c_"):   # tema buatan pengguna -> pakai nuansa dasar + deskripsi pengguna
@@ -1100,6 +1278,21 @@ def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=No
                      f"Nuansa dasar: {GAYA_TEMA[tema]}")
         blok_ide = (f"Tema buatan pemilik channel (WAJIB diikuti): {custom['nama']} - {custom['deskripsi']}. "
                     f"Buat cerita baru yang berbeda setiap kali, tetap sesuai tema ini.")
+    if tema != "fakta" and not obrolan:   # semua tema lain: tulis cerita murni dulu, dinilai juri, lalu dikunci
+        try:
+            obrolan, judul_cerita, tokoh_legenda = _tulis_naskah_cerita(
+                tema, gaya_tema, blok_ide, pemeran, utama, hindari, lanjutan_blok, lapor)
+        except Exception as e:
+            print("Tulis cerita dilewati:", e, flush=True)
+            obrolan = None
+        if obrolan:
+            blok_ide += "\n\n" + _blok_obrolan(obrolan).replace("NASKAH OBROLAN FINAL", "NASKAH CERITA FINAL")
+            if judul_cerita and not lanjutan:
+                blok_ide += f"\nJudul cerita: \"{judul_cerita}\" (boleh dipakai/diperbaiki sedikit)."
+            if tema == "legenda" and tokoh_legenda:
+                blok_ide += ("\nDaftar \"pemeran\" yang kamu buat WAJIB memakai nama-nama ini PERSIS: "
+                             + ", ".join(tokoh_legenda))
+            jumlah_adegan = len(obrolan)
     prompt = f"""Kamu penulis naskah video ANIMASI kartun 2D TikTok berbahasa Indonesia.
 Buat {gaya_tema}
 
@@ -1237,6 +1430,15 @@ Balas HANYA JSON:
             if coba == 2:
                 raise RuntimeError("AI 3x mengirim naskah rusak, coba tekan lagi sebentar") from e
             lapor("♻️ Naskah dari AI terpotong/rusak, minta ulang...")
+    if obrolan and len([a for a in cerita.get("adegan", []) if isinstance(a, dict)]) != len(obrolan):
+        lapor("♻️ Jumlah adegan belum pas dengan naskah, ditata ulang...")
+        try:
+            ulang = _rapikan_struktur(_baca_json(_tanya_gemini(
+                prompt + f"\n\nPENTING: buat TEPAT {len(obrolan)} adegan, 1 adegan untuk setiap baris naskah.", lapor)))
+            if len(ulang.get("adegan") or []) == len(obrolan):
+                cerita = ulang
+        except Exception as e:
+            print("Tata ulang adegan gagal:", e, flush=True)
     if obrolan:
         cerita = _pakai_obrolan(cerita, obrolan)
     if getattr(config, "EDITOR_AI", True) and cerita.get("obrolan_dikunci"):

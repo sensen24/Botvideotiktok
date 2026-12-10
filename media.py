@@ -296,8 +296,9 @@ def _rapikan_audio(pcm_bytes, path, sr=24000):
     pcm = path.with_suffix(".pcm")
     pcm.write_bytes(pcm_bytes)
     saring = ("silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,"
-              "areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.15,areverse,"
-              "afftdn=nf=-32:tn=1,highpass=f=75,lowpass=f=11500,"        # buang desis/kresek halus
+              "areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.15,"
+              "afade=t=in:d=0.02,areverse,afade=t=in:d=0.008,"     # ujung potongan halus (tanpa klik)
+              "adeclick,adeclip,highpass=f=70,lowpass=f=12000,"   # buang klik & suara pecah (kresek)
               "loudnorm=I=-16:TP=-1.5:LRA=11")
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "s16le", "-ar", str(sr), "-ac", "1",
                     "-i", str(pcm), "-af", saring, "-ar", "44100", "-b:a", "192k", str(path)], check=True)

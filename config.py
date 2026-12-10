@@ -52,7 +52,9 @@ KLON_GEMINI = env("KLON_GEMINI", "1") != "0"
 GEMINI_TTS_MODEL = env("GEMINI_TTS_MODEL")  # kosong = dipilih otomatis
 # Gemini berbayar (billing aktif): tiap kalimat direkam sendiri (lebih ekspresif & akurat), 3 sekaligus,
 # pakai model TTS Pro dulu kalau ada
-GEMINI_BERBAYAR = env("GEMINI_BERBAYAR", "1").lower() in ("1", "true", "ya", "on")
+GEMINI_BERBAYAR = env("GEMINI_BERBAYAR", "1")
+# Berbayar: naskah cerita ditulis model Gemini PRO (lebih pintar bercerita, alur lebih nyambung). 0 = flash saja
+GEMINI_PRO_CERITA = env("GEMINI_PRO_CERITA", "1") != "0".lower() in ("1", "true", "ya", "on")
 
 # --- Video ---
 MIN_DETIK = int(env("MIN_DETIK", "90"))
