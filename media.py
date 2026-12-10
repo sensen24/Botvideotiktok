@@ -227,8 +227,14 @@ def _gemini_sekali(prompt, voice, speaker_config=None):
                 if jeda < 4 and not config.GEMINI_BERBAYAR:
                     time.sleep(4 - jeda)
                 _tts_terakhir[0] = time.time()
-                r = requests.post(f"{GEMINI_BASE}/models/{model}:generateContent", json=body, timeout=180,
-                                  headers={"x-goog-api-key": config.GEMINI_API_KEY})
+                try:
+                    r = requests.post(f"{GEMINI_BASE}/models/{model}:generateContent", json=body, timeout=180,
+                                      headers={"x-goog-api-key": config.GEMINI_API_KEY})
+                except requests.exceptions.RequestException as e:   # koneksi putus/lambat: tunggu & ulangi
+                    galat_lain = f"koneksi: {type(e).__name__}"
+                    print("TTS koneksi gagal, ulangi:", e, flush=True)
+                    time.sleep(5 * (coba + 1))
+                    continue
                 if r.status_code == 200:
                     catat_pakai("suara")
                     try:
