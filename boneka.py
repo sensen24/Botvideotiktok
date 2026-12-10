@@ -1104,6 +1104,77 @@ def _baju_robek(img, p, r, lebar, bawah):
         p.garis([(x, 592), (x - 4, 604), (x + 3, 612)], _gelap(celana, 0.6), 2)
 
 
+def _kurva(titik, n=10):
+    """Haluskan titik kontrol jadi kurva lembut (Catmull-Rom) untuk bentuk kain yang jatuh alami."""
+    hasil = []
+    m = len(titik)
+    for i in range(m):
+        p0, p1, p2, p3 = titik[(i - 1) % m], titik[i], titik[(i + 1) % m], titik[(i + 2) % m]
+        for k in range(n):
+            t = k / n
+            t2, t3 = t * t, t * t * t
+            hasil.append(tuple(0.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2
+                                      + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3) for j in (0, 1)))
+    return hasil
+
+
+def _lengkung(*titik, n=14):
+    """Titik-titik kurva halus (Catmull-Rom terbuka) melewati semua titik kontrol."""
+    t_ = [titik[0]] + list(titik) + [titik[-1]]
+    hasil = []
+    for i in range(1, len(t_) - 2):
+        p0, p1, p2, p3 = t_[i - 1], t_[i], t_[i + 1], t_[i + 2]
+        for k in range(n):
+            t = k / n
+            hasil.append(tuple(0.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t * t
+                                      + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t ** 3) for j in (0, 1)))
+    return hasil + [titik[-1]]
+
+
+def _kerudung_jatuh(p, img, warna, lebar):
+    """Kerudung pashmina yang jatuh lembut menutupi bahu & dada: ujung kanan lebih panjang
+    tersampir ke depan, tepi bawah melengkung, dengan lipatan kain mengalir (tidak kaku)."""
+    gel, ter = _gelap(warna, 0.78), _ubah(warna, 1.22)
+    luar = [(124, 340), (88, 396), (200 - lebar - 18, 446), (200 - lebar + 4, 482), (152, 488), (200, 500),
+            (250, 506), (200 + lebar + 4, 530), (200 + lebar + 22, 488), (316, 412), (278, 340), (200, 324)]
+    p.poli(_kurva(luar), warna)
+    # ujung kain yang tersampir di bahu kanan (lapisan depan)
+    sampir = [(250, 380), (300, 408), (200 + lebar + 20, 462), (200 + lebar + 12, 540), (266, 528), (240, 462)]
+    p.poli(_kurva(sampir, 8), _gelap(warna, 0.92))
+    # lipatan kain: garis melengkung gelap + kilau tipis di sebelahnya
+    for (x0, y0, x1, y1, x2, y2) in ((150, 410, 140, 446, 148, 480), (178, 424, 174, 456, 182, 492),
+                                     (224, 428, 230, 462, 226, 500), (268, 436, 280, 480, 276, 524),
+                                     (112, 420, 106, 444, 116, 466)):
+        p.garis(_lengkung((x0, y0), (x1, y1), (x2, y2)), gel, 2.5)
+        p.garis(_lengkung((x0 + 5, y0 + 4), (x1 + 6, y1), (x2 + 5, y2 - 6)), ter, 1.5)
+    _shade(img, p.k, "elips", 84, 320, 326, 548, "bola", 0.55)
+
+
+def _kerudung_kepala(p, img, warna, kulit, kr):
+    """Kerudung di kepala: tudung bervolume dengan puncak lembut, ciput (dalaman) terang di dahi,
+    lipatan di sisi wajah, dan lilitan kain di bawah dagu."""
+    gel, ter = _gelap(warna, 0.76), _ubah(warna, 1.25)
+    tudung = [(200, 128), (268, 142), (322, 196), (338, 270), (326, 338), (290, 392), (200, 418),
+              (110, 392), (74, 338), (62, 270), (78, 196), (132, 142)]
+    p.poli(_kurva(tudung), warna)
+    _shade(img, p.k, "elips", 62, 128, 338, 418, "bola", 0.8)
+    # lipatan melengkung di sisi wajah (kain terlipat mengikuti kepala)
+    for sx in (-1, 1):
+        for k, (dx, w_) in enumerate(((112, 3), (124, 2))):
+            p.garis(_lengkung((200 + sx * (dx - 30), 170 + k * 6), (200 + sx * dx, 250), (200 + sx * (dx - 6), 330),
+                              (200 + sx * (dx - 28), 380)), gel if k == 0 else ter, w_)
+    p.garis(_lengkung((150, 150), (200, 140), (252, 152)), ter, 3)                 # kilau puncak tudung
+    # ciput (dalaman) berwarna terang di sekeliling dahi
+    p.elips(200, 286, 100, 104, "#F4E9E2", tebal=2)
+    p.busur(108, 186, 292, 300, 200, 340, "#E2D2C8", 2)
+    p.elips(200, 298, 90, 92, kulit)
+    # lilitan kain di bawah dagu (menutup leher, menyilang ke kanan)
+    bawah = [(116, 352), (150, 384), (200, 396), (252, 384), (286, 350), (300, 372), (262, 414),
+             (200, 428), (138, 418), (104, 380)]
+    p.poli(_kurva(bawah, 6), _gelap(warna, 0.9))
+    p.garis(_lengkung((132, 392), (200, 412), (276, 386)), gel, 2.5)
+
+
 def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0, tanpa_kepala=False):
     k = karakter.cari(nama) or karakter.KARAKTER[0]
     r = k["rupa"]
@@ -1148,8 +1219,6 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0, tanpa_kepala=
         if terbang:
             bawah = 430
         p.kotak(78, 210, 322, bawah, rambut, r=70)
-    if r["rambut"] == "jilbab":
-        p.poli([(70, 330), (330, 330), (300, 500), (100, 500)], rambut)
     if r.get("tas"):
         p.kotak(200 - lebar - 16, 430, 200 + lebar + 16, 560, r["tas"], r=24)
 
@@ -1275,6 +1344,8 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0, tanpa_kepala=
         if pocong:   # kain kafan menyatu dari kepala ke badan
             p.poli([(200 - 70, 360), (200 + 70, 360), (200 + 74, 408), (200 - 74, 408)], r["baju"], tebal=0)
 
+    if r["rambut"] == "jilbab":     # kerudung jatuh DI DEPAN dada & bahu (menutup leher)
+        _kerudung_jatuh(p, img, rambut, lebar)
     if tanpa_kepala:   # lapisan badan saja (kepala digambar terpisah supaya bisa menoleh/mengangguk)
         return _toon(img.resize((max(1, round(W * f)), int(tinggi)), Image.LANCZOS), f)
     # --- kepala (bentuk berbeda tiap tokoh)
@@ -1283,8 +1354,7 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0, tanpa_kepala=
     kx, ky = {"bulat": (118, 118), "lonjong": (106, 126), "lebar": (128, 110), "kotak": (114, 114),
               "telur": (110, 121), "kecil": (112, 112), "bulat_besar": (130, 120)}.get(bentuk, (118, 118))
     if r["rambut"] == "jilbab":
-        p.elips(200, 270, kr + 16, kr + 16, rambut)
-        p.elips(200, 292, 92, 96, kulit)
+        _kerudung_kepala(p, img, rambut, kulit, kr)
     elif pocong:
         p.elips(200, 270, kr + 12, kr + 14, r["baju"])
         p.poli([(176, 150), (224, 150), (240, 110), (200, 128), (160, 110)], r["baju"])
@@ -1314,8 +1384,7 @@ def _gambar(nama, ekspresi, buka, kedip, langkah, tinggi, lirik=0, tanpa_kepala=
         else:
             p.elips(200, 270, kx, ky, kulit)
     if r["rambut"] == "jilbab":
-        _shade(img, p.k, "elips", 200 - kr - 16, 270 - kr - 16, 200 + kr + 16, 270 + kr + 16, "bola", 0.8)
-        _shade(img, p.k, "elips", 108, 196, 292, 388, "bola", 0.7)
+        _shade(img, p.k, "elips", 110, 206, 290, 390, "bola", 0.7)
     elif pocong:
         _shade(img, p.k, "elips", 200 - kr - 12, 270 - kr - 14, 200 + kr + 12, 270 + kr + 14, "bola", 0.8)
     else:
@@ -1556,9 +1625,49 @@ def _kanvas_bagian(ukuran_unit, f):
     return img, Pena(ImageDraw.Draw(img), kk), kk
 
 
-@lru_cache(maxsize=40)
-def _lengan_dasar(nama, sisi, tinggi):
-    """Lengan menggantung ke bawah, titik putar (bahu) di tengah gambar."""
+def _tangan_detail(img, p, kk, c, hr, kl, sisi, r):
+    """Tangan lebih detail (khusus Cerita Kartun): telapak, 4 jari dengan panjang berbeda,
+    ruas/buku jari, kuku, ibu jari menghadap ke depan, dan garis telapak."""
+    jempol = -sisi                       # ibu jari menghadap ke arah badan (depan)
+    gel = _gelap(kl, 0.62)
+    kuku = _ubah(kl, 1.22)
+    py = c + 128                          # pusat telapak
+    jari = [(-0.62, 0.78), (-0.2, 1.0), (0.22, 0.95), (0.62, 0.8)]   # (posisi x, panjang relatif) dari sisi jempol
+    for i, (dx, pj) in enumerate(jari):
+        x = c - jempol * dx * hr          # jari telunjuk paling dekat ibu jari
+        lj, pjg = hr * 0.27, hr * 1.25 * pj
+        y0, y1 = py + hr * 0.35, py + hr * 0.35 + pjg
+        p.kotak(x - lj, y0, x + lj, y1, kl, r=lj * 0.9, tebal=2.2)
+        p.garis([(x - lj * 0.55, y0 + pjg * 0.45), (x + lj * 0.55, y0 + pjg * 0.45)], gel, 1.4)    # ruas tengah
+        p.garis([(x - lj * 0.45, y0 + pjg * 0.72), (x + lj * 0.45, y0 + pjg * 0.72)], gel, 1.1)    # ruas ujung
+        p.elips(x, y1 - lj * 0.68, lj * 0.55, lj * 0.48, kuku, garis=gel, tebal=1)   # kuku
+    p.elips(c, py, hr * 0.98, hr * 0.82, kl, tebal=2.5)                                   # telapak (menutup pangkal jari)
+    for dx, _ in jari:                                                                     # buku jari
+        x = c - jempol * dx * hr
+        p.busur(x - hr * 0.16, py + hr * 0.42, x + hr * 0.16, py + hr * 0.66, 200, 340, gel, 1.3)
+    p.busur(c - hr * 0.6, py - hr * 0.35, c + hr * 0.6, py + hr * 0.5, 20, 160, gel, 1.3)   # garis telapak
+    # ibu jari: dua ruas, condong ke depan, dengan kuku
+    jx = c + jempol * hr * 0.92
+    p.poli([(jx - jempol * hr * 0.1, py - hr * 0.45), (jx + jempol * hr * 0.32, py - hr * 0.1),
+            (jx + jempol * hr * 0.36, py + hr * 0.55), (jx + jempol * hr * 0.12, py + hr * 0.75),
+            (jx - jempol * hr * 0.12, py + hr * 0.4)], kl, tebal=2.2)
+    p.garis([(jx + jempol * hr * 0.06, py + hr * 0.22), (jx + jempol * hr * 0.32, py + hr * 0.18)], gel, 1.2)
+    p.elips(jx + jempol * hr * 0.23, py + hr * 0.56, hr * 0.1, hr * 0.12, kuku, garis=gel, tebal=1)
+    _shade(img, kk, "elips", c - hr, py - hr * 0.85, c + hr, py + hr * 1.6, "bola", 0.5)
+
+
+def _tutup_bahu(c, rad, y0, bawah, lebar_bawah, n=14):
+    """Satu bentuk lengan baju dengan pangkal BULAT tepat di titik putar bahu:
+    saat lengan berputar, pangkalnya tetap menempel di bahu (tidak ada sudut kotak yang lepas)."""
+    titik = [(c + math.cos(math.pi + math.pi * i / n) * rad, y0 + math.sin(math.pi + math.pi * i / n) * rad)
+             for i in range(n + 1)]
+    return titik + [(c + lebar_bawah, bawah), (c - lebar_bawah, bawah)]
+
+
+@lru_cache(maxsize=60)
+def _lengan_dasar(nama, sisi, tinggi, halus=False):
+    """Lengan menggantung ke bawah, titik putar (bahu) di tengah gambar.
+    halus=True (khusus Cerita Kartun): pangkal lengan bulat supaya bahu menyatu saat bergerak."""
     k, r, lebar = _info(nama)
     f = tinggi / H
     U = 620                        # kanvas persegi (unit), bahu di (310, 310)
@@ -1595,7 +1704,10 @@ def _lengan_dasar(nama, sisi, tinggi):
             p.poli([(c - 10, c + 140), (c + 18, c + 140), (c + 12, c + 150), (c - 4, c + 150)], "#6D4C41")
             for dx, dy in ((-22, 196), (-8, 204), (10, 200)):
                 p.elips(c + dx, c + dy, 9, 9, "#F4C430", garis="#B8901C", tebal=2)
-        p.kotak(c - 13, c - 12, c + 13, c + 124, r["kulit"], r=13)
+        if halus:
+            p.poli(_tutup_bahu(c, 13, c + 2, c + 124, 12), r["kulit"])
+        else:
+            p.kotak(c - 13, c - 12, c + 13, c + 124, r["kulit"], r=13)
         _shade(img, kk, "kotak", c - 13, c - 12, c + 13, c + 124, "silinder")
         p.elips(c, c + 134, 19, 21, r["kulit"])
         p.elips(c - 13, c + 126, 7, 11, r["kulit"])
@@ -1619,8 +1731,13 @@ def _lengan_dasar(nama, sisi, tinggi):
     # lengan bawah (kulit) lalu lengan baju yang sedikit melebar di ujung
     p.kotak(c - lw * 0.74, c + 50, c + lw * 0.74, c + 124, r["kulit"], r=lw * 0.7)
     _shade(img, kk, "kotak", c - lw * 0.74, c + 50, c + lw * 0.74, c + 124, "silinder")
-    p.poli([(c - lw, c - 14), (c + lw, c - 14), (c + lw * 1.12, c + 76), (c - lw * 1.12, c + 76)],
-           _gelap(baju, 0.9))
+    if halus:     # pangkal bulat di bahu (warna sama dengan badan baju) + lipatan kain
+        p.poli(_tutup_bahu(c, lw * 1.04, c + 2, c + 76, lw * 1.12), _gelap(baju, 0.97))
+        for k_, (y_a, y_b) in enumerate(((34, 44), (52, 58))):      # lipatan kain di siku-dalam lengan baju
+            p.garis([(c - lw * 0.7, c + y_a), (c - lw * 0.15, c + y_b)], _gelap(baju, 0.72 + k_ * 0.08), 2)
+    else:
+        p.poli([(c - lw, c - 14), (c + lw, c - 14), (c + lw * 1.12, c + 76), (c - lw * 1.12, c + 76)],
+               _gelap(baju, 0.9))
     _shade(img, kk, "kotak", c - lw * 1.12, c - 14, c + lw * 1.12, c + 76, "silinder")
     if r.get("robek"):   # ujung lengan baju compang-camping
         for i in range(4):
@@ -1633,6 +1750,12 @@ def _lengan_dasar(nama, sisi, tinggi):
     # tangan: telapak + ibu jari
     # tangan kartun: telapak, tiga jari rapat & ibu jari (gaya film animasi)
     kl = r["kulit"]
+    if halus:
+        _tangan_detail(img, p, kk, c, hr, kl, sisi, r)
+        if r.get("jam_tangan") and sisi == 1:
+            p.kotak(c - lw - 1, c + 108, c + lw + 1, c + 122, "#151515", r=4, tebal=2)
+            p.kotak(c - 7, c + 106, c + 7, c + 124, "#2A2A2A", r=3, garis="#555555", tebal=1.5)
+        return _toon(img.resize((max(1, round(U * f)), max(1, round(U * f))), Image.LANCZOS), f)
     for i, dx in enumerate((-0.55, 0.0, 0.55)):
         p.kotak(c + dx * hr - hr * 0.3, c + 132, c + dx * hr + hr * 0.3, c + 138 + hr * (1.25 - abs(dx) * 0.35),
                 kl, r=hr * 0.3, tebal=2.5)
@@ -1687,13 +1810,16 @@ def _kaki_dasar(nama, sisi, tinggi):
 
 @lru_cache(maxsize=400)
 def _putar(jenis, nama, sisi, tinggi, sudut):
-    dasar = (_lengan_dasar if jenis == "lengan" else _kaki_dasar)(nama, sisi, tinggi)
+    if jenis == "lengan_halus":
+        dasar = _lengan_dasar(nama, sisi, tinggi, True)
+    else:
+        dasar = (_lengan_dasar if jenis == "lengan" else _kaki_dasar)(nama, sisi, tinggi)
     if sudut == 0:
         return dasar
     return dasar.rotate(sudut, resample=Image.BICUBIC)
 
 
-def tokoh(nama, ekspresi="normal", buka=0, kedip=0, tinggi=H, pose=None, lirik=0):
+def tokoh(nama, ekspresi="normal", buka=0, kedip=0, tinggi=H, pose=None, lirik=0, halus=False):
     """Gambar tokoh lengkap dengan pose.
     pose: dict sudut derajat {'lk','lr','kk','kr'} (lengan kiri/kanan, kaki kiri/kanan).
     Lengan: 0 = menggantung, 90 = lurus ke samping, 160 = ke atas.
@@ -1725,6 +1851,21 @@ def tokoh(nama, ekspresi="normal", buka=0, kedip=0, tinggi=H, pose=None, lirik=0
     if punya_kaki(nama):
         tempel(_putar("kaki", nama, -1, tinggi, q(pose.get("kk", 0))), 200 - 26, 560)
         tempel(_putar("kaki", nama, 1, tinggi, q(pose.get("kr", 0))), 200 + 26, 560)
+    if halus and punya_lengan(nama):
+        # Cerita Kartun: lengan keluar DARI BAWAH bahu baju (seperti lengan baju asli yang dijahit ke badan),
+        # jadi garis bahu depan menyambung dengan baju. Lengan yang diangkat tinggi digambar di depan badan.
+        bahu = lebar - 8 if r.get("telanjang") else lebar - 2
+        depan = []
+        for sisi, sud in ((-1, -q(pose.get("lk", 0))), (1, q(pose.get("lr", 0)))):
+            sp = _putar("lengan_halus", nama, sisi, tinggi, sud)
+            if abs(sud) > 105:
+                depan.append((sp, 200 + sisi * bahu))
+            else:
+                tempel(sp, 200 + sisi * bahu, 420)
+        img.alpha_composite(b, (pad, pad))
+        for sp, ux in depan:
+            tempel(sp, ux, 420)
+        return img, pad + int(200 * f), pad + int(690 * f)
     img.alpha_composite(b, (pad, pad))
     if punya_lengan(nama):
         bahu = lebar - 8 if r.get("telanjang") else lebar + 4

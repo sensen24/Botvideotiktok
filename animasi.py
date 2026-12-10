@@ -279,6 +279,90 @@ def bayangan(lebar):
     return _bayang_cache[lebar]
 
 
+
+# ---------------------------------------------------------------- CERITA KARTUN: cahaya tepi & bayangan kontak
+def cahaya_latar(bg):
+    """Cari sumber cahaya utama di gambar latar (jendela, lampu, bulan, langit terang).
+    Hasil: (x, y di koordinat latar, warna RGB cahaya, kekuatan 0..1)."""
+    k = 16
+    kecil = bg.convert("RGB").resize((max(4, bg.width // k), max(4, bg.height // k)), Image.BILINEAR)
+    kecil = kecil.filter(ImageFilter.GaussianBlur(1.5))
+    arr = np.asarray(kecil).astype(np.float32)
+    lum = arr @ np.array([0.299, 0.587, 0.114], np.float32)
+    batas = np.percentile(lum, 97)
+    m = lum >= batas
+    ys, xs = np.nonzero(m)
+    if len(xs) == 0:
+        return bg.width * 0.25, bg.height * 0.2, (255, 240, 220), 0.5
+    w = (lum[m] - lum.min() + 1)
+    cx, cy = float((xs * w).sum() / w.sum()) * k, float((ys * w).sum() / w.sum()) * k
+    warna = arr[m].mean(0)
+    warna = warna + (255 - warna) * 0.35                       # cahaya sedikit diputihkan
+    kuat = float(np.clip((lum[m].mean() - np.median(lum)) / 110, 0.35, 1.0))
+    return cx, cy, tuple(int(v) for v in warna), kuat
+
+
+def rim_light(im, arah_x, arah_y, warna, kuat):
+    """Garis cahaya tipis di tepi tokoh yang menghadap sumber cahaya (topi, bahu, sisi wajah),
+    supaya tokoh 'terangkat' dari latar (efek film animasi). Dihitung di 1/2 resolusi supaya cepat."""
+    if im.width < 8 or im.height < 8:
+        return im
+    A = im.getchannel("A")
+    kecil = A.resize((max(4, im.width // 2), max(4, im.height // 2)), Image.BILINEAR)
+    a = np.asarray(kecil).astype(np.float32) / 255.0
+    h, w = a.shape
+    d = max(1, int(h * 0.0065))
+    dx, dy = int(round(arah_x * d)), int(round(arah_y * d))
+    geser = np.zeros_like(a)
+    ys = slice(max(0, dy), h + min(0, dy)); yd = slice(max(0, -dy), h + min(0, -dy))
+    xs = slice(max(0, dx), w + min(0, dx)); xd = slice(max(0, -dx), w + min(0, -dx))
+    geser[yd, xd] = a[ys, xs]                     # alpha digeser KE ARAH cahaya
+    tepi = np.clip(a - geser, 0, 1) * a           # bagian tepi yang menghadap cahaya
+    tepi *= np.linspace(1.0, 0.45, h, dtype=np.float32)[:, None]   # paling terang di kepala & bahu
+    tepi = np.clip(tepi * 1.3, 0, 1) * 0.9 * kuat
+    m = Image.fromarray((tepi * 255).astype(np.uint8)).resize(im.size, Image.BILINEAR)
+    m = Image.fromarray(np.minimum(np.asarray(m), np.asarray(A)))
+    lapis = Image.new("RGBA", im.size, tuple(warna) + (255,))
+    hasil = im.copy()
+    hasil.paste(lapis, (0, 0), m)                 # campur warna cahaya di tepi
+    hasil.putalpha(A)
+    return hasil
+
+
+def bayang_lembut(im, ax, ay, arah_x, arah_y, skala=1.0):
+    """Bayangan lembut seluruh tubuh di belakang tokoh (berlawanan arah cahaya) + bayangan kontak
+    di telapak kaki: tokoh terasa berdiri di dalam ruang (2.5D), bukan stiker."""
+    f = 4
+    kecil = im.getchannel("A").resize((max(2, im.width // f), max(2, im.height // f)), Image.BILINEAR)
+    kecil = kecil.filter(ImageFilter.GaussianBlur(3)).point(lambda v: int(v * 0.28))
+    al = kecil.resize((int(im.width * skala), int(im.height * skala)), Image.BILINEAR)
+    bay = Image.new("RGBA", al.size, (10, 8, 20, 0))
+    bay.putalpha(al)
+    geser = im.height * skala * 0.025
+    return bay, ax * skala - (-arah_x) * geser, ay * skala - (-arah_y) * geser
+
+
+def tempel_bayang(frame, im, x, y):
+    """alpha_composite yang aman di tepi layar (bagian di luar frame dipotong)."""
+    x, y = int(x), int(y)
+    x0, y0 = max(0, x), max(0, y)
+    x1, y1 = min(frame.width, x + im.width), min(frame.height, y + im.height)
+    if x1 <= x0 or y1 <= y0:
+        return
+    frame.alpha_composite(im.crop((x0 - x, y0 - y, x1 - x, y1 - y)), (x0, y0))
+
+
+def kontak_kaki(lebar):
+    """Bayangan kontak pekat & sempit tepat di bawah telapak kaki (yang lama lebih lebar & samar)."""
+    lebar = max(10, int(lebar))
+    kunci = ("kontak", lebar)
+    if kunci not in _bayang_cache:
+        im = Image.new("RGBA", (lebar, max(6, lebar // 6)), (0, 0, 0, 0))
+        ImageDraw.Draw(im).ellipse([lebar * 0.12, 0, lebar * 0.88 - 1, im.height - 1], fill=(8, 6, 14, 150))
+        _bayang_cache[kunci] = im.filter(ImageFilter.GaussianBlur(max(1, lebar // 30)))
+    return _bayang_cache[kunci]
+
+
 _LUT = {}
 
 
@@ -297,7 +381,7 @@ _bayang_jatuh_cache = {}
 
 
 def _hidup_3d(gk, aksi, ek, t, t_i, nama, bicara_ini, buka):
-    """KHUSUS Kisah 3D: tokoh tidak diam kaku seperti patung (yang malah terasa seram).
+    """Kisah 3D & tokoh manusia Cerita Kartun: tokoh tidak diam kaku seperti patung (yang malah terasa seram).
     Menambah gerak kecil yang hidup: berat badan bergeser, kepala miring pelan, mengangguk saat bicara,
     tangan ikut bergerak saat bicara (gestur), dan kedip mata yang tidak teratur seperti manusia."""
     if aksi not in ("diam", "lambai", "tunjuk", "joget", "kaget", "gemetar"):
@@ -1833,6 +1917,7 @@ class Perender:
             depan = lapisan_depan(hash(a.get("latar")) & 0xFFFF, self.tema, bool(meta.get("luar", True)))
         geser_depan = random.Random(no + 5).uniform(0, depan.width - LW) if depan else 0
         mx, my = bg.width - LW, bg.height - LH
+        cahaya = cahaya_latar(bg) if self.tema != "kisah" else None     # Cerita Kartun: arah & warna cahaya latar
 
         MAJU = 0.08   # teks & sorot karaoke tampil 80 ms lebih awal supaya terasa tepat dengan suara
         for f in range(n_frame):
@@ -1940,7 +2025,26 @@ class Perender:
                             bx_, by_ = bx_ * sk, by_ * sk
                         frame.paste(bj, (int(x - bx_), int(kaki_y - by_)), bj)
                 else:
-                    im, ax, ay = boneka.tokoh(k["nama"], gk["ekspresi"] or ek, buka, kedip, tinggi, gk["pose"], lirik)
+                    if not rupa.get("hantu") and not rupa.get("tangan_lurus"):   # Cerita Kartun: tokoh manusia lebih hidup
+                        x += LW * _hidup_3d(gk, aksi, gk["ekspresi"] or ek, t, t_i, k["nama"], bicara_ini, buka)
+                        kedip = _kedip_3d(t + no * 7.3, t_i, k["nama"])
+                    im, ax, ay = boneka.tokoh(k["nama"], gk["ekspresi"] or ek, buka, kedip, tinggi, gk["pose"], lirik,
+                                              halus=True)
+                    if cahaya and not rupa.get("hantu") and not gk.get("motor"):
+                        bb_ = im.getbbox()
+                        if bb_:                   # buang ruang kosong supaya efek cahaya cepat
+                            im, ax, ay = im.crop(bb_), ax - bb_[0], ay - bb_[1]
+                        # arah cahaya dari tokoh ke sumber cahaya di latar (jendela/lampu/bulan)
+                        lx, ly = cahaya[0] - ox, cahaya[1] - oy
+                        vx, vy = lx - x, ly - (y - tinggi * 0.6)
+                        nrm = math.hypot(vx, vy) or 1.0
+                        vx, vy = vx / nrm, vy / nrm
+                        if gk["alpha"] > 0.5 and (not dekat or rupa.get("skala")):
+                            bj, bx_, by_ = bayang_lembut(im, ax, ay, vx, vy, gk["skala"])
+                            tempel_bayang(frame, bj, x - bx_, y - by_)
+                            kk_ = kontak_kaki(tinggi * 0.3 * gk["skala"])
+                            tempel_bayang(frame, kk_, x - kk_.width / 2, kaki_y - kk_.height * 0.55)
+                        im = rim_light(im, vx, vy, cahaya[2], cahaya[3])
                 seram = bool(rupa.get("hantu")) or str(rupa.get("wajah", {}).get("mata", "")).startswith("seram")
                 alpha_t, tint_t = gk["alpha"], tint
                 if seram and self.tema not in TEMA_CERAH:
