@@ -882,7 +882,7 @@ def _kepala_dasar(nama, H, belakang=False):
           _c(w["kulit"], 0.96), tebal=0.6, kilap=0.1, rim=0.1, seed=43, ao=0.1)
     gd = ImageDraw.Draw(lapis)
     for s in (-1, 1):                # lubang hidung
-        _elips(gd, cx + s * lebar_h * 0.42, hid_y + hu * 0.035, lebar_h * 0.18, hu * 0.012, _c(w["kulit"], 0.5, 200))
+        _elips(gd, cx + s * lebar_h * 0.4, hid_y + hu * 0.033, lebar_h * 0.14, hu * 0.009, _c(w["kulit"], 0.62, 130))
     # tanda khas: bintik pipi, tahi lalat, bekas luka alis
     if w.get("bintik"):
         for s in (-1, 1):
@@ -1072,7 +1072,7 @@ def _kepala_dasar(nama, H, belakang=False):
 
 # ================================================================ WAJAH (mata, alis, mulut) per ekspresi
 EKSP = {   # buka_mata, alis_naik, alis_miring(+ ujung dalam naik), senyum(+naik / -turun), lebar_mulut
-    "normal": (0.9, 0.0, 0.0, 0.15, 1.0),
+    "normal": (1.0, 0.012, 0.0, 0.15, 1.04),
     "senang": (0.6, 0.03, -0.05, 1.0, 1.15),
     "kaget": (1.25, 0.10, 0.1, 0.0, 0.75),
     "takut": (1.12, 0.07, 0.55, -0.45, 0.9),
@@ -1145,7 +1145,7 @@ def _wajah(nama, H, ekspresi, buka, kedip, lirik):
     mata_y = top + hu * 0.5
     jarak = hw * 0.205 * w.get("jarak_mata", 1.0)
     rx = hw * (0.125 if not anak else 0.135)
-    ry = hu * (0.052 if not anak else 0.062)
+    ry = hu * (0.058 if not anak else 0.068)
     mt = w.get("mata")
     dasar_condong = 0.0
     if mt == "besar":
@@ -1153,16 +1153,16 @@ def _wajah(nama, H, ekspresi, buka, kedip, lirik):
     elif mt == "sipit":
         rx, ry = rx * 1.05, ry * 0.55
     elif mt == "sayu":
-        ry, dasar_condong = ry * 0.82, 0.32
+        ry, dasar_condong = ry * 0.92, 0.2
     elif mt == "tajam":
-        ry, dasar_condong = ry * 0.8, -0.28
+        ry, dasar_condong = ry * 0.88, -0.16
     elif mt == "teduh":
         ry, dasar_condong = ry * 0.95, 0.15
     elif mt == "ceria":
         ry = ry * 0.8
     bawah_f = 1.0
     if ekspresi == "normal":
-        sn += w.get("mulut_dasar", 0.15)           # bawaan: senyum tipis yang ramah
+        sn += max(-0.1, w.get("mulut_dasar", 0.3) + 0.15)   # bawaan: senyum ramah (yang galak pun tidak seram)
         bawah_f = 0.82                              # kelopak bawah sedikit naik: tatapan hangat
         dasar_condong *= 0.6                         # mata tajam/sayu tetap ramah saat santai
     kulit_gelap = _c(w["kulit"], 0.55, 255)
@@ -1207,7 +1207,7 @@ def _wajah(nama, H, ekspresi, buka, kedip, lirik):
             img.alpha_composite(iris)
             # bayangan kelopak atas di bola mata
             bay = Image.new("RGBA", (W_, H_), (0, 0, 0, 0))
-            ImageDraw.Draw(bay).line(atas, fill=(60, 40, 35, 120), width=max(2, int(ry * 0.5)))
+            ImageDraw.Draw(bay).line(atas, fill=(60, 40, 35, 65), width=max(2, int(ry * 0.4)))
             bay = _blur(bay, (ry * 0.15))
             bay.putalpha(Image.fromarray(np.minimum(np.asarray(bay.split()[-1]), np.asarray(mk)).astype(np.uint8)))
             img.alpha_composite(bay)
@@ -1216,7 +1216,7 @@ def _wajah(nama, H, ekspresi, buka, kedip, lirik):
             # kelopak atas: kulit di antara bulu mata & lipatan, sedikit lebih gelap (memberi kedalaman)
             kel = Image.new("RGBA", (W_, H_), (0, 0, 0, 0))
             lipat = [(x, y - ry * (0.42 + 0.2 * (1.25 - min(1.25, bm)))) for x, y in atas]
-            ImageDraw.Draw(kel).polygon(atas + lipat[::-1], fill=_c(w["kulit"], 0.78, 150))
+            ImageDraw.Draw(kel).polygon(atas + lipat[::-1], fill=_c(w["kulit"], 0.84, 80))
             img.alpha_composite(_blur(kel, ry * 0.12))
             d = ImageDraw.Draw(img)
             tb_bulu = hu * (0.015 if w.get("jk") == "wanita" else 0.012)
@@ -1542,7 +1542,7 @@ def tokoh(nama, ekspresi="normal", buka=0, kedip=0, tinggi=400, pose=None, lirik
         elif w.get("akimbo") and diam:
             img, qx, qy = _lengan(nama, H, sisi, 50, True)
         else:
-            img, qx, qy = _lengan(nama, H, sisi, q(max(0, min(175, sudut))))
+            img, qx, qy = _lengan(nama, H, sisi, q(max(0, min(175, sudut)), 5))
         tempel(img, fx + sisi * bahu_x - qx, bahu_y - qy)
 
     turun = []

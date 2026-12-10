@@ -692,8 +692,17 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
     lagu = video._pilih_musik(cerita["tema"])   # musik milikmu di folder musik/ (kalau ada)
     if not lagu and config.MUSIK_OTOMATIS and musik_latar:
         try:
-            lagu = musik_latar.buat(kerja / "musik.wav", sum(d["lama"] for d in data), cerita["tema"],
-                              seed=int(time.time()))
+            bagian = None
+            if cerita["tema"] == "kisah":   # Kisah 3D: musik ikut perasaan tiap adegan (sedih/senang/tegang)
+                bagian, t_ = [], SAMPUL_AWAL
+                for a_, d_ in zip(cerita["adegan"], data):
+                    bagian.append((t_, d_["lama"], a_.get("suasana", "")))
+                    t_ += d_["lama"]
+            lagu = musik_latar.buat(kerja / "musik.wav", sum(d["lama"] for d in data) + (SAMPUL_AWAL if bagian else 0),
+                                    cerita["tema"], seed=int(time.time()), bagian=bagian,
+                                    gamelan=bool(bagian) and musik_latar.perlu_gamelan(
+                                        " ".join([str(cerita.get("judul", "")), str(cerita.get("ringkasan", ""))]
+                                                 + [str(a_.get("narasi", "")) for a_ in cerita["adegan"]])))
         except Exception as e:
             print("Musik gagal:", e, flush=True)
     # SAMPUL: gambar menarik (tokoh kaget + teks besar) untuk thumbnail TikTok/Facebook

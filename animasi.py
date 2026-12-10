@@ -1,3 +1,4 @@
+import zlib
 import re
 """Mesin animasi 2D: latar + karakter bergerak + lip-sync + efek + subtitle per kata.
 Frame digambar dengan Pillow lalu dialirkan langsung ke ffmpeg."""
@@ -293,6 +294,54 @@ def _lut_tint(tint):
 
 _bayang_jatuh_cache = {}
 
+
+
+def _hidup_3d(gk, aksi, ek, t, t_i, nama, bicara_ini, buka):
+    """KHUSUS Kisah 3D: tokoh tidak diam kaku seperti patung (yang malah terasa seram).
+    Menambah gerak kecil yang hidup: berat badan bergeser, kepala miring pelan, mengangguk saat bicara,
+    tangan ikut bergerak saat bicara (gestur), dan kedip mata yang tidak teratur seperti manusia."""
+    if aksi not in ("diam", "lambai", "tunjuk", "joget", "kaget", "gemetar"):
+        return 0.0
+    sd = (zlib.crc32(nama.encode()) & 0xFFFF) / 997.0 + t_i * 2.3
+    pose = gk["pose"]
+    # napas + pindah tumpuan berat badan (sangat pelan; tanpa memutar gambar supaya render tetap cepat)
+    geser = math.sin(t * 0.42 + sd * 1.7) * 0.003
+    gk["dy"] += math.sin(t * 1.6 + sd) * 0.002
+    # kepala: miring pelan + mengangguk mengikuti irama bicara
+    pose["kepala"] = pose.get("kepala", 0) + math.sin(t * 0.7 + sd) * 2.4
+    if bicara_ini:
+        pose["angguk"] = pose.get("angguk", 0) + math.sin(t * 4.2 + sd) * 1.6 + buka * 0.6
+    else:
+        pose["angguk"] = pose.get("angguk", 0) + max(0.0, math.sin(t * 0.9 + sd)) ** 6 * 3   # sesekali mengangguk
+    if aksi != "diam":
+        return geser
+    # tangan: saat bicara satu tangan bergestur (naik-turun halus), saat mendengar lengan berayun sedikit
+    ayun = lambda f, fa: math.sin(t * f + sd * fa)
+    if ek in ("normal", "senang"):
+        utama = "lr" if int(sd * 10) % 2 else "lk"
+        lain = "lk" if utama == "lr" else "lr"
+        if bicara_ini:
+            g = 0.55 * ayun(1.3, 1) + 0.3 * ayun(2.7, 2) + 0.15 * ayun(4.1, 3)
+            pose[utama] = pose.get(utama, 7) + max(0.0, g) * 55
+            pose[lain] = pose.get(lain, 7) + (ayun(0.9, 5) + 1) * 4
+        else:
+            pose["lk"] = pose.get("lk", 7) + (ayun(0.7, 1) + 1) * 3
+            pose["lr"] = pose.get("lr", 7) + (ayun(0.8, 4) + 1) * 3
+    return geser
+
+
+def _kedip_3d(t, t_i, nama):
+    """Kedip tidak teratur (2-5 detik sekali, kadang dua kali berturut) -> tatapan terasa hidup, tidak melotot."""
+    import random as _r
+    rng = _r.Random((zlib.crc32(nama.encode()) & 0xFFFF) * 31 + t_i)
+    w = rng.uniform(0.4, 2.0)
+    while w < t + 1:
+        lama = 0.16
+        if w <= t < w + lama:
+            u = (t - w) / lama
+            return 2 if 0.25 < u < 0.75 else 1
+        w += rng.uniform(2.0, 5.0) if rng.random() > 0.15 else 0.35
+    return 0
 
 def bayang_jatuh(im, ax, ay, gelap=0.34):
     """Kisah 3D: bayangan tokoh jatuh ke lantai ke arah kanan-belakang (cahaya utama dari kiri atas, sama
@@ -1880,6 +1929,8 @@ class Perender:
                     elif posisi_bicara is not None:
                         lirik = 1 if posisi_bicara > gk["x"] + 0.02 else -1 if posisi_bicara < gk["x"] - 0.02 else 0
                 if k.get("gaya3d") and warga3d:     # tokoh "Kisah 3D"
+                    x += LW * _hidup_3d(gk, aksi, gk["ekspresi"] or ek, t, t_i, k["nama"], bicara_ini, buka)
+                    kedip = _kedip_3d(t + no * 7.3, t_i, k["nama"])
                     im, ax, ay = warga3d.tokoh(k["nama"], gk["ekspresi"] or ek, buka, kedip, tinggi, gk["pose"], lirik)
                     if gk["bayangan"] and not dekat and not gk.get("motor") and abs(gk["dy"]) < 0.02:
                         bj, bx_, by_ = bayang_jatuh(im, ax, ay, 0.34 if self.tema == "kisah" else 0.3)
