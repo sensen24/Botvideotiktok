@@ -52,14 +52,24 @@ def boing():
     return np.sin(2 * np.pi * np.cumsum(frek) / SR) * _env(n, 0.005, 0.2) * 0.4
 
 
+def _lowpass(x, fc):
+    """Low-pass yang benar-benar memotong desis (FFT), supaya tidak ada bunyi 'kresek'."""
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    X *= 1 / (1 + (f / fc) ** 8)          # potongan curam di atas fc
+    return np.fft.irfft(X, len(x))
+
+
 def petir():
+    """Guntur bergemuruh berat (tanpa bunyi 'kretek/kresek' tajam)."""
     n = int(SR * 2.2)
     noise = _rng.standard_normal(n)
     gemuruh = _haluskan(np.cumsum(noise) * 0.02, 60)
     gemuruh -= _haluskan(gemuruh, 2000)
-    retak = _haluskan(noise, 3) * _env(n, 0.001, 0.08)
-    sinyal = gemuruh * _env(n, 0.02, 0.9) + retak * 0.6
-    return sinyal / (np.abs(sinyal).max() + 1e-6) * 0.6
+    dentum = _lowpass(noise, 420) * _env(n, 0.004, 0.25)      # hentakan awal yang berat, bukan retak
+    sinyal = gemuruh * _env(n, 0.02, 0.9) + dentum * 1.6
+    sinyal = _lowpass(sinyal, 900)
+    return sinyal / (np.abs(sinyal).max() + 1e-6) * 0.55
 
 
 def pintu():
@@ -71,26 +81,19 @@ def pintu():
 
 
 def hujan(lama):
-    """Suara hujan yang lembut & natural (bukan desis 'kresek' seperti kaset rusak):
-    derau dibuat gelap (frekuensi tinggi dipotong), dengung bawah dibuang, volume pelan di bawah suara
-    narator, ada rintik halus acak, lalu muncul & hilang perlahan."""
+    """Suasana hujan yang LEMBUT: gemuruh rendah yang halus (desis tinggi & rintik 'tik-tik' dibuang
+    karena di speaker HP terdengar seperti kresek/kaset rusak). Pelan di bawah suara, muncul & hilang perlahan."""
     n = int(SR * lama)
     if n <= 0:
         return np.zeros(0)
     noise = _rng.standard_normal(n)
-    gelap = _haluskan(_haluskan(noise, 9), 5)          # potong desis tinggi (penyebab bunyi kresek)
-    gelap -= _haluskan(gelap, 600)                      # buang dengung bawah
+    gelap = _lowpass(noise, 700)                        # hanya frekuensi rendah: tidak ada desis
+    gelap -= _haluskan(gelap, 900)                      # buang dengung paling bawah
     gelap /= (np.sqrt(np.mean(gelap ** 2)) + 1e-9)
     t = np.arange(n) / SR
     gelap *= 0.85 + 0.15 * np.sin(2 * np.pi * 0.13 * t + 1.3)   # deras-pelan alami
-    rintik = np.zeros(n)
-    jml = int(lama * 14)
-    pos = _rng.integers(0, max(1, n - 400), max(0, jml))
-    tik = np.sin(2 * np.pi * 2600 * np.arange(300) / SR) * np.exp(-np.arange(300) / SR * 260)
-    for p in pos:
-        rintik[p:p + 300] += tik * _rng.uniform(0.2, 1.0)
-    sinyal = gelap * 0.022 + rintik * 0.010
-    pudar = min(n // 2, int(SR * 0.8))
+    sinyal = gelap * 0.016
+    pudar = min(n // 2, int(SR * 1.0))
     if pudar > 0:
         sinyal[:pudar] *= np.linspace(0, 1, pudar)
         sinyal[-pudar:] *= np.linspace(1, 0, pudar)

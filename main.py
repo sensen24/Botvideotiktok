@@ -315,6 +315,13 @@ def jelaskan_error(e):
         return "Kunci ElevenLabs salah/belum diisi. Cek ELEVENLABS_API_KEY di Railway › Variables."
     if "elevenlabs" in t:
         return "Perekaman lagu di ElevenLabs gagal (biasanya sementara)."
+    if isinstance(e, (AttributeError, ImportError, NameError)) or "has no attribute" in t:
+        return ("File bot di GitHub belum lengkap / beda versi (ada file baru yang belum di-upload). "
+                "Upload ulang SEMUA file dari daftar terakhir, lalu tunggu Railway deploy.")
+    if "api key not valid" in t or "api_key_invalid" in t or ("gemini" in t and ("401" in t or "403" in t)) \
+            or "permission_denied" in t:
+        return ("Kunci Gemini ditolak Google. Cek GEMINI_API_KEY di Railway › Variables (harus dari project "
+                "yang sudah dibayar di AI Studio).")
     if "402" in t or "saldo gemini habis" in t or "payment required" in t:
         return "Saldo Gemini habis. Isi ulang di aistudio.google.com › Billing, lalu ketik /saldo <jumlah>."
     if "429" in t or "quota" in t or "resource_exhausted" in t:
@@ -1347,6 +1354,11 @@ def proses(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None, ulang=0):
             tokoh = None
         label += (f" · {tokoh}" if tokoh else "") + (" (jadwal)" if dari_jadwal else "") + \
                  (" · percobaan ke-2" if ulang else "")
+        if dari_jadwal and not (lagu_mod and (tema == "anak" or tema in lagu_mod.KATEGORI)):   # (proyek lagu tidak diubah) beri tahu jelas: video ini dibuat OTOMATIS oleh jadwal, bukan perintah manual
+            kirim("⏰ <b>Video otomatis dari JADWAL</b> sedang dibuat (jam "
+                  f"{datetime.now(ZoneInfo(config.ZONA_WAKTU)).strftime('%H:%M')}).\n"
+                  "Kalau tidak mau bot membuat video sendiri, tekan tombol di bawah.",
+                  [[{"text": "⛔ Matikan jadwal otomatis", "callback_data": "j:toggle"}]])
         panel = Panel(label, lagu=bool(lagu_mod and (tema == "anak" or tema in lagu_mod.KATEGORI)))
         global cadangan_sekali
         pipeline.izinkan_cadangan = bool(setelan().get("suara_cadangan")) or cadangan_sekali
@@ -1398,7 +1410,9 @@ def proses(tema=None, tokoh=None, dari_jadwal=False, lanjutan=None, ulang=0):
         sebab = jelaskan_error(e)
         if panel and panel.id:
             api("editMessageText", chat_id=config.ADMIN_CHAT_ID, message_id=panel.id,
-                text=panel._teks().replace("⏳", "❌", 1) + f"\n\n❌ Berhenti di {panel.persen}%", parse_mode="HTML")
+                text=panel._teks().replace("⏳", "❌", 1) + f"\n\n❌ Berhenti di {panel.persen}%\n"
+                     f"<b>Penyebab:</b> {html.escape(sebab[:300])}\n<code>{html.escape(str(e)[:300])}</code>",
+                parse_mode="HTML")
         if ulang == 0 and not any(x in sebab for x in ("Kuota AI", "Kunci", "Kredit", "Saldo")):
             kirim(f"⚠️ {sebab}\n🔁 Mencoba ulang otomatis sekali…")
             lanjut_ulang = True
