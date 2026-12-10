@@ -2036,20 +2036,21 @@ def segmen_gambar(gambar, out, detik=0.5):
     return out
 
 
-def gabung_segmen(segmen, audio, musik, out):
+def gabung_segmen(segmen, audio, musik, out, tunda=0):
     """Gabung potongan video + suara (+ musik dengan ducking) jadi video akhir."""
+    _geser = f"adelay={int(tunda * 1000)}:all=1," if tunda else ""   # suara mundur sebanyak sampul di awal
     daftar = out.with_suffix(".segmen.txt")
     daftar.write_text("".join(f"file '{p.resolve()}'\n" for p in segmen))
     cmd = ["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(daftar), "-i", str(audio)]
     if musik:
         cmd += ["-stream_loop", "-1", "-i", str(musik), "-filter_complex",
-                "[1:a]volume=0.84,asplit=2[s1][s2];[2:a]volume=0.30[m0];"
+                f"[1:a]{_geser}volume=0.84,asplit=2[s1][s2];[2:a]volume=0.30[m0];"
                 "[m0][s1]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=450[md];"
                 "[s2][md]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
                 "alimiter=limit=0.89:attack=8:release=200:asc=1:level=false,apad[a]",
                 "-map", "0:v", "-map", "[a]"]
     else:
-        cmd += ["-af", "alimiter=limit=0.89:attack=8:release=200:asc=1:level=false,apad", "-map", "0:v", "-map", "1:a"]
+        cmd += ["-af", f"{_geser}alimiter=limit=0.89:attack=8:release=200:asc=1:level=false,apad", "-map", "0:v", "-map", "1:a"]
     pemilik = config.env("NAMA_CHANNEL", "CERITA WARGA PIXEL")
     cmd += ["-metadata", f"artist={pemilik}", "-metadata", f"copyright=© {pemilik} - dilarang upload ulang",
             "-metadata", f"comment=Karya asli {pemilik} {config.env('AKUN_TIKTOK', '')}".strip()]

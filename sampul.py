@@ -247,7 +247,7 @@ def buat(cerita, latar_img, out):
     kanvas.alpha_composite(gelap)
 
     label = LABEL_TEMA.get(tema, "CERITA")
-    if cerita.get("part"):
+    if int(cerita.get("part") or 1) > 1:   # "PART" hanya untuk cerita bersambung
         label += f" · PART {cerita['part']}"
     _label(kanvas, label, aksen)
     teks = str(cerita.get("teks_sampul") or cerita.get("teks_hook") or cerita.get("judul") or "")

@@ -461,6 +461,9 @@ def _render_potongan(tugas):
     return len(idx)
 
 
+SAMPUL_AWAL = 0.3   # detik sampul di awal video (jadi foto utama/cover di TikTok)
+
+
 def _render_video(cerita, data, latar, kerja, suara_full, lagu, out, lapor, sampul_path=None):
     """Animasikan semua adegan. Dibagi ke beberapa proses sekaligus (sesuai jumlah CPU server)
     supaya jauh lebih cepat, lalu potongannya digabung tanpa encode ulang."""
@@ -504,12 +507,18 @@ def _render_video(cerita, data, latar, kerja, suara_full, lagu, out, lapor, samp
             selesai += _render_potongan(t)
             lapor(f"🎬 Adegan {selesai}/{n_adegan} selesai")
     segmen = [t[1] for t in tugas]
+    tunda_awal = 0
     if sampul_path:
+        try:   # sampul juga jadi frame PERTAMA video (TikTok memakai frame pertama sebagai foto utama)
+            segmen.insert(0, animasi.segmen_gambar(sampul_path, kerja / "potong_sampul_awal.mp4", SAMPUL_AWAL))
+            tunda_awal = SAMPUL_AWAL
+        except Exception as e:
+            print("Sampul awal gagal:", e, flush=True)
         try:
             segmen.append(animasi.segmen_gambar(sampul_path, kerja / "potong_sampul.mp4", 0.5))
         except Exception as e:
             print("Segmen sampul gagal:", e, flush=True)
-    animasi.gabung_segmen(segmen, suara_full, lagu, out)
+    animasi.gabung_segmen(segmen, suara_full, lagu, out, tunda=tunda_awal)
     _RENDER = None
 
 
@@ -684,7 +693,7 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
     t_anim = time.time()
     _render_video(cerita, data, latar, kerja, suara_full, lagu, out, lapor, sampul_path)
     if sampul_path:   # sampul ditempel 0,5 detik di akhir video -> dipakai sebagai cover TikTok
-        cerita["sampul_ms"] = int(sum(d["n_frame"] for d in data) / animasi.FPS * 1000) + 200
+        cerita["sampul_ms"] = 100   # sampul ada di awal video
     _waktu["animasi"] = time.time() - t_anim
 
     def _mnt(d):
