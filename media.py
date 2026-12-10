@@ -317,12 +317,37 @@ def suara_gemini(teks, path, voice, watak, gaya):
               f"di kata penting, napas, desahan, tawa kecil, getar, atau bisikan bila sesuai emosinya. "
               f"{JAGA_SUARA} JANGAN ucapkan arahan ini, ucapkan HANYA kalimatnya persis")
     pendek = f"Ucapkan dengan {emosi}, ekspresif seperti aktor kartun"
-    for prompt in (f"{arahan}:\n\"{teks}\"", f"{pendek}:\n\"{teks}\""):   # kepanjangan -> arahan singkat
+    polos = "Bacakan kalimat ini dengan natural"
+    terbaik = None
+    for prompt in (f"{arahan}:\n\"{teks}\"", f"{pendek}:\n\"{teks}\"", f"{polos}:\n\"{teks}\""):
         _rapikan_audio(_gemini_sekali(prompt, voice), path)
-        if durasi(path) <= batas_wajar:
+        if durasi(path) > batas_wajar:
+            _padatkan_jeda(path)          # jeda dramatis kepanjangan dipersingkat (suaranya tetap utuh)
+        d = durasi(path)
+        if d <= batas_wajar:
             return []
-        print(f"TTS terlalu panjang ({durasi(path):.1f}s > {batas_wajar:.1f}s), ulangi", flush=True)
+        print(f"TTS terlalu panjang ({d:.1f}s > {batas_wajar:.1f}s), ulangi", flush=True)
+        if d <= batas_wajar * 1.35 and (terbaik is None or d < terbaik[0]):
+            terbaik = (d, path.read_bytes())   # sedikit lebih panjang: masih layak dipakai
+    if terbaik:                            # lebih baik suara Gemini yang agak lambat daripada suara cadangan
+        path.write_bytes(terbaik[1])
+        return []
     raise RuntimeError("Suara Gemini tidak sesuai teks")
+
+
+def _padatkan_jeda(path):
+    """Persingkat jeda hening panjang (>0,5 dtk) di tengah kalimat jadi ±0,35 dtk."""
+    tmp = path.with_name(path.stem + "_jeda.mp3")
+    try:
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(path), "-af",
+                        "silenceremove=stop_periods=-1:stop_duration=0.5:stop_threshold=-42dB:stop_silence=0.35",
+                        "-b:a", "192k", str(tmp)], check=True)
+        if durasi(tmp) > 0.3:
+            tmp.replace(path)
+    except Exception as e:
+        print("Padatkan jeda gagal:", e, flush=True)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 # ---------------- EMOSI & EFEK SUARA KHAS TOKOH ----------------
