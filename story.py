@@ -12,6 +12,16 @@ import karakter
 RIWAYAT = config.DATA_DIR / "riwayat_judul.json"
 
 GAYA_TEMA = {
+    "kisah": (
+        "KISAH DESA yang SERU dan MENYENTUH bergaya animasi 3D (seperti kanal kisah inspiratif di TikTok), "
+        "dibawakan NARATOR yang bercerita dengan penghayatan, diselingi dialog pendek para tokoh. Berlatar desa "
+        "Jawa sederhana: sawah, sungai, warung kopi, gudang beras, rumah kayu, pasar. Ceritanya tentang kejujuran, "
+        "perjuangan, pengorbanan, atau rahasia keluarga, dengan MISTERI kecil sejak kalimat pertama (hook: "
+        "'20 tahun Pak Karto menyimpan satu rahasia...'), konflik yang makin menegangkan, dan TWIST di akhir "
+        "yang bikin merinding/terharu (orang yang dikira jahat ternyata baik, barang sepele ternyata berharga, "
+        "janji lama yang ternyata ditepati). Tutup dengan 1 kalimat pesan yang menyentuh + ajakan komentar. "
+        "Realistis (tanpa hantu/sihir), bahasa ngobrol santai yang hangat, kalimat pendek, emosi jelas."
+    ),
     "fakta": (
         "video FAKTA UNIK dunia yang dibawakan lewat obrolan seru para tokoh kartun. Dodi (atau tokoh "
         "yang kepo) bertanya, Sari (atau tokoh pintar) menjelaskan, tokoh lain bereaksi heboh, nggak "
@@ -57,6 +67,23 @@ GAYA_TEMA = {
 }
 
 IDE = {
+    "kisah": [
+        "Petani miskin menemukan dompet tebal milik juragan paling pelit di desa, dan memilih mengembalikannya",
+        "Anak kecil tiap hari membeli satu bungkus nasi di warung tapi tidak pernah memakannya sendiri",
+        "Juragan galak menagih utang lama ke keluarga petani, ternyata dia sedang menepati janji pada almarhum ayahnya",
+        "Seember air yang selalu diantar diam-diam ke depan rumah nenek tua setiap subuh",
+        "Gadis desa yang diejek karena belajar di bawah lampu jalan, ternyata menyelamatkan desa dari banjir",
+        "Pemilik warung yang selalu menolak dibayar oleh satu pelanggan tua, ternyata ada utang budi 30 tahun",
+        "Karung beras yang hilang dari gudang juragan setiap malam, pelakunya bikin satu desa terdiam",
+        "Ayah yang tiap hari pulang paling malam dan berbohong soal pekerjaannya demi sekolah anaknya",
+        "Surat lama di dalam caping tua yang mengubah cara satu desa memandang seorang petani",
+        "Anak yang menjual sepeda kesayangannya diam-diam, alasannya baru ketahuan di hari pernikahan kakaknya",
+        "Juragan kaya yang tiap tahun membeli sawah warga lalu menelantarkannya, ternyata menyimpan rencana besar",
+        "Sumur desa yang kering dan seorang bapak tua yang menggali sendirian setiap malam",
+        "Uang receh di toples pemilik warung yang terus bertambah padahal dia tidak pernah menabung",
+        "Petani jujur yang ditawari uang besar untuk menjual sawah warisan, pilihannya mengejutkan",
+        "Anak yang membawa payung bolong ke sekolah setiap hari meski tidak hujan",
+    ],
     "fakta": [
         "Gurita punya 3 jantung & darah biru | FAKTA: Gurita punya 3 jantung: 2 memompa darah ke insang, 1 ke seluruh tubuh. Jantung yang ke tubuh malah berhenti berdetak saat gurita berenang, makanya gurita lebih suka merayap. Darahnya biru karena mengandung tembaga, bukan besi. Sekitar dua pertiga sel sarafnya ada di lengan, jadi tiap lengan bisa 'berpikir' sendiri. KAIT: Ada hewan yang jantungnya tiga dan darahnya biru. Bukan alien! GAMBAR: a big glass aquarium with a friendly orange octopus inside",
         "Ubur-ubur yang nggak bisa mati tua | FAKTA: Ubur-ubur Turritopsis dohrnii bisa mengubah dirinya kembali menjadi bentuk muda (polip) saat terluka atau tua, lalu tumbuh lagi dari awal. Karena itu ilmuwan menjulukinya 'ubur-ubur abadi'. Ia tetap bisa mati karena dimakan atau sakit. KAIT: Ada hewan yang kalau sudah tua, bisa balik jadi bayi lagi! GAMBAR: a deep blue ocean with tiny glowing jellyfish",
@@ -349,6 +376,9 @@ ALUR HARUS NYAMBUNG (sangat penting):
 - Sebelum menjawab, baca ulang seluruh cerita dan perbaiki bagian yang tidak nyambung."""
 
 GAYA_GAMBAR = {  # gaya gambar LATAR saja; suasana/warna/waktu diambil dari deskripsi tiap tempat
+    "kisah": "stylized low poly 3D render like a Blender animated short film, simple clean geometric shapes, "
+             "soft warm lighting, gentle ambient occlusion, muted natural colors, rural Javanese Indonesian "
+             "village, wooden houses, rice fields, no people, no text",
     "fakta": "bright colorful 2D cartoon illustration background, educational kids show style, clean bold shapes, "
              "soft gradients, cheerful daylight, highly detailed, the subject of the fact clearly visible",
     "wonogiri": "flat 2D vector cartoon background illustration, rural Central Java Indonesia, teak forest "
@@ -683,7 +713,7 @@ Baca naskah dari awal sampai akhir seperti PENONTON. Periksa lalu PERBAIKI langs
 4. Bahasa Indonesia sehari-hari yang natural, kalimat pendek bertenaga, buang kata bertele-tele.
 5. "puncak" harus menunjuk adegan klimaks yang benar; "teks_hook" maks 6 kata dan memancing.
 6. Pertahankan SEMUA field & format JSON, kode latar, nama tokoh persis sama, jumlah adegan sama (±2).
-   Total narasi tetap 260-360 kata. Tanda *kuning* dan _merah_ boleh dipertahankan.
+   Total narasi tetap {"340-430" if tema == "kisah" else "260-360"} kata. Tanda *kuning* dan _merah_ boleh dipertahankan.
 {khusus}
 Balas HANYA JSON lengkap hasil perbaikan."""
     try:
@@ -983,11 +1013,16 @@ def buat_cerita(tema=None, jumlah_adegan=16, utama=None, lapor=print, legenda=No
     if tema not in GAYA_TEMA:
         tema = "horor"
     hindari = ", ".join(_baca_riwayat()[-25:]) or "-"
-    utama = utama or karakter.pilih_utama()
-    pemeran = karakter.daftar_teks(tanpa_setan=(tema == "fakta"))   # fakta unik: tanpa tokoh hantu/setan
+    if tema == "kisah":   # Kisah 3D: pemerannya warga desa bergaya 3D sendiri
+        utama = karakter.pilih_utama_3d(utama["nama"] if isinstance(utama, dict) else utama)
+        pemeran = karakter.daftar_teks_3d()
+        jumlah_adegan = max(jumlah_adegan, 22)
+    else:
+        utama = utama or karakter.pilih_utama()
+        pemeran = karakter.daftar_teks(tanpa_setan=(tema == "fakta"))   # fakta unik: tanpa tokoh hantu/setan
 
     ide = _pilih_fakta() if tema == "fakta" else random.choice(IDE[tema])
-    if tema in ("legenda", "wonogiri", "fakta") and legenda:
+    if tema in ("legenda", "wonogiri", "fakta", "kisah") and legenda:
         # cocokkan dengan daftar (supaya pakem/fakta ikut terpakai), kalau tidak ada pakai teks bebas
         cocok = [x for x in IDE[tema] if legenda.lower()[:25] in x.lower() or
                  x.split(" - ")[0].split(" | ")[0].split(" (")[0].lower() in legenda.lower()]
@@ -1187,6 +1222,10 @@ Balas HANYA JSON:
 
     if tema == "legenda":
         prompt = _jadikan_legenda(prompt, utama)
+    if tema == "kisah":   # Kisah 3D: 2-3 menit
+        prompt = prompt.replace("Total narasi 270-320 kata (sekitar 1 menit 45 detik). JANGAN kurang dari 260 kata.",
+                                "Total narasi 360-420 kata (sekitar 2,5 menit). JANGAN kurang dari 340 kata. "
+                                "Narator boleh bercerita lebih banyak (60-70% narasi), dialog tokoh pendek dan bermakna.")
 
     lapor("✍️ Menulis naskah dengan AI...")
     for coba in range(3):
@@ -1226,6 +1265,10 @@ Balas HANYA JSON:
     pengisi = karakter.SEMENTARA[0]["nama"] if tema == "legenda" else utama["nama"]
     for a in adegan:
         kb = karakter.cari(a.get("bicara"))
+        if tema == "kisah" and kb and not kb.get("gaya3d") and not kb.get("narator"):
+            kb = karakter.cari_3d(a.get("bicara"))      # Kisah 3D hanya memakai warga 3D
+        elif tema != "kisah" and kb and kb.get("gaya3d"):
+            kb = None                                     # warga 3D tidak tampil di cerita kartun biasa
         if not kb:
             a["bicara"] = "Narator"
         elif not kb.get("narator"):
@@ -1234,6 +1277,14 @@ Balas HANYA JSON:
             nama = a["bicara"] if a["bicara"] != "Narator" else pengisi
             a["tokoh"] = [{"nama": nama, "posisi": "tengah", "ekspresi": "normal", "aksi": "diam"}]
         a["tokoh"] = [t if isinstance(t, dict) else {"nama": t, "posisi": "tengah"} for t in a["tokoh"]]
+        if tema == "kisah":   # buang tokoh yang bukan warga 3D (gaya gambarnya beda)
+            a["tokoh"] = [t for t in a["tokoh"] if karakter.cari_3d(t.get("nama"))] or \
+                [{"nama": pengisi, "posisi": "tengah", "ekspresi": "normal", "aksi": "diam"}]
+            for t in a["tokoh"]:
+                t["nama"] = karakter.cari_3d(t["nama"])["nama"]
+        else:
+            a["tokoh"] = [t for t in a["tokoh"] if not (karakter.cari(t.get("nama")) or {}).get("gaya3d")] or \
+                [{"nama": pengisi, "posisi": "tengah", "ekspresi": "normal", "aksi": "diam"}]
         for t in a["tokoh"]:  # rapikan nilai posisi dari AI
             kt = karakter.cari(t.get("nama"))
             if kt and not kt.get("narator"):

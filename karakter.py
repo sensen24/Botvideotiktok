@@ -208,12 +208,15 @@ def cari(nama, tanpa_sementara=False):
     if nama in ("narator", "narrator", "pendongeng"):
         return NARATOR
     semua = KARAKTER + ([] if tanpa_sementara else SEMENTARA)
-    for k in semua + list(globals().get("ANAK", [])):   # tokoh lagu anak dicari terpisah (bukan pemeran cerita)
-        if nama == k["nama"].lower():
+    for k in semua + list(globals().get("ANAK", [])) + list(globals().get("WARGA_3D", [])):
+        if nama == k["nama"].lower():          # tokoh lagu anak & warga 3D dicari terpisah (bukan pemeran cerita biasa)
             return k
     for k in semua:   # nama lama tokoh yang sudah diganti pengguna tetap dikenali
         if k.get("nama_asli") and nama == k["nama_asli"].lower():
             return k
+    w3 = cari_3d(nama)          # warga Kisah 3D ("Pak Wiryo" -> Juragan Wiryo) sebelum sebutan umum
+    if w3:
+        return w3
     # sebutan umum dari naskah AI ("Nenek", "Kakek", "Emak", "Kuntilanak"...) -> tokoh yang tepat,
     # supaya suaranya sesuai (nenek = suara perempuan tua, bukan suara tokoh utama laki-laki)
     for kata, target in ALIAS:
@@ -297,6 +300,7 @@ def daftar_teks(tanpa_setan=False):
 
 
 WATAK_NARATOR = {
+    "kisah": "pendongeng kisah desa yang hangat dan menyentuh, tempo tenang, penuh penghayatan, kadang lirih saat sedih",
     "fakta": "pembawa acara pengetahuan yang antusias, ceria, dan bikin penasaran, seperti host acara sains anak",
     "horor": "pendongeng horor bersuara dalam dan misterius, kadang berbisik, membuat merinding",
     "lucu": "narator komedi yang heboh dan jenaka seperti pembawa acara lawak, banyak penekanan lucu",
@@ -407,3 +411,50 @@ def cari_anak(nama):
 
 def daftar_anak_teks():
     return "\n".join(f"- {k['nama']}: {k['sifat']}" for k in ANAK)
+
+
+# ================================================================ PEMERAN "KISAH 3D" (warga desa gaya 3D)
+try:
+    import warga3d as _w3d
+    WARGA_3D = [dict(w, rupa={"kecil": w.get("umur") == "anak", "skala": w.get("skala")} if w.get("umur") == "anak"
+                     else {}, gaya3d=True) for w in _w3d.WARGA]
+except Exception as _e:
+    WARGA_3D = []
+    print("warga3d tidak tersedia:", _e, flush=True)
+_STATE_3D = config.DATA_DIR / "utama_3d.json"
+
+
+def pilih_utama_3d(nama=None):
+    if nama:
+        k = next((w for w in WARGA_3D if w["nama"].lower() == str(nama).lower()), None)
+        if k:
+            return k
+    calon = [w for w in WARGA_3D if w.get("umur") != "anak"] or WARGA_3D
+    try:
+        i = json.loads(_STATE_3D.read_text())["i"]
+    except Exception:
+        i = random.randrange(len(calon))
+    try:
+        _STATE_3D.write_text(json.dumps({"i": (i + 1) % len(calon)}))
+    except Exception:
+        pass
+    return calon[i % len(calon)]
+
+
+def cari_3d(nama):
+    """Cari hanya di antara warga Kisah 3D (exact, sebagian nama, atau nama belakang)."""
+    n = str(nama or "").lower().strip()
+    if len(n) < 3:
+        return None
+    for w in globals().get("WARGA_3D", []):
+        if n == w["nama"].lower():
+            return w
+    for w in globals().get("WARGA_3D", []):
+        akhir = w["nama"].lower().split()[-1]
+        if (len(n) >= 4 and n in w["nama"].lower()) or (len(akhir) >= 4 and akhir in n.split()):
+            return w
+    return None
+
+
+def daftar_teks_3d():
+    return "\n".join(f"{n + 1}. {w['nama']} — {w['sifat']}" for n, w in enumerate(WARGA_3D))

@@ -87,7 +87,7 @@ def _waktu_kata(kata_warna, batas, lama_bicara):
 def _kejadian_sfx(cerita, data):
     """Tentukan kapan efek suara diputar, berdasarkan isi tiap adegan."""
     ev, mulai = [], 0.0
-    horor = cerita["tema"] not in ("lucu", "fakta")
+    horor = cerita["tema"] not in ("lucu", "fakta", "kisah")
     for i, (a, d) in enumerate(zip(cerita["adegan"], data)):
         lama = d["lama"]
         if a.get("teaser"):
@@ -130,7 +130,7 @@ def _buat_latar(cerita, kerja, lapor):
         langit = {"malam": "night sky with stars", "senja": "orange purple dusk sky",
                   "siang": "bright blue daytime sky", "mendung": "dark stormy cloudy sky",
                   "subuh": "pale misty dawn sky"}.get(info.get("langit"), "")
-        seram = cerita.get("tema") not in ("lucu", "legenda", "fakta") and info.get("langit") in ("malam", "subuh", "", None)
+        seram = cerita.get("tema") not in ("lucu", "legenda", "fakta", "kisah") and info.get("langit") in ("malam", "subuh", "", None)
         import tempat as _tempat
         tempat_khusus = _tempat.cocokkan(f"{kode} {desk}", bool(info.get("luar")))
         if cerita.get("tema") == "legenda":
@@ -236,7 +236,7 @@ def _naskah_dan_suara(tema, utama, nama_tokoh, lanjutan, kerja, lapor, wajib_gem
     for coba in range(3):
         t0 = time.time()
         cerita = story.buat_cerita(tema, jumlah_adegan=16 + coba * 2, utama=utama, lapor=lapor,
-                                   legenda=nama_tokoh if tema in ("legenda", "wonogiri", "fakta") and not lanjutan
+                                   legenda=nama_tokoh if tema in ("legenda", "wonogiri", "fakta", "kisah") and not lanjutan
                                    else None, lanjutan=lanjutan)
         lapor(f"📝 Naskah: {cerita['judul']} ({cerita['tema']}, tokoh utama {cerita['utama']}, "
               f"{len(cerita['adegan'])} adegan)")
@@ -529,6 +529,8 @@ def buat_video(tema=None, lapor=print, nama_tokoh=None, lanjutan=None):
         utama = karakter.KARAKTER[0]
     elif tema in ("wonogiri", "fakta"):
         utama = karakter.pilih_utama(None)   # nama_tokoh = pilihan tempat, bukan nama tokoh
+    elif tema == "kisah":
+        utama = karakter.pilih_utama_3d(None)   # Kisah 3D: pemeran warga desa 3D
     else:
         utama = karakter.pilih_utama(nama_tokoh)
     _waktu.clear()

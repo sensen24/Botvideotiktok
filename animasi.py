@@ -8,6 +8,11 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 import boneka
+try:
+    import warga3d          # tokoh bergaya 3D untuk tema Kisah 3D
+except Exception as _e:
+    warga3d = None
+    print('warga3d tidak tersedia:', _e, flush=True)
 import config
 import karakter
 
@@ -36,7 +41,7 @@ ENC = ["-c:v", "libx264", "-preset", "faster", "-tune", "animation", "-crf", "17
 FONT = f"{config.FONT_DIR}/DejaVuSans-Bold.ttf"
 KUNING, MERAH = (255, 214, 64), (255, 77, 77)
 POSISI = {"kiri": 0.27, "tengah": 0.5, "kanan": 0.73, "luar-kiri": -0.25, "luar-kanan": 1.25}
-TEMA_CERAH = ("lucu", "fakta")   # tema tanpa nuansa seram
+TEMA_CERAH = ("lucu", "fakta", "kisah")   # tema tanpa nuansa seram
 AKSI = ("diam", "jalan", "lari", "masuk", "keluar", "jatuh", "lompat", "melayang", "gemetar",
         "lambai", "tunjuk", "kaget", "joget", "naik_motor", "bonceng")
 
@@ -1816,6 +1821,8 @@ class Perender:
                     kecil = 1.35 if rupa.get("bulu") else 1.15   # genderuwo menjulang tinggi
                 if shot == "sedang" and len(tokoh) >= 2:
                     kecil *= 0.92          # 2 tokoh berdampingan: sedikit mundur supaya tidak bertumpuk
+                if k.get("gaya3d") and dekat:
+                    kecil *= 0.8           # tokoh 3D berkepala besar: close-up sedikit mundur supaya kepala utuh
                 tinggi = int(LH * t_skala * kecil)
                 x = LW * gk["x"]
                 if shot == "sedang" and len(tokoh) == 2 and aksi in ("diam", "lambai", "tunjuk", "kaget",
@@ -1841,7 +1848,10 @@ class Perender:
                         lirik = (1 if lain[0] > gk["x"] else -1) if lain else 0
                     elif posisi_bicara is not None:
                         lirik = 1 if posisi_bicara > gk["x"] + 0.02 else -1 if posisi_bicara < gk["x"] - 0.02 else 0
-                im, ax, ay = boneka.tokoh(k["nama"], gk["ekspresi"] or ek, buka, kedip, tinggi, gk["pose"], lirik)
+                if k.get("gaya3d") and warga3d:     # tokoh "Kisah 3D"
+                    im, ax, ay = warga3d.tokoh(k["nama"], gk["ekspresi"] or ek, buka, kedip, tinggi, gk["pose"], lirik)
+                else:
+                    im, ax, ay = boneka.tokoh(k["nama"], gk["ekspresi"] or ek, buka, kedip, tinggi, gk["pose"], lirik)
                 seram = bool(rupa.get("hantu")) or str(rupa.get("wajah", {}).get("mata", "")).startswith("seram")
                 alpha_t, tint_t = gk["alpha"], tint
                 if seram and self.tema not in TEMA_CERAH:

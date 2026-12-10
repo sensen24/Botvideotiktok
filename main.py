@@ -71,9 +71,22 @@ kunci_upload = threading.Lock()
 
 TEMA_CERITA = {"horor": "👻 Horor", "lucu": "😂 Lucu", "horor-lucu": "🤡 Horor Lucu",
                "legenda": "📜 Legenda", "wonogiri": "🏚️ Horor Wonogiri", "fakta": "🌍 Fakta Unik"}
+TEMA_KISAH = {"kisah": "🎞️ Kisah 3D"}
 TEMA_LAGU = dict(lagu_mod.NAMA_KATEGORI) if lagu_mod else {}   # kategori lagu anak
-TEMA_NAMA = {**TEMA_CERITA, **TEMA_LAGU, **({"anak": "🎲 Lagu acak"} if lagu_mod else {})}
-PROYEK_NAMA = {"cerita": "🎬 Cerita Kartun", "lagu": "🎵 Lagu Anak"}
+TEMA_NAMA = {**TEMA_CERITA, **TEMA_KISAH, **TEMA_LAGU, **({"anak": "🎲 Lagu acak"} if lagu_mod else {})}
+PROYEK_NAMA = {"cerita": "🎬 Cerita Kartun", "lagu": "🎵 Lagu Anak", "kisah": "🎞️ Kisah 3D"}
+
+
+def proyek_aktif():
+    p = setelan().get("proyek") or getattr(config, "PROYEK", "cerita")
+    if p == "lagu" and not lagu_mod:
+        return "cerita"
+    return p if p in PROYEK_NAMA else "cerita"
+
+
+def mode_kisah():
+    """Proyek ke-3: Kisah 3D (kisah desa animasi 3D, TikTok, 2-3 menit)."""
+    return proyek_aktif() == "kisah"
 
 
 def mode_lagu():
@@ -451,6 +464,18 @@ MENU_LAGU = {
     "input_field_placeholder": "Pilih menu di bawah 👇",
 }
 
+MENU_KISAH = {
+    "keyboard": [
+        [{"text": "🎬 Buat Kisah 3D"}],
+        [{"text": "🎞️ Pilih Ide Kisah"}, {"text": "🎲 Kisah Acak"}],
+        [{"text": "🎭 Tokoh 3D"}, {"text": "⏰ Jadwal"}],
+        [{"text": "📤 TikTok"}, {"text": "📘 Facebook"}, {"text": "📊 Status"}, {"text": "❓ Bantuan"}],
+        [{"text": "🔁 Ganti Proyek"}],
+    ],
+    "resize_keyboard": True,
+    "is_persistent": True,
+    "input_field_placeholder": "Pilih menu di bawah 👇",
+}
 MENU_BAWAH = MENU_CERITA
 
 def tombol_video(path, cerita):
@@ -506,7 +531,7 @@ def url_app():
         suara = "gemini"
     q = {"jadwal": ",".join(s["jadwal"]), "aktif": int(bool(s["jadwal_aktif"])),
          "auto": int(bool(s.get("auto_yt") if mode_lagu() else s["auto_post"])),
-         "pr": "lagu" if mode_lagu() else "cerita", "yt": int(bool(youtube and youtube.sudah_login())),
+         "pr": proyek_aktif(), "yt": int(bool(youtube and youtube.sudah_login())),
          "el": int(bool(lagu_mod and lagu_mod.siap())),
          "seri": int(bool(s.get("mode_seri"))), "total": total, "hari": hari, "sibuk": int(kunci_buat.locked()),
          "tiktok": int(tiktok.sudah_login()),
@@ -536,7 +561,7 @@ def url_app():
 
 
 def menu_bawah():
-    m = json.loads(json.dumps(MENU_LAGU if mode_lagu() else MENU_CERITA))
+    m = json.loads(json.dumps(MENU_LAGU if mode_lagu() else MENU_KISAH if mode_kisah() else MENU_CERITA))
     if getattr(config, "MINIAPP_URL", ""):
         m["keyboard"].insert(0, [{"text": "📱 Buka App Dragon Studio", "web_app": {"url": url_app()}}])
     return m
@@ -559,7 +584,7 @@ def tangani_app(teks):
                 tokoh = judul[:120]
             elif isinstance(d.get("idx"), int):
                 tokoh = daftar[d["idx"] % len(daftar)]
-        elif tema in ("legenda", "wonogiri", "fakta") and story:
+        elif tema in ("legenda", "wonogiri", "fakta", "kisah") and story:
             daftar = story.IDE[tema]
             judul = str(d.get("judul") or "")
             cocok = [i for i in daftar if judul and i.lower().startswith(judul.lower()[:18])]
@@ -637,7 +662,7 @@ def tangani_app(teks):
 
 PERINTAH = [
     ("start", "🏠 Menu utama"),
-    ("proyek", "🔁 Pilih proyek: Cerita Kartun / Lagu Anak"),
+    ("proyek", "🔁 Pilih proyek: Cerita Kartun / Lagu Anak / Kisah 3D"),
     ("buat", "🎬 Buat video baru (proyek aktif)"),
     ("horor", "👻 Video horor"),
     ("lucu", "😂 Video lucu"),
@@ -645,6 +670,7 @@ PERINTAH = [
     ("legenda", "📜 Legenda Indonesia"),
     ("wonogiri", "🏚️ Horor Wonogiri (mitos asli)"),
     ("fakta", "🌍 Fakta unik dunia"),
+    ("kisah3d", "🎞️ Kisah 3D: kisah desa animasi 3D (2-3 menit)"),
     ("lagu", "🎵 Lagu dengan ide sendiri, contoh: /lagu naik sepeda"),
     ("belajar", "📚 Lagu belajar (angka, warna, huruf)"),
     ("kebiasaan", "🪥 Lagu kebiasaan baik"),
@@ -704,14 +730,36 @@ def catat_video_jadi():
 
 
 def menu_utama():
-    (menu_utama_lagu if mode_lagu() else menu_utama_cerita)()
+    (menu_utama_lagu if mode_lagu() else menu_utama_kisah if mode_kisah() else menu_utama_cerita)()
+
+
+def menu_utama_kisah():
+    s = setelan()
+    total, hari_ini = statistik()
+    status = "⏳ Sedang membuat video" if kunci_buat.locked() else "🟢 Siap"
+    kirim("🐉 <b>DRAGON STUDIO</b> · Kisah 3D\n"
+          f"{GARIS}\n"
+          "Kisah desa yang seru & menyentuh, animasi gaya 3D, 2–3 menit (TikTok).\n"
+          f"Status: <b>{status}</b>\n"
+          f"Video dibuat: <b>{hari_ini}</b> hari ini · <b>{total}</b> total\n"
+          f"Jadwal: <b>{jadwal_berikut(s)}</b>\n"
+          f"TikTok: <b>{'🟢 terhubung' if tiktok.sudah_login() else '⚪ belum login'}</b> · "
+          f"auto {'ON' if s['auto_post'] else 'OFF'}\n"
+          f"{GARIS}\n"
+          "Pilih menu di bawah 👇", keyboard_bawah=True)
+    kirim("⚡ <b>Aksi cepat</b>", [
+        [{"text": "🎬 Buat kisah sekarang (acak)", "callback_data": "k:kisah:acak"}],
+        [{"text": "🎞️ Pilih ide kisah", "callback_data": "t:kisah"}],
+        [{"text": "⏰ Jadwal", "callback_data": "j:buka"}, {"text": "📊 Status", "callback_data": "st:buka"}],
+        [{"text": "🔁 Ganti proyek", "callback_data": "pr:pilih"}]])
 
 
 def ganti_proyek(p):
     simpan(proyek=p)
-    kirim(f"🔁 Proyek aktif: <b>{PROYEK_NAMA[p]}</b>\n" + ("Menu, jadwal acak, dan auto upload sekarang untuk "
-          "<b>lagu anak</b> (YouTube & Facebook)." if p == "lagu" else "Menu, jadwal acak, dan auto upload sekarang untuk "
-          "<b>cerita kartun</b> (TikTok & Facebook)."), keyboard_bawah=True)
+    untuk = {"lagu": "<b>lagu anak</b> (YouTube & Facebook)", "kisah": "<b>Kisah 3D</b> (TikTok & Facebook)"}.get(
+        p, "<b>cerita kartun</b> (TikTok & Facebook)")
+    kirim(f"🔁 Proyek aktif: <b>{PROYEK_NAMA[p]}</b>\nMenu, jadwal acak, dan auto upload sekarang untuk {untuk}.",
+          keyboard_bawah=True)
     menu_utama()
 
 
@@ -761,6 +809,14 @@ def menu_utama_cerita():
         [{"text": "🔁 Ganti ke proyek Lagu Anak", "callback_data": "pr:lagu"}]])
 
 
+def tombol_proyek():
+    baris = [[{"text": PROYEK_NAMA["cerita"] + " (TikTok)", "callback_data": "pr:cerita"}]]
+    if lagu_mod:
+        baris.append([{"text": PROYEK_NAMA["lagu"] + " (YouTube)", "callback_data": "pr:lagu"}])
+    baris.append([{"text": PROYEK_NAMA["kisah"] + " (TikTok)", "callback_data": "pr:kisah"}])
+    return baris
+
+
 def tombol_tema(lagu=None):
     if lagu is None:
         lagu = mode_lagu()
@@ -785,7 +841,7 @@ def tombol_tema(lagu=None):
 
 def tombol_legenda(tema="legenda"):
     baris = []
-    ikon = {"legenda": "📜", "fakta": "🌍"}.get(tema, "🏚️")
+    ikon = {"legenda": "📜", "fakta": "🌍", "kisah": "🎞️"}.get(tema, "🏚️")
     isi = []
     for i, ide in enumerate(story.IDE[tema] if story else []):
         nama = ide.split(" | ")[0].split(" - ")[0].split(" (")[0]
@@ -815,7 +871,7 @@ def tombol_ide_lagu(tema):
 def tombol_karakter(tema):
     if lagu_mod and tema in lagu_mod.KATEGORI:
         return tombol_ide_lagu(tema)
-    if tema in ("legenda", "wonogiri", "fakta"):
+    if tema in ("legenda", "wonogiri", "fakta", "kisah"):
         return tombol_legenda(tema)
     baris, isi = [], []
     for k in karakter.KARAKTER:
@@ -1549,8 +1605,10 @@ def cek_jadwal():
             tema = None
         if tema is None and mode_lagu():
             tema = "anak"   # jam tanpa kategori -> lagu acak
+        if tema is None and mode_kisah():
+            tema = "kisah"  # proyek Kisah 3D
         seri = s.get("seri_terakhir") or {}
-        if s.get("mode_seri") and seri and tema != "anak" and not (lagu_mod and tema in lagu_mod.KATEGORI) and int(seri.get("part", 1)) < 3 and seri.get("tema") not in ("legenda", "fakta") \
+        if s.get("mode_seri") and seri and tema not in ("anak", "kisah") and not (lagu_mod and tema in lagu_mod.KATEGORI) and int(seri.get("part", 1)) < 3 and seri.get("tema") not in ("legenda", "fakta") \
                 and (not tema or seri.get("tema") == tema):
             jalankan(dari_jadwal=True, lanjutan=seri)   # lanjutkan cerita bersambung
         else:
@@ -1584,7 +1642,7 @@ def tangani_teks(teks):
             kirim(f"❌ {html.escape(str(e)[:500])}")
         return
 
-    if kreasi and MENUNGGU and t not in [b["text"] for m_ in (MENU_CERITA, MENU_LAGU) for row in m_["keyboard"] for b in row] \
+    if kreasi and MENUNGGU and t not in [b["text"] for m_ in (MENU_CERITA, MENU_LAGU, MENU_KISAH) for row in m_["keyboard"] for b in row] \
             and tangani_menunggu(t):
         return
     bagian = t.split(maxsplit=1)
@@ -1601,15 +1659,20 @@ def tangani_teks(teks):
             else:
                 tokoh.append(kata)
         jalankan(tema, " ".join(tokoh) or None)
-    elif cmd == "/proyek" or low in ("🔁 ganti ke lagu anak", "🔁 ganti ke cerita kartun"):
-        if "lagu anak" in low:
-            ganti_proyek("lagu")
-        elif "cerita kartun" in low:
-            ganti_proyek("cerita")
+    elif cmd == "/proyek" or low in ("🔁 ganti ke lagu anak", "🔁 ganti ke cerita kartun", "🔁 ganti proyek"):
+        kirim(f"Proyek aktif sekarang: <b>{PROYEK_NAMA[proyek_aktif()]}</b>\nPilih proyek:", tombol_proyek())
+    elif cmd == "/kisah3d" or low in ("🎬 buat kisah 3d", "🎲 kisah acak") or (cmd == "/buat" and mode_kisah()):
+        if low == "🎬 buat kisah 3d" or cmd in ("/buat", "/kisah3d"):
+            kirim("🎬 <b>Buat Kisah 3D</b>\nPilih ide cerita, atau tekan 🎲 Acak:", tombol_legenda("kisah"))
         else:
-            kirim(f"Proyek aktif sekarang: <b>{PROYEK_NAMA['lagu' if mode_lagu() else 'cerita']}</b>\nPilih proyek:",
-                  [[{"text": PROYEK_NAMA["cerita"] + " (TikTok)", "callback_data": "pr:cerita"}],
-                   [{"text": PROYEK_NAMA["lagu"] + " (YouTube)", "callback_data": "pr:lagu"}]])
+            kirim("🎲 Oke, bikin kisah 3D dengan ide acak...")
+            jalankan("kisah", None)
+    elif low == "🎞️ pilih ide kisah":
+        kirim("🎞️ <b>Ide Kisah 3D</b>\nPilih cerita:", tombol_legenda("kisah"))
+    elif low == "🎭 tokoh 3d":
+        kirim("🎭 <b>TOKOH KISAH 3D</b>\n" + GARIS + "\n" + "\n".join(
+            f"• <b>{html.escape(w['nama'])}</b> — {html.escape(w['sifat'])}" for w in karakter.WARGA_3D)
+              + "\n\nSuara tiap tokoh: /suaratokoh")
     elif cmd == "/lagu" and arg:
         jalankan("anak", arg[:150])
     elif cmd == "/lagu":
@@ -1641,6 +1704,9 @@ def tangani_teks(teks):
     elif cmd == "/wonogiri" or low == "🏚️ horor wonogiri":
         kirim("🏚️ <b>Horor Wonogiri</b>\nCerita seram berdasarkan mitos & tempat angker asli Wonogiri. "
               "Pilih tempat:", tombol_legenda("wonogiri"))
+    elif cmd == "/kisah" or low == "🎞️ kisah 3d":
+        kirim("🎞️ <b>Kisah 3D</b>\nKisah desa yang seru & menyentuh, animasi gaya 3D, 2–3 menit. Pilih ide cerita:",
+              tombol_legenda("kisah"))
     elif cmd == "/fakta" or low == "🌍 fakta unik":
         kirim("🌍 <b>Fakta Unik</b>\nFakta dunia yang bikin melongo, dibawakan lewat obrolan tokoh. Pilih fakta:",
               tombol_legenda("fakta"))
@@ -1826,11 +1892,15 @@ def tangani_tombol(cq):
     pid = cq["message"]["message_id"]
     api("answerCallbackQuery", callback_query_id=cq["id"])
 
-    if data == "menu:buat":
+    if data == "menu:buat" and mode_kisah():
+        edit(pid, "🎬 <b>Buat Kisah 3D</b>\nPilih ide cerita:", tombol_legenda("kisah"))
+    elif data == "menu:buat":
         edit(pid, "🎬 <b>Buat lagu anak baru</b>\nPilih kategori:" if mode_lagu() else
              "🎬 <b>Buat video baru</b>\nPilih tema:", tombol_tema())
     elif data.startswith("pr:") and data[3:] in PROYEK_NAMA:
         ganti_proyek(data[3:])
+    elif data == "pr:pilih":
+        edit(pid, f"Proyek aktif sekarang: <b>{PROYEK_NAMA[proyek_aktif()]}</b>\nPilih proyek:", tombol_proyek())
     elif data == "lagu:ide":
         tangani_teks("/lagu")
     elif data.startswith("y:"):
@@ -1867,7 +1937,7 @@ def tangani_tombol(cq):
             edit(pid, f"{nama_tema(tema)}\nPilih ide lagu (lirik & melodi dibuat baru oleh AI):", tombol_ide_lagu(tema))
         else:
             edit(pid, f"{nama_tema(tema)}\n"
-                      f"{'Pilih cerita:' if tema in ('legenda', 'wonogiri', 'fakta') else 'Pilih tokoh utama:'}", tombol_karakter(tema))
+                      f"{'Pilih cerita:' if tema in ('legenda', 'wonogiri', 'fakta', 'kisah') else 'Pilih tokoh utama:'}", tombol_karakter(tema))
     elif data.startswith("k:") and data.count(":") >= 2:
         _, tema, tokoh = data.split(":", 2)
         tema = None if tema == "acak" else tema
@@ -1882,7 +1952,7 @@ def tangani_tombol(cq):
             edit(pid, f"✅ Siap! {nama_tema(tema, '🎲 Lagu acak')} · ide lagu dipilih acak")
             jalankan(tema, None)
             return
-        if tema in ("legenda", "wonogiri", "fakta") and tokoh and tokoh.isdigit() and story:
+        if tema in ("legenda", "wonogiri", "fakta", "kisah") and tokoh and tokoh.isdigit() and story:
             pilih = story.IDE[tema][int(tokoh) % len(story.IDE[tema])]
             tokoh = pilih.split(" | ")[0]
         edit(pid, f"✅ Siap! {nama_tema(tema)} · "
@@ -2046,7 +2116,7 @@ def main():
     print("Bot jalan...")
     api("deleteWebhook")
     pasang_menu()
-    kirim(f"✅ <b>Bot aktif.</b> Proyek: <b>{PROYEK_NAMA['lagu' if mode_lagu() else 'cerita']}</b> "
+    kirim(f"✅ <b>Bot aktif.</b> Proyek: <b>{PROYEK_NAMA[proyek_aktif()]}</b> "
           "(ganti lewat /proyek)\nTekan tombol di bawah 👇", keyboard_bawah=True)
     terhenti = setelan().get("sedang_proses")
     if terhenti:
