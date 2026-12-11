@@ -71,7 +71,14 @@ GAYA_TEMA = {
         "sepele ternyata berharga, rahasia kebaikan yang terbongkar). Banyak momen LUCU dari sifat tokohnya (Mak Ijah "
         "galak dengan sapunya, Pak RT sok berani, Bang Jali suka ngeles, Dodi polos kepo, Ustad Gopur & Mbah Suro sok "
         "sakti), tapi ending tetap hangat. Realistis: TANPA hantu/sihir. Tutup dengan 1 kalimat pesan yang menyentuh + "
-        "ajakan komentar. Tokoh diperkenalkan Narator dulu sebelum bicara."
+        "ajakan komentar. Tokoh diperkenalkan Narator dulu sebelum bicara. "
+        "SUPAYA NYAMBUNG & ASIK: satu tokoh utama dengan SATU tujuan jelas dan taruhan nyata (kalau gagal, apa yang "
+        "hilang?); maksimal 4 tokoh, dan setiap tokoh yang muncul PUNYA PERAN untuk masalah utama (memberi petunjuk, "
+        "menghalangi, atau menolong) - tidak ada tokoh/obrolan tempelan; setiap adegan adalah AKIBAT adegan sebelumnya "
+        "(pakai 'karena itu...', 'tapi...', bukan 'lalu...'); tokoh punya alasan jelas pindah tempat; satu benda/kalimat "
+        "kecil ditanam di awal lalu jadi kunci twist; satu running gag lucu muncul 3 kali dan terakhir kali jadi "
+        "penutup yang manis. Dialog seperti obrolan warga sungguhan (gaul, singkat, saling menimpali), bukan ceramah; "
+        "Narator paling banyak sepertiga baris."
     ),
     "lucu": (
         "cerita KOMEDI kartun sehari-hari Indonesia yang relate (anak kos, emak-emak, ojol, sekolah, "
@@ -902,7 +909,9 @@ ALUR_KARTUN = {   # tema: (8 babak, syarat tambahan juri)
     "kisah-kartun": ("HOOK misteri/janji emosi, PERKENALAN tokoh + tempat + tanam 1 petunjuk, MASALAH pemicu, KONFLIK "
                      "NAIK (dengan momen lucu dari sifat tokoh), TITIK TERENDAH/salah paham memuncak, TWIST mengharukan "
                      "(dijelaskan dengan petunjuk babak 2), RESOLUSI hangat, PESAN + pertanyaan untuk penonton",
-                     "ada minimal 3 momen lucu dan twist yang bikin terharu; tanpa hantu/sihir"),
+                     "ada minimal 3 momen lucu dan twist yang bikin terharu; tanpa hantu/sihir; SETIAP tokoh & adegan "
+                     "berhubungan dengan masalah utama (nilai rendah kalau ada tokoh/obrolan tempelan atau pindah tempat "
+                     "tanpa alasan); petunjuk twist & running gag ditanam lalu dibayar di akhir"),
     "legenda": ("HOOK, PERKENALAN tokoh legenda, MASALAH, KONFLIK NAIK, PUNCAK, KEAJAIBAN/KUTUKAN sesuai pakem, "
                 "AKHIR sesuai pakem, PESAN MORAL + pertanyaan",
                 "setia pada pakem legenda; ada 1-3 momen lucu ringan dari tokoh pendukung"),
@@ -926,7 +935,14 @@ TEMPAT & WAKTU (WAJIB): di "rencana" tulis "tempat" sebagai daftar 2-3 OBJEK:
 Tiap baris punya "tempat" (salah satu kode itu) dan "waktu" (pagi | siang | sore | malam). Tempat/waktu hanya
 boleh berganti kalau Narator menceritakan perpindahannya di baris itu ("Malam itu, di pos ronda..."). Tokoh yang
 bicara harus memang ada di tempat itu.
-Format tiap baris: {{"bicara": "...", "kalimat": "...", "gaya": "...", "suasana": "...", "tempat": "rumah_nek_warsih", "waktu": "malam"}}"""
+Format tiap baris: {{"bicara": "...", "kalimat": "...", "gaya": "...", "suasana": "...", "tempat": "rumah_nek_warsih", "waktu": "malam"}}""" + (
+        """
+
+KHUSUS KISAH KARTUN - BENANG MERAH (tulis dulu di "rencana" sebelum menulis baris):
+"tujuan": apa yang dikejar tokoh utama & apa taruhannya; "rintangan": 2-3 halangan yang makin berat;
+"petunjuk": benda/kalimat kecil di babak 2 yang menjelaskan twist; "running_gag": lelucon yang muncul 3 kali;
+"peran": satu kalimat peran tiap tokoh untuk masalah utama. Lalu pastikan setiap baris melayani benang merah itu."""
+        if tema == "kisah-kartun" else "")
 
 
 def _kunci_tempat_kartun(cerita, baris):

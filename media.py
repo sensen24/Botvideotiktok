@@ -323,9 +323,8 @@ def suara_gemini(teks, path, voice, watak, gaya):
               f"di kata penting, napas, desahan, tawa kecil, getar, atau bisikan bila sesuai emosinya. "
               f"{JAGA_SUARA} JANGAN ucapkan arahan ini, ucapkan HANYA kalimatnya persis")
     pendek = f"Ucapkan dengan {emosi}, ekspresif seperti aktor kartun"
-    polos = "Bacakan kalimat ini dengan natural"
-    terbaik = None
-    for prompt in (f"{arahan}:\n\"{teks}\"", f"{pendek}:\n\"{teks}\"", f"{polos}:\n\"{teks}\""):
+    # Catatan: arahan sederhana seperti "Bacakan kalimat ini..." pernah IKUT DIUCAPKAN Gemini -> tidak dipakai.
+    for prompt in (f"{arahan}:\n\"{teks}\"", f"{pendek}:\n\"{teks}\""):   # kepanjangan -> arahan singkat
         _rapikan_audio(_gemini_sekali(prompt, voice), path)
         if durasi(path) > batas_wajar:
             _padatkan_jeda(path)          # jeda dramatis kepanjangan dipersingkat (suaranya tetap utuh)
@@ -333,11 +332,7 @@ def suara_gemini(teks, path, voice, watak, gaya):
         if d <= batas_wajar:
             return []
         print(f"TTS terlalu panjang ({d:.1f}s > {batas_wajar:.1f}s), ulangi", flush=True)
-        if d <= batas_wajar * 1.35 and (terbaik is None or d < terbaik[0]):
-            terbaik = (d, path.read_bytes())   # sedikit lebih panjang: masih layak dipakai
-    if terbaik:                            # lebih baik suara Gemini yang agak lambat daripada suara cadangan
-        path.write_bytes(terbaik[1])
-        return []
+    # tetap terlalu panjang -> kemungkinan AI ikut membacakan arahan: JANGAN dipakai (pakai suara cadangan)
     raise RuntimeError("Suara Gemini tidak sesuai teks")
 
 
