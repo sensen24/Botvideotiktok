@@ -75,7 +75,7 @@ def _latar(img, tema):
     return Image.fromarray(np.clip(arr * 255, 0, 255).astype(np.uint8))
 
 
-def _tokoh(nama, ekspresi, tinggi, pose=None):
+def _tokoh(nama, ekspresi, tinggi, pose=None, halus=False):
     buka = 0.9 if ekspresi in ("kaget", "takut", "senang", "seram") else 0.3
     k = karakter.cari(nama) or {}
     if k.get("gaya3d"):          # tokoh Kisah 3D
@@ -84,7 +84,7 @@ def _tokoh(nama, ekspresi, tinggi, pose=None):
         im, _, _ = warga3d.tokoh(k["nama"], ekspresi if ekspresi in warga3d.EKSPRESI else "kaget",
                                  2 if buka > 0.5 else 1, 0, tinggi, pose or {})
     else:
-        im, _, _ = boneka.tokoh(nama, ekspresi, buka, 0, tinggi, pose or {})
+        im, _, _ = boneka.tokoh(nama, ekspresi, buka, 0, tinggi, pose or {}, halus=halus)
     return im.crop(im.getbbox()) if im.getbbox() else im
 
 
@@ -206,9 +206,145 @@ def _pilih_lawan(cerita, utama):
     return (hantu or calon or [None])[0]
 
 
+# ================================================================ CERITA KARTUN: sampul "bikin penasaran"
+GODA = {"horor": "JANGAN NONTON SENDIRIAN", "horor-lucu": "ENDINGNYA GAK NYANGKA", "lucu": "ENDINGNYA BIKIN NGAKAK",
+        "legenda": "BANYAK YANG BELUM TAHU", "fakta": "KAMU PASTI BELUM TAHU", "kisah-kartun": "ENDINGNYA BIKIN NANGIS"}
+
+
+def _lingkar_panah(kanvas, cx, cy, r, dari):
+    """Lingkaran merah tebal di wajah 'rahasia' + panah melengkung dari judul (gaya thumbnail viral)."""
+    lap = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(lap)
+    for tb, warna in ((26, (0, 0, 0, 120)), (16, (255, 30, 40, 255))):
+        d.ellipse((cx - r, cy - r * 0.92, cx + r, cy + r * 0.92), outline=warna, width=tb)
+    # panah melengkung
+    x0, y0 = dari
+    x1, y1 = cx - r * 0.75, cy - r * 0.75
+    titik = []
+    for i in range(31):
+        t = i / 30
+        bx = (1 - t) ** 2 * x0 + 2 * (1 - t) * t * (x0 + 40) + t * t * x1
+        by = (1 - t) ** 2 * y0 + 2 * (1 - t) * t * (y1 - 60) + t * t * y1
+        titik.append((bx, by))
+    for tb, warna in ((30, (0, 0, 0, 120)), (18, (255, 30, 40, 255))):
+        d.line(titik, fill=warna, width=tb, joint="curve")
+    ax, ay = titik[-1]
+    bx, by = titik[-4]
+    sud = math.atan2(ay - by, ax - bx)
+    ujung = [(ax + math.cos(sud) * 30, ay + math.sin(sud) * 30),
+             (ax + math.cos(sud + 2.4) * 46, ay + math.sin(sud + 2.4) * 46),
+             (ax + math.cos(sud - 2.4) * 46, ay + math.sin(sud - 2.4) * 46)]
+    d.polygon(ujung, fill=(255, 30, 40, 255), outline=(0, 0, 0, 160))
+    kanvas.alpha_composite(lap)
+
+
+def _stiker(kanvas, teks, xy, sudut, isi=(255, 222, 0), warna_teks=(20, 10, 10), ukuran=70):
+    f = _font(ukuran)
+    d0 = ImageDraw.Draw(kanvas)
+    lb = d0.textlength(teks, font=f)
+    st = Image.new("RGBA", (int(lb + 70), int(ukuran * 1.45)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(st)
+    d.rounded_rectangle((0, 0, st.width - 1, st.height - 1), radius=18, fill=isi + (255,), outline=(0, 0, 0), width=6)
+    d.text((35, ukuran * 0.12), teks, font=f, fill=warna_teks)
+    st = st.rotate(sudut, resample=Image.BICUBIC, expand=True)
+    bay = Image.new("RGBA", st.size, (0, 0, 0, 0))
+    bay.putalpha(st.getchannel("A").filter(ImageFilter.GaussianBlur(12)).point(lambda v: int(v * 0.55)))
+    x, y = int(xy[0] - st.width / 2), int(xy[1] - st.height / 2)
+    kanvas.alpha_composite(bay, (x + 8, y + 12))
+    kanvas.alpha_composite(st, (x, y))
+
+
+def _pad(im, n):
+    """Beri ruang kosong di sekeliling tokoh supaya pendar cahaya tidak terpotong kotak."""
+    hasil = Image.new("RGBA", (im.width + 2 * n, im.height + 2 * n), (0, 0, 0, 0))
+    hasil.alpha_composite(im, (n, n))
+    return hasil
+
+
+def _buat_kartun(cerita, latar_img, out, tema):
+    """Sampul Cerita Kartun yang bikin penasaran: tokoh utama close-up kaget, sosok 'rahasia' di belakang
+    (siluet gelap kalau bukan horor) dilingkari merah + panah, judul besar, tanda tanya, dan kalimat penggoda."""
+    aksen, cahaya, _ = GAYA[tema]
+    rnd = random.Random(str(cerita.get("judul")))
+    seram = tema in ("horor", "horor-lucu", "wonogiri")
+    kanvas = _latar(latar_img, tema).convert("RGBA")
+    utama = cerita.get("utama")
+    lawan = _pilih_lawan(cerita, utama)
+    kepala = None
+    if lawan:
+        try:
+            im = _tokoh(lawan, "seram" if seram else "senang", 1500, {"lk": 8, "lr": 8}, halus=True)
+            if seram:
+                im = ImageEnhance.Brightness(_pad(im, 90)).enhance(0.78)
+                im = _rim(im, (255, 60, 60), tebal=4, glow=30)
+            else:   # sosok rahasia: siluet gelap -> penonton penasaran siapa dia
+                a = im.getchannel("A")
+                gel = ImageEnhance.Brightness(im).enhance(0.18)
+                gel.putalpha(a)
+                gel = _pad(gel, 80)
+                im = _rim(gel, cahaya, tebal=4, glow=24)
+            lx, ly = W - int(im.width * 0.82), int(H * 0.30)
+            kanvas.alpha_composite(im, (lx, ly))
+            kepala = (lx + im.width * 0.5, ly + im.height * 0.2, im.width * 0.3)
+            if seram:
+                _kabut(kanvas, H * 0.64, (170, 180, 210), 120, rnd)
+            else:
+                f = _font(330)
+                d = ImageDraw.Draw(kanvas)
+                _teks_garis(d, (kepala[0] - 75, kepala[1] - 190), "?", f, (255, 255, 255), garis=(20, 10, 30),
+                            tebal=14)
+        except Exception as e:
+            print("Sampul: lawan dilewati:", e, flush=True)
+    if utama and karakter.cari(utama):
+        try:
+            ek = "takut" if seram else "kaget"
+            im = _tokoh(utama, ek, 2050, {"lk": 128, "lr": 128, "kepala": 6}, halus=True)
+            im = im.crop((0, 0, im.width, int(im.height * 0.62)))
+            try:
+                import animasi
+                im = animasi.rim_light(im, 0.8, -0.6, cahaya, 1.0)
+            except Exception:
+                pass
+            im = _rim(_pad(im, 100), cahaya, tebal=6, glow=34)
+            kanvas.alpha_composite(im, (int(W * 0.32 - im.width / 2), H - im.height + 140))
+        except Exception as e:
+            print("Sampul: tokoh utama dilewati:", e, flush=True)
+
+    grad = np.zeros((H, W), np.float32)
+    yy = np.arange(H, dtype=np.float32)[:, None]
+    grad += np.clip(1 - yy / (H * 0.40), 0, 1) ** 1.5 * 210
+    grad += np.clip((yy - H * 0.84) / (H * 0.16), 0, 1) * 150
+    gelap = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gelap.putalpha(Image.fromarray(np.clip(grad, 0, 255).astype(np.uint8)))
+    kanvas.alpha_composite(gelap)
+
+    label = LABEL_TEMA.get(tema, "CERITA")
+    if int(cerita.get("part") or 1) > 1:
+        label += f" · PART {cerita['part']}"
+    _label(kanvas, label, aksen)
+    teks = str(cerita.get("teks_sampul") or cerita.get("teks_hook") or cerita.get("judul") or "")
+    teks = " ".join(teks.replace("...", "").replace("!", "").replace("?", "").split()[:6])
+    bawah_judul = _judul(kanvas, teks, aksen, y=190)
+    if kepala:
+        _lingkar_panah(kanvas, kepala[0], kepala[1], kepala[2], (W * 0.2, bawah_judul + 40))
+    goda = GODA.get(tema)
+    if goda:
+        _stiker(kanvas, goda, (W * 0.5, H - 230), 3 if rnd.random() < 0.5 else -3)
+    _merek(kanvas)
+    kanvas = _butir(kanvas, 7, seed=len(teks))
+    out = Path(out)
+    kanvas.convert("RGB").save(out, "JPEG", quality=93)
+    return out
+
+
 def buat(cerita, latar_img, out):
     """Buat sampul untuk cerita. latar_img: gambar latar adegan klimaks (PIL). Hasil: path JPG."""
     tema = cerita.get("tema") if cerita.get("tema") in GAYA else "horor"
+    if tema != "kisah":                  # Cerita Kartun: sampul baru (Kisah 3D tetap seperti sebelumnya)
+        try:
+            return _buat_kartun(cerita, latar_img, out, tema)
+        except Exception as e:
+            print("Sampul kartun baru gagal, pakai yang lama:", e, flush=True)
     aksen, cahaya, _ = GAYA[tema]
     rnd = random.Random(str(cerita.get("judul")))
     seram = tema in ("horor", "horor-lucu", "wonogiri")
